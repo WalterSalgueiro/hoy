@@ -901,21 +901,16 @@ function campoHoy() {
   const tipo = state.tipoHoy;
   const chip = (v, texto) => `<button type="button" class="chip-tipo ${tipo === v ? `on ${v}` : ''}" data-a="tipoHoy" data-v="${v}" aria-pressed="${tipo === v}">${texto}</button>`;
   const diaTxt = diaVista() === L.hoyISO() ? 'hoy' : `el ${nombreDia(diaVista()).toLowerCase()}`;
-  const placeholder = { tarea: `Agregar una tarea para ${diaTxt}…`, cita: 'Nueva cita (por ejemplo, Dentista)…', info: 'Nueva información (por ejemplo, Boca – River)…' }[tipo];
-  const fecha = state.fechaHoy && state.fechaHoy >= L.hoyISO() ? state.fechaHoy : diaVista();
+  const placeholder = { tarea: `Agregar una tarea para ${diaTxt}…`, cita: diaTxt === 'hoy' ? 'Nueva cita (por ejemplo, Dentista)…' : `Nueva cita para ${diaTxt}…`, info: diaTxt === 'hoy' ? 'Nueva información (por ejemplo, Boca – River)…' : `Nueva información para ${diaTxt}…` }[tipo];
+  // La fecha la da el selector de día de arriba: acá solo se eligen las horas.
   const horas = tipo === 'tarea'
     ? ''
-    : `<div class="cuando-entrada">
-        <span class="atajos-dia">${atajosDia().map(([n, f]) => `<button type="button" class="chip-dia ${f === fecha ? 'on' : ''}" data-dia="${f}">${n}</button>`).join('')}
-          <label class="chip-dia otra ${atajosDia().some(([, f]) => f === fecha) ? '' : 'on'}" title="Otra fecha">${ICONO.calendario}<input type="date" name="fecha" value="${fecha}" min="${L.hoyISO()}" aria-label="Otra fecha" /></label>
-        </span>
-        <span class="dia-elegido">${nombreDia(fecha, true)}</span>
-        <span class="horas-entrada">
-          <input type="time" name="inicio" aria-label="Hora de inicio" ${tipo === 'cita' ? 'required' : ''} />
-          <span class="sep">–</span>
-          <input type="time" name="fin" aria-label="Hora de fin (opcional)" />
-        </span>
-      </div>`;
+    : `<span class="horas-entrada">
+        <input type="hidden" name="fecha" value="${diaVista()}" />
+        <input type="time" name="inicio" aria-label="Hora de inicio" ${tipo === 'cita' ? 'required' : ''} />
+        <span class="sep">–</span>
+        <input type="time" name="fin" aria-label="Hora de fin (opcional)" />
+      </span>`;
   return `<form data-form="ingresarHoy" class="entrada-hoy tipo-${tipo}">
       <input id="ingreso-hoy" name="titulo" placeholder="${placeholder}" autocomplete="off" enterkeyhint="done" />
       <div class="entrada-hoy-pie">
