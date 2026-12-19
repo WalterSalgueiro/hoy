@@ -368,7 +368,15 @@ function botonesEdicion(t, envolver = true) {
   return envolver ? `<span class="acciones-item">${botones}</span>` : botones;
 }
 
-function item(t, { check = true, referencia = '' } = {}) {
+// Chip del objetivo raíz (las sueltas no llevan nada). Al tocarlo se abre en la vista Objetivos.
+function chipObjetivo(t, idx = L.indexar(datos.tareas)) {
+  const anc = L.ancestros(t, idx).filter((a) => !a.sistema);
+  if (!anc.length) return '';
+  const completo = anc.map((a) => a.titulo).join(' › ');
+  return `<button type="button" class="chip-raiz chip-dia-obj" data-a="irAObjetivo" data-id="${anc[anc.length - 1].id}" data-tarea="${t.id}" title="${esc(completo)} · abrir en Objetivos">${ICONO.objetivo}${esc(anc[0].titulo)}${anc.length > 1 ? `<span class="chip-sub">› ${esc(anc[anc.length - 1].titulo)}</span>` : ''}</button>`;
+}
+
+function item(t, { check = true, referencia = '', conChip = false } = {}) {
   const hecha = t.estado === 'completada';
   const hoy = !hecha && t.estado === 'activa' && t.compromiso === L.hoyISO();
   const botonHoy = hecha || t.estado !== 'activa'
@@ -380,6 +388,7 @@ function item(t, { check = true, referencia = '' } = {}) {
       ${referencia
         ? `<span class="item-texto-con-camino"><span class="ref-camino">${referencia} ›</span>${titulo(t, 'item-texto')}</span>`
         : titulo(t, 'item-texto')}
+      ${conChip ? chipObjetivo(t) : ''}
       ${datos.imagenes?.[t.id] ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes" aria-label="Ver ${datos.imagenes[t.id]} imagen${datos.imagenes[t.id] === 1 ? '' : 'es'}">${ICONO.imagen}${datos.imagenes[t.id]}</button>` : ''}
       ${marcasDisponibilidad(t, true)}
       ${!hecha && t.estado === 'activa' && t.compromiso > L.hoyISO() && !(referencia && t.compromiso === diaVista()) ? `<button class="chip-plan" data-a="dia" data-v="${t.compromiso}" title="Planificada para el ${esc(nombreDia(t.compromiso).toLowerCase())}">${ICONO.calendario}${fechaDesde(t.compromiso)}</button>` : ''}
@@ -960,7 +969,7 @@ function vistaInicio() {
         ${selectorDia(idx)}
         ${esHoy ? bloqueAtrasadas(idx) : ''}
         ${campoHoy()}
-        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para el ${esc(nombreDia(dia).toLowerCase())}. Arrastrá una tarea acá o agregá una cita.`}">${hoy.map((t) => (E.esEvento(t) ? itemEvento(t, { referencia: camino(t) }) : item(t, { referencia: camino(t) }))).join('')}</div>
+        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para el ${esc(nombreDia(dia).toLowerCase())}. Arrastrá una tarea acá o agregá una cita.`}">${hoy.map((t) => (E.esEvento(t) ? itemEvento(t, { referencia: camino(t) }) : item(t, { conChip: true }))).join('')}</div>
       </section>
 
       <section class="columna">
@@ -1020,7 +1029,7 @@ function activarArrastre() {
         group: { name: 'todo', pull: true, put: (to, from, el) => acepta[tipo](el, lista) },
         draggable: '.item, .objetivo:not(.sistema)',
         handle: '.item, .asa-obj',
-        filter: '.caja, .plegar, .fijar, .ico, .renombrar, input, .chip-img',
+        filter: '.caja, .plegar, .fijar, .ico, .renombrar, input, .chip-img, .chip-raiz, .ruta-link, .chip-desde, .chip-plan',
         preventOnFilter: false,
         animation: 180,
         easing: 'cubic-bezier(0.2, 0, 0, 1)',

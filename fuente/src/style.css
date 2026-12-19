@@ -644,3 +644,7 @@ p.resumen-hoy { margin: 0 0 8px; text-align: center; font-size: 0.78rem; color: 
 .franja-prueba a, .franja-prueba button { color: #fff1dc; font-weight: 600; font-size: 0.8rem; padding: 4px 10px; border-radius: 7px; border: 1px solid #ffd59a66; background: transparent; text-decoration: none; cursor: pointer; }
 .franja-prueba a:hover, .franja-prueba button:hover { background: #ffd59a22; }
 .boton-drive.apagado { opacity: 0.6; }
+.chip-dia-obj { flex-shrink: 1; min-width: 0; max-width: 55%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chip-dia-obj .chip-sub { opacity: 0.75; margin-left: 2px; overflow: hidden; text-overflow: ellipsis; }
+[data-lista="hoy"] .item > .item-texto { flex: 1 1 0; min-width: 6em; }
+[data-lista="hoy"] .chip-dia-obj { flex: 0 0 auto; max-width: 55%; }

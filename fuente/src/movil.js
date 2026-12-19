@@ -61,8 +61,8 @@ function listas() {
   const camino = (t) => {
     const partes = [];
     let p = t.padreId ? porId.get(t.padreId) : null;
-    while (p) { partes.unshift(p.titulo); p = p.padreId ? porId.get(p.padreId) : null; }
-    return partes.join(' › ');
+    while (p) { if (!p.sistema) partes.unshift(p.titulo); p = p.padreId ? porId.get(p.padreId) : null; }
+    return partes.length ? `◎ ${partes[0]}${partes.length > 1 ? ` › ${partes[partes.length - 1]}` : ''}` : ''; // las sueltas no llevan nada
   };
   const comprometidas = datos.tareas.filter((t) => t.compromiso === hoy && !E.esEvento(t) && !esObjetivo(t));
   const eventos = datos.tareas.filter((t) => t.estado === 'activa' && E.esEvento(t) && t.fecha === hoy);
