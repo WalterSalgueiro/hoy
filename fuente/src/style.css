@@ -614,3 +614,25 @@ p.resumen-hoy { margin: 0 0 8px; text-align: center; font-size: 0.78rem; color: 
 .chip-plan { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 0.72rem; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--borde); background: transparent; color: var(--suave); }
 .chip-plan svg { width: 11px; height: 11px; }
 .chip-plan:hover { color: var(--acento); border-color: var(--acento); }
+
+/* ---------- Sin hacer de días anteriores ---------- */
+.atrasadas { margin: 0 0 10px; border: 1px solid #6b4a1c; border-radius: 10px; background: rgb(245 166 35 / 0.07); }
+.atr-cab { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: none; background: transparent; color: #f0b45a; font-size: 0.84rem; font-weight: 600; text-align: left; }
+.atr-cab span { flex: 1; }
+.atr-cab small { font-weight: 400; font-size: 0.74rem; opacity: 0.85; }
+.atr-cab svg { width: 13px; height: 13px; transition: rotate 0.15s; }
+.atrasadas.abierto .atr-cab svg { rotate: 90deg; }
+.atr-lista { list-style: none; margin: 0; padding: 0 8px 6px; display: flex; flex-direction: column; gap: 4px; }
+.atr-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 8px; border-radius: 8px; background: var(--panel); border: 1px solid var(--borde); }
+.atr-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 0.86rem; }
+.atr-cuando { font-size: 0.72rem; color: #f0b45a; white-space: nowrap; }
+.atr-acciones { display: flex; gap: 4px; }
+.atr-acciones button, .atr-otro, .atr-todas button { display: inline-flex; align-items: center; gap: 4px; font-size: 0.74rem; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--borde); background: transparent; color: var(--suave); cursor: pointer; }
+.atr-acciones button:hover, .atr-otro:hover, .atr-todas button:hover { color: var(--texto); border-color: var(--acento); }
+.atr-acciones svg, .atr-otro svg, .atr-todas svg { width: 12px; height: 12px; }
+.atr-otro { position: relative; }
+.atr-otro input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.atr-otro input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.atr-todas { display: flex; justify-content: flex-end; gap: 6px; padding: 0 8px 8px; }
+.atr-acciones { flex-basis: 100%; justify-content: flex-end; }
+.atr-texto .ref-camino { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

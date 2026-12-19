@@ -20,6 +20,7 @@ const state = {
   revelado: null, // { fijo, ancestro }: objetivo superior abierto en el lugar de un subobjetivo fijado
   tipoHoy: 'tarea', // qué crea el campo de Planificadas HOY: tarea | cita | info
   fechaHoy: null,
+  verAtrasadas: false, // desplegar las tareas que quedaron sin hacer en días anteriores
   diaVista: null, // día que muestra la columna del día (null = hoy) // Próximos días: desplegar lo que está a más de una semana
   renombrando: null, // id de la tarea u objetivo que se está renombrando
   tareaId: null, // tarea abierta en el árbol
@@ -842,6 +843,56 @@ document.addEventListener('change', (e) => {
   if (e.target.matches('.entrada-hoy input[name="fecha"]')) marcarDia(e.target.closest('form'), e.target.value);
 });
 
+// ---------- Sin hacer de días anteriores ----------
+// Una tarea planificada para un día que ya pasó no se arrastra sola: se avisa arriba de Hoy y se decide qué hacer.
+const atrasadas = (idx) =>
+  datos.tareas
+    .filter((t) => t.estado === 'activa' && t.compromiso && t.compromiso < L.hoyISO() && !E.esEvento(t) && !esObjetivo(t, idx))
+    .sort((a, b) => b.compromiso.localeCompare(a.compromiso));
+
+function deCuando(iso) {
+  const dias = -L.diasHasta(iso);
+  if (dias === 1) return 'de ayer';
+  if (dias < 7) return `del ${new Date(iso + 'T12:00').toLocaleDateString('es-AR', { weekday: 'long' })}`;
+  return `del ${fechaCorta(iso)}`;
+}
+
+function bloqueAtrasadas(idx) {
+  const lista = atrasadas(idx);
+  if (!lista.length) return '';
+  const fechas = [...new Set(lista.map((t) => t.compromiso))];
+  const titulo = `${lista.length} sin hacer ${fechas.length === 1 ? deCuando(fechas[0]) : 'de días anteriores'}`;
+  const camino = (t) => L.ancestros(t, idx).filter((a) => !a.sistema).map((a) => esc(a.titulo)).join(' › ');
+  return `<div class="atrasadas ${state.verAtrasadas ? 'abierto' : ''}">
+      <button type="button" class="atr-cab" data-a="verAtrasadas" aria-expanded="${state.verAtrasadas}">
+        ${ICONO.chevron}<span>${titulo}</span><small>${state.verAtrasadas ? 'ocultar' : 'decidir'}</small>
+      </button>
+      ${state.verAtrasadas ? `
+        <ul class="atr-lista">${lista.map((t) => `<li class="atr-fila">
+            <span class="atr-texto">${camino(t) ? `<span class="ref-camino">${camino(t)} ›</span>` : ''}<span>${esc(t.titulo)}</span></span>
+            <span class="atr-cuando">${deCuando(t.compromiso)}</span>
+            <span class="atr-acciones">
+              <button type="button" data-a="atrasadaA" data-id="${t.id}" data-v="hoy" title="Pasarla a hoy">${ICONO.sol}Hoy</button>
+              <label class="atr-otro" title="Pasarla a otro día">${ICONO.calendario}<input type="date" data-atrasada="${t.id}" min="${isoMasDe(L.hoyISO(), 1)}" aria-label="Pasarla a otro día" /></label>
+              <button type="button" data-a="atrasadaA" data-id="${t.id}" data-v="" title="Quitarle la fecha (sigue en su objetivo)">Sin fecha</button>
+            </span>
+          </li>`).join('')}</ul>
+        ${lista.length > 1 ? `<div class="atr-todas"><button type="button" data-a="atrasadasTodas" data-v="hoy">${ICONO.sol}Todas a hoy</button><button type="button" data-a="atrasadasTodas" data-v="">Todas sin fecha</button></div>` : ''}` : ''}
+    </div>`;
+}
+
+async function moverAtrasadas(ids, fecha) {
+  const dia = fecha === 'hoy' ? L.hoyISO() : fecha || null;
+  await registrar(ids.length === 1 ? `reprogramar "${porId(ids[0])?.titulo}"` : 'reprogramar tareas sin hacer');
+  for (const id of ids) await db.guardarTarea(id, { compromiso: dia });
+  await render();
+  const n = ids.length === 1 ? 'Pasada' : `${ids.length} tareas pasadas`;
+  avisoDeshacer(!dia ? (ids.length === 1 ? 'Sin fecha: sigue en su objetivo' : `${ids.length} tareas sin fecha`) : dia === L.hoyISO() ? `${n} a hoy` : `${n} al ${nombreDia(dia).toLowerCase()}`);
+}
+document.addEventListener('change', (e) => {
+  if (e.target.matches('[data-atrasada]') && e.target.value) moverAtrasadas([e.target.dataset.atrasada], e.target.value);
+});
+
 function campoHoy() {
   const tipo = state.tipoHoy;
   const chip = (v, texto) => `<button type="button" class="chip-tipo ${tipo === v ? `on ${v}` : ''}" data-a="tipoHoy" data-v="${v}" aria-pressed="${tipo === v}">${texto}</button>`;
@@ -909,6 +960,7 @@ function vistaInicio() {
       <section class="columna columna-hoy">
         ${selectorDia(idx)}
         ${resumen ? `<p class="resumen-hoy">${resumen}</p>` : ''}
+        ${esHoy ? bloqueAtrasadas(idx) : ''}
         ${campoHoy()}
         <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para el ${esc(nombreDia(dia).toLowerCase())}. Arrastrá una tarea acá o agregá una cita.`}">${hoy.map((t) => (E.esEvento(t) ? itemEvento(t, { referencia: camino(t) }) : item(t, { referencia: camino(t) }))).join('')}</div>
       </section>
@@ -1540,6 +1592,9 @@ const acciones = {
       .catch(() => { estadoSync.fase = sync.conectadoAntes() ? 'reconectar' : 'apagado'; pintarSync(); });
   },
   dia: ({ v }) => irADia(v),
+  verAtrasadas: () => { state.verAtrasadas = !state.verAtrasadas; render(); },
+  atrasadaA: ({ id, v }) => moverAtrasadas([id], v),
+  atrasadasTodas: ({ v }) => moverAtrasadas(atrasadas(L.indexar(datos.tareas)).map((t) => t.id), v),
   diaMas: ({ n }) => irADia(isoMasDe(diaVista(), Number(n))),
   tipoHoy: ({ v }) => {
     state.tipoHoy = v;
