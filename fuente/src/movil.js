@@ -1,0 +1,394 @@
+// Vista del celular: las tareas Planificadas HOY, para tildarlas y medir el tiempo con un timer.
+// Lee y escribe el mismo archivo de Google Drive que el tablero de la compu.
+import './movil.css';
+import * as sync from './sync.js';
+import Sortable from 'sortablejs';
+import * as E from './eventos.js';
+
+const CLIENT_ID = window.APP_TAREAS_CONFIG?.googleClientId || '';
+const app = document.getElementById('app');
+
+let datos = leerLocal('hoy-cache', { tareas: [], sesiones: [] });
+let timer = leerLocal('hoy-timer', null); // { tareaId, inicio }
+let estado = 'inicial'; // inicial | conectar | cargando | ok | error
+let ultima = null;
+let mensajeError = '';
+
+function leerLocal(clave, porDefecto) {
+  try { return JSON.parse(localStorage.getItem(clave)) ?? porDefecto; } catch { return porDefecto; }
+}
+const guardarLocal = () => {
+  localStorage.setItem('hoy-cache', JSON.stringify(datos));
+  localStorage.setItem('hoy-timer', JSON.stringify(timer));
+};
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const nuevoId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+
+function hoyISO() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+const inicioDelDia = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+
+function fechaCorta() {
+  return new Date().toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+}
+
+function fechaLarga() {
+  const s = new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function duracion(ms) {
+  const seg = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(seg / 3600), m = Math.floor((seg % 3600) / 60), s = seg % 60;
+  const dos = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${dos(m)}:${dos(s)}` : `${m}:${dos(s)}`;
+}
+
+// ---------- Datos de HOY ----------
+
+function listas() {
+  const hoy = hoyISO();
+  const porId = new Map(datos.tareas.map((t) => [t.id, t]));
+  const conHijas = new Set(datos.tareas.filter((t) => t.padreId && (t.estado === 'activa' || t.estado === 'completada')).map((t) => t.padreId));
+  const esObjetivo = (t) => t.objetivo || conHijas.has(t.id);
+  const camino = (t) => {
+    const partes = [];
+    let p = t.padreId ? porId.get(t.padreId) : null;
+    while (p) { partes.unshift(p.titulo); p = p.padreId ? porId.get(p.padreId) : null; }
+    return partes.join(' › ');
+  };
+  const comprometidas = datos.tareas.filter((t) => t.compromiso === hoy && !E.esEvento(t) && !esObjetivo(t));
+  const eventos = datos.tareas.filter((t) => t.estado === 'activa' && E.esEvento(t) && t.fecha === hoy);
+  const orden = (t) => t.ordenHoy;
+  const pendientes = [...comprometidas.filter((t) => t.estado === 'activa'), ...eventos]
+    .sort((a, b) => {
+      const sa = orden(a) == null, sb = orden(b) == null;
+      if (sa && sb) return b.creada - a.creada;
+      if (sa !== sb) return sa ? -1 : 1;
+      return orden(a) - orden(b);
+    });
+  const hechas = comprometidas.filter((t) => t.estado === 'completada').sort((a, b) => (b.completada || 0) - (a.completada || 0));
+  return { pendientes, hechas, camino };
+}
+
+function tiempoHoy(tareaId) {
+  const desde = inicioDelDia();
+  let total = 0;
+  for (const s of datos.sesiones) if (s.tareaId === tareaId && s.fin >= desde) total += s.fin - Math.max(s.inicio, desde);
+  if (timer && timer.tareaId === tareaId) total += Date.now() - timer.inicio;
+  return total;
+}
+
+// ---------- Pantalla ----------
+
+// Mensaje cuando no hay nada pendiente, según el motivo.
+function vacio(hayHechas) {
+  if (!sync.conectado() || estado === 'cargando') return '';
+  if (!datos.tareas.length) return '<li class="vacio">Todavía no hay tareas en Drive.<br>En la compu, abrí el tablero y tocá <b>Conectar Drive</b>.</li>';
+  if (hayHechas) return '<li class="vacio">¡Todo lo de hoy está hecho!</li>';
+  return '<li class="vacio">Nada planificado para hoy.<br>Marcá ☀ en una tarea desde la compu.</li>';
+}
+
+let arrastrando = false;
+let ordenable = null;
+
+function render() {
+  if (arrastrando) return; // se redibuja al soltar
+  const { pendientes, hechas, camino } = listas();
+  const conectadoAhora = sync.conectado();
+  const textoEstado = {
+    inicial: 'Preparando…',
+    conectar: 'Sin conectar',
+    cargando: 'Sincronizando…',
+    ok: ultima ? `Sincronizado ${new Date(ultima).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}` : 'Sincronizado',
+    error: mensajeError || 'Error al sincronizar',
+  }[estado];
+
+  const filaEvento = (t) => {
+    const c = E.cuenta(t);
+    const pastilla = c
+      ? `<span class="cuenta ${c.estado}" data-cuenta="${t.id}">${c.corto}</span>`
+      : (t.tipo === 'info' ? '<span class="cuenta todo">todo el día</span>' : '');
+    const termino = c?.estado === 'termino';
+    const asa = '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>';
+    if (t.tipo === 'cita') {
+      return `<li class="tarea evento cita ${termino ? 'terminada' : ''}" data-id="${t.id}">
+          <div class="hora-cita"><b>${t.inicio || '—'}</b>${E.duracionTexto(t) ? `<small>${E.duracionTexto(t)}</small>` : ''}</div>
+          <div class="texto"><span class="titulo">${esc(t.titulo)}</span>${camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : ''}</div>
+          ${pastilla}
+          ${asa}
+        </li>`;
+    }
+    return `<li class="tarea evento info ${termino ? 'terminada' : ''}" data-id="${t.id}">
+        <svg class="ico-info" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+        <span class="titulo">${esc(t.titulo)}</span>
+        ${t.inicio ? `<span class="hora-info">${t.inicio}</span>` : ''}
+        ${pastilla}
+        ${asa}
+      </li>`;
+  };
+
+  const fila = (t, hecha) => {
+    if (E.esEvento(t)) return filaEvento(t);
+    const corriendo = timer && timer.tareaId === t.id;
+    const tiempo = tiempoHoy(t.id);
+    return `<li class="tarea ${hecha ? 'hecha' : ''} ${corriendo ? 'corriendo' : ''}" data-id="${t.id}">
+        ${hecha ? '' : '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>'}
+        <button class="caja ${hecha ? 'marcada' : ''}" data-a="tildar" data-id="${t.id}" aria-label="${hecha ? 'Marcar como pendiente' : 'Completar'}">${hecha ? '✓' : ''}</button>
+        <div class="texto">
+          <span class="titulo">${esc(t.titulo)}</span>
+          ${camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : ''}
+        </div>
+        ${fotos(t.id).length ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" aria-label="Ver imágenes">${ICONO_IMG}${fotos(t.id).length}</button>` : ''}
+        ${hecha
+          ? (tiempo ? `<span class="tiempo-fijo">${duracion(tiempo)}</span>` : '')
+          : `<button class="timer ${corriendo ? 'on' : ''}" data-a="timer" data-id="${t.id}" aria-label="${corriendo ? 'Pausar' : 'Iniciar'} timer">
+              <span class="icono">${corriendo ? '❚❚' : '▶'}</span><span class="tiempo" data-tiempo="${t.id}">${tiempo ? duracion(tiempo) : ''}</span>
+            </button>`}
+      </li>`;
+  };
+
+  let cuerpo;
+  if (!CLIENT_ID) {
+    cuerpo = `<div class="aviso-grande">Falta configurar el ID de cliente de Google en <code>config.js</code>.</div>`;
+  } else if (!conectadoAhora && estado !== 'cargando') {
+    cuerpo = `<div class="aviso-grande">
+        <p>Conectá tu cuenta de Google para ver tus tareas de hoy.</p>
+        <button class="primario grande" data-a="conectar">Conectar con Google Drive</button>
+        ${datos.tareas.length ? '<p class="sub">Abajo se ve la última copia guardada en este teléfono.</p>' : ''}
+      </div>`;
+  } else {
+    cuerpo = '';
+  }
+
+  const hora = ultima ? new Date(ultima).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+  const estadoCorto = { inicial: '', conectar: 'Conectar', cargando: '', ok: hora, error: 'Sin conexión' }[estado];
+  app.innerHTML = `
+    <header class="cab">
+      <h1>Hoy</h1>
+      <span class="fecha">${fechaCorta()}</span>
+      ${pendientes.filter((t) => !E.esEvento(t)).length ? `<span class="contador">${pendientes.filter((t) => !E.esEvento(t)).length}</span>` : ''}
+      <button class="estado ${estado}" data-a="${conectadoAhora ? 'refrescar' : 'conectar'}" title="${esc(textoEstado)}" aria-label="${esc(textoEstado)}">
+        <span class="punto"></span>${esc(estadoCorto)}
+      </button>
+    </header>
+    ${cuerpo}
+    <ul class="lista pendientes">${pendientes.map((t) => fila(t, false)).join('') || vacio(hechas.length)}</ul>
+    ${hechas.length ? `<h2 class="sub-titulo">Hechas · ${hechas.length}</h2><ul class="lista hechas">${hechas.map((t) => fila(t, true)).join('')}</ul>` : ''}
+  `;
+  activarArrastre();
+}
+
+// Orden manual con el tirador, con animación. Se guarda en "ordenHoy", el mismo orden que usa la compu.
+function activarArrastre() {
+  ordenable?.destroy();
+  const lista = app.querySelector('.lista.pendientes');
+  if (!lista || lista.children.length < 2) return;
+  ordenable = Sortable.create(lista, {
+    handle: '.asa',
+    draggable: '.tarea',
+    animation: 200,
+    easing: 'cubic-bezier(0.2, 0, 0, 1)',
+    ghostClass: 'fantasma',
+    chosenClass: 'elegida',
+    dragClass: 'arrastrada',
+    forceFallback: true,
+    fallbackTolerance: 3,
+    onStart: () => { arrastrando = true; navigator.vibrate?.(10); },
+    onEnd: (evt) => {
+      arrastrando = false;
+      if (evt.oldIndex === evt.newIndex) return render();
+      const ids = [...lista.children].map((li) => li.dataset.id).filter(Boolean);
+      const ahora = Date.now();
+      datos.tareas = datos.tareas.map((t) => {
+        const i = ids.indexOf(t.id);
+        return i >= 0 && t.ordenHoy !== i ? { ...t, ordenHoy: i, actualizada: ahora } : t;
+      });
+      guardarLocal();
+      render();
+      sincronizar();
+    },
+  });
+}
+
+// La cuenta regresiva de citas e informaciones se actualiza cada 30 segundos.
+setInterval(() => {
+  document.querySelectorAll('[data-cuenta]').forEach((el) => {
+    const t = datos.tareas.find((x) => x.id === el.dataset.cuenta);
+    const c = t && E.cuenta(t);
+    if (!c) return;
+    el.className = `cuenta ${c.estado}`;
+    el.textContent = c.corto;
+    el.closest('.evento')?.classList.toggle('terminada', c.estado === 'termino');
+  });
+}, 30_000);
+
+// El timer en marcha se actualiza cada segundo sin redibujar todo.
+setInterval(() => {
+  if (!timer) return;
+  const el = document.querySelector(`[data-tiempo="${timer.tareaId}"]`);
+  if (el) el.textContent = duracion(tiempoHoy(timer.tareaId));
+}, 1000);
+
+// ---------- Sincronización ----------
+
+let ocupado = false;
+let otraVez = false;
+
+// Trae lo de Drive, lo junta con lo de este teléfono y, si hay algo nuevo de acá, lo sube.
+async function sincronizar() {
+  if (!CLIENT_ID || !sync.conectado()) { estado = 'conectar'; return render(); }
+  if (ocupado) { otraVez = true; return; }
+  ocupado = true;
+  estado = 'cargando';
+  render();
+  try {
+    const remoto = (await sync.leer()) || { tareas: [], sesiones: [] };
+    const tareas = sync.fusionar(remoto.tareas, datos.tareas);
+    const sesiones = sync.fusionar(remoto.sesiones, datos.sesiones);
+    const imagenes = (remoto.imagenes || []).filter((m) => !m.borrada && m.driveId);
+    if (sync.firma(tareas, sesiones) !== sync.firma(remoto.tareas, remoto.sesiones)) {
+      await sync.escribir({ ...remoto, app: 'app-tareas', version: 1, actualizado: Date.now(), tareas, sesiones });
+    }
+    datos = { tareas, sesiones, imagenes };
+    guardarLocal();
+    estado = 'ok';
+    ultima = Date.now();
+  } catch (e) {
+    if (e.message === 'sesion') estado = 'conectar';
+    else { estado = 'error'; mensajeError = 'Sin conexión: se guardó en el teléfono'; }
+  } finally {
+    ocupado = false;
+    render();
+    if (otraVez) { otraVez = false; sincronizar(); }
+  }
+}
+
+function tarea(id) {
+  return datos.tareas.find((t) => t.id === id);
+}
+
+function cambiar(id, cambios) {
+  datos.tareas = datos.tareas.map((t) => (t.id === id ? { ...t, ...cambios, actualizada: Date.now() } : t));
+}
+
+function detenerTimer() {
+  if (!timer) return;
+  const fin = Date.now();
+  if (fin - timer.inicio >= 5000) {
+    datos.sesiones = [...datos.sesiones, { id: nuevoId(), tareaId: timer.tareaId, inicio: timer.inicio, fin, hecho: '', proximo: '', origen: 'movil' }];
+  }
+  timer = null;
+}
+
+const acciones = {
+  conectar: async () => {
+    try {
+      await sync.conectar();
+      await sincronizar();
+    } catch {
+      estado = 'conectar';
+      render();
+    }
+  },
+  refrescar: () => sincronizar(),
+  verImagenes: ({ id }) => abrirVisor(id),
+  tildar: ({ id }) => {
+    const t = tarea(id);
+    if (!t) return;
+    const completar = t.estado !== 'completada';
+    if (completar && timer?.tareaId === id) detenerTimer();
+    cambiar(id, completar ? { estado: 'completada', completada: Date.now() } : { estado: 'activa', completada: null });
+    guardarLocal();
+    render();
+    sincronizar();
+  },
+  timer: ({ id }) => {
+    const mismo = timer?.tareaId === id;
+    detenerTimer();
+    if (!mismo) timer = { tareaId: id, inicio: Date.now() };
+    guardarLocal();
+    render();
+    if (mismo) sincronizar(); // al pausar se guarda la sesión
+  },
+};
+
+app.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-a]');
+  if (el) acciones[el.dataset.a]?.(el.dataset);
+});
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); });
+setInterval(() => { if (!document.hidden && sync.conectado()) sincronizar(); }, 60_000);
+
+// ---------- Imágenes (se agregan desde la compu; acá solo se ven) ----------
+
+const ICONO_IMG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>';
+const fotos = (tareaId) => (datos.imagenes || []).filter((m) => m.tareaId === tareaId).sort((a, b) => a.creada - b.creada);
+
+// Las imágenes ya vistas quedan guardadas en el teléfono para no volver a bajarlas.
+async function imagenEnCache(driveId) {
+  const clave = new Request(`/__imagenes/${driveId}`, { method: 'GET' });
+  const cache = 'caches' in window ? await caches.open('hoy-imagenes') : null;
+  const guardada = await cache?.match(clave);
+  if (guardada) return guardada.blob();
+  if (!sync.conectado()) return null;
+  const blob = await sync.bajarImagen(driveId);
+  await cache?.put(clave, new Response(blob));
+  return blob;
+}
+
+let urlsVisor = [];
+function cerrarVisor() {
+  document.getElementById('visor')?.remove();
+  urlsVisor.forEach((u) => URL.revokeObjectURL(u));
+  urlsVisor = [];
+}
+
+function abrirVisor(tareaId) {
+  const t = tarea(tareaId);
+  const lista = fotos(tareaId);
+  if (!t || !lista.length) return;
+  cerrarVisor();
+  const el = document.createElement('div');
+  el.id = 'visor';
+  el.className = 'visor';
+  el.innerHTML = `
+    <div class="visor-cab">
+      <span class="visor-titulo">${esc(t.titulo)}<small>${lista.length} imagen${lista.length === 1 ? '' : 'es'}</small></span>
+      <button class="visor-cerrar" aria-label="Cerrar">×</button>
+    </div>
+    <div class="visor-tira">${lista.map((m) => `<figure class="visor-foto" data-foto="${m.driveId}"><span class="visor-espera">Cargando…</span></figure>`).join('')}</div>
+    ${lista.length > 1 ? '<p class="visor-pista">Deslizá para ver las demás</p>' : ''}`;
+  document.body.appendChild(el);
+  el.querySelector('.visor-cerrar').onclick = cerrarVisor;
+  history.pushState({ visor: true }, '');
+  lista.forEach(async (m, i) => {
+    const fig = el.querySelector(`[data-foto="${m.driveId}"]`);
+    try {
+      const blob = await imagenEnCache(m.driveId);
+      if (!fig.isConnected) return;
+      if (!blob) { fig.querySelector('.visor-espera').textContent = 'Conectate para verla'; return; }
+      const url = URL.createObjectURL(blob);
+      urlsVisor.push(url);
+      fig.innerHTML = `<img src="${url}" alt="Imagen ${i + 1} de ${lista.length}" />`;
+    } catch {
+      if (fig.isConnected) fig.querySelector('.visor-espera').textContent = 'No se pudo bajar de Drive';
+    }
+  });
+}
+// El botón "atrás" del teléfono cierra el visor.
+window.addEventListener('popstate', () => { if (document.getElementById('visor')) cerrarVisor(); });
+
+// ---------- Inicio ----------
+
+render();
+if (CLIENT_ID) {
+  sync
+    .preparar(CLIENT_ID)
+    .then(() => (sync.conectado() ? sincronizar() : ((estado = 'conectar'), render())))
+    .catch(() => { estado = 'error'; mensajeError = 'No se pudo cargar Google'; render(); });
+}

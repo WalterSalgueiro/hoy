@@ -1,0 +1,42 @@
+// Citas e informaciones del día: se intercalan con las tareas, pero no se tildan.
+// Campos: tipo ('cita' | 'info'), fecha ('AAAA-MM-DD'), inicio ('HH:MM' o null), fin ('HH:MM' o null).
+// Lo comparten el tablero de la compu y la vista del celular.
+
+export const esEvento = (t) => t.tipo === 'cita' || t.tipo === 'info';
+
+const aMs = (fecha, hhmm) => new Date(`${fecha}T${hhmm}:00`).getTime();
+
+// Sin hora de fin: una cita dura 1 h y una información (un partido, por ejemplo) 2 h.
+export function finDe(t) {
+  if (!t.inicio) return null;
+  if (t.fin) return aMs(t.fecha, t.fin);
+  return aMs(t.fecha, t.inicio) + (t.tipo === 'info' ? 120 : 60) * 60000;
+}
+
+export function duracionTexto(t) {
+  if (!t.inicio || !t.fin) return '';
+  const min = Math.round((aMs(t.fecha, t.fin) - aMs(t.fecha, t.inicio)) / 60000);
+  if (min <= 0) return '';
+  const h = Math.floor(min / 60), r = min % 60;
+  return h ? (r ? `${h} h ${r} min` : `${h} h`) : `${min} min`;
+}
+
+function lapso(ms, corto) {
+  const m = Math.max(1, Math.ceil(ms / 60000));
+  if (m >= 1440) { const d = Math.floor(m / 1440); return `${d} ${d === 1 ? 'día' : 'días'}`; }
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? `${h} h ${r} ${corto ? 'm' : 'min'}` : `${h} h`;
+}
+
+// Cuenta regresiva hasta el inicio. Estados: futuro, pronto (últimos 30 min), ahora (en curso), termino.
+// Sin hora de inicio (todo el día) no hay cuenta.
+export function cuenta(t, ahora = Date.now()) {
+  if (!t.inicio || !t.fecha) return null;
+  const ini = aMs(t.fecha, t.inicio);
+  const fin = finDe(t);
+  if (ahora >= fin) return { estado: 'termino', texto: 'terminó', corto: 'terminó' };
+  if (ahora >= ini) return { estado: 'ahora', texto: `ahora · quedan ${lapso(fin - ahora)}`, corto: 'ahora' };
+  const falta = ini - ahora;
+  return { estado: falta <= 30 * 60000 ? 'pronto' : 'futuro', texto: `en ${lapso(falta)}`, corto: lapso(falta, true) };
+}
