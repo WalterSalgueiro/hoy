@@ -564,3 +564,28 @@ label.check { flex-direction: row !important; align-items: center; gap: 8px; col
 .sd-fecha { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; font-size: 0.8rem; color: var(--suave); }
 .sd-fecha input { font: inherit; color: var(--texto); background: var(--fondo); border: 1px solid var(--borde); border-radius: 7px; padding: 4px 6px; color-scheme: dark light; }
 .sd-activar { width: 100%; margin-top: 10px; justify-content: center; padding: 7px; border-radius: 8px; color: #0f2e22; background: #34d399; border: none; font-weight: 600; }
+
+/* ---------- Citas para otros días: atajos y Próximos días por día ---------- */
+.cuando-entrada { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-top: 8px; border-top: 1px solid var(--borde); }
+.atajos-dia { display: inline-flex; flex-wrap: wrap; gap: 5px; }
+.chip-dia { display: inline-flex; align-items: center; gap: 4px; font-size: 0.76rem; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--borde); background: transparent; color: var(--suave); cursor: pointer; }
+.chip-dia:hover { color: var(--texto); }
+.chip-dia.on { color: var(--texto); font-weight: 600; border-color: var(--acento); background: var(--acento-claro); }
+.chip-dia.otra { position: relative; padding: 3px 8px; }
+.chip-dia.otra svg { width: 13px; height: 13px; }
+.chip-dia.otra input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.chip-dia.otra input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.dia-elegido { font-size: 0.8rem; font-weight: 600; color: var(--acento); }
+.cuando-entrada .horas-entrada { margin-left: auto; }
+.titulo-proximos { display: flex; align-items: center; gap: 6px; }
+.cuenta-proximos { font-size: 0.68rem; padding: 0 6px; border-radius: 999px; background: var(--borde); color: var(--texto); letter-spacing: 0; }
+.sep-dia { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--suave); }
+.sep-dia::after { content: ''; flex: 1; height: 1px; background: var(--borde); }
+.proximos .items > .sep-dia:first-child { margin-top: 2px; }
+.sep-dia.lejos { opacity: 0.75; margin-top: 14px; }
+.plegar-proximos { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 4px; padding: 7px 10px; border: 1px dashed var(--borde); border-radius: 8px; background: transparent; color: var(--suave); font-size: 0.82rem; text-align: left; }
+.plegar-proximos span { flex: 1; }
+.plegar-proximos small { font-size: 0.72rem; opacity: 0.8; }
+.plegar-proximos svg { width: 12px; height: 12px; }
+.plegar-proximos:not(.cerrado) { justify-content: center; border-style: solid; }
+.plegar-proximos:hover { color: var(--texto); }

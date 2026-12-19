@@ -20,6 +20,7 @@ const state = {
   revelado: null, // { fijo, ancestro }: objetivo superior abierto en el lugar de un subobjetivo fijado
   tipoHoy: 'tarea', // qué crea el campo de Planificadas HOY: tarea | cita | info
   fechaHoy: null,
+  masProximos: false, // Próximos días: desplegar lo que está a más de una semana
   renombrando: null, // id de la tarea u objetivo que se está renombrando
   tareaId: null, // tarea abierta en el árbol
   editando: false,
@@ -395,14 +396,14 @@ function pastillaCuenta(t) {
 }
 
 // Cita o información. compacto: dentro de un objetivo o en "Próximos días".
-function itemEvento(t, { referencia = '', compacto = false } = {}) {
+function itemEvento(t, { referencia = '', compacto = false, soloHora = false } = {}) {
   const termino = E.cuenta(t)?.estado === 'termino';
   const base = `item evento ${t.tipo} ${termino ? 'terminada' : ''}`;
   if (compacto) {
     return `<div class="${base} mini" data-drag-id="${t.id}">
         <span class="ico-evento">${t.tipo === 'cita' ? ICONO.reloj : ICONO.info}</span>
-        ${titulo(t, 'item-texto')}
-        <span class="cuando">${cuandoTexto(t)}</span>
+        ${referencia && soloHora ? `<span class="item-texto-con-camino"><span class="ref-camino">${referencia} ›</span>${titulo(t, 'item-texto')}</span>` : titulo(t, 'item-texto')}
+        <span class="cuando">${soloHora ? (t.inicio ? `${t.inicio}${t.fin ? '–' + t.fin : ''}` : 'todo el día') : cuandoTexto(t)}</span>
         ${botonesEdicion(t)}
         ${asa}
       </div>`;
@@ -560,7 +561,7 @@ function objetivosDelPanel(idx) {
 
 // ---------- Selector "Disponible desde" ----------
 
-const isoDe = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+function isoDe(d) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
 function atajosDesde() {
   const d = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return x; };
   const lunes = d(((8 - new Date().getDay()) % 7) || 7);
@@ -753,18 +754,91 @@ function ordenJuntado(lista, idx) {
 }
 
 // Campo de Planificadas HOY: crea una tarea, una cita o una información según el chip elegido.
+// ---------- Días ----------
+const isoMas = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return isoDe(d); };
+function atajosDia() {
+  const lunes = ((8 - new Date().getDay()) % 7) || 7;
+  const lista = [['Hoy', isoMas(0)], ['Mañana', isoMas(1)], ['Pasado', isoMas(2)]];
+  if (lunes > 2) lista.push(['El lunes', isoMas(lunes)]);
+  return lista;
+}
+// "Mañana · domingo 20", "Lunes 21", "Jueves 8 ene" (más de una semana), con año si es otro.
+function nombreDia(iso, conHoy = false) {
+  const d = new Date(iso + 'T12:00');
+  const dias = L.diasHasta(iso);
+  const semana = d.toLocaleDateString('es-AR', { weekday: 'long' });
+  const lejos = dias > 6;
+  let txt = `${semana} ${d.getDate()}${lejos ? ' ' + d.toLocaleDateString('es-AR', { month: 'short' }).replace('.', '') : ''}`;
+  if (d.getFullYear() !== new Date().getFullYear()) txt += ` ${d.getFullYear()}`;
+  txt = txt[0].toUpperCase() + txt.slice(1);
+  if (dias === 0 && conHoy) return `Hoy · ${txt.toLowerCase()}`;
+  if (dias === 1) return `Mañana · ${txt.toLowerCase()}`;
+  return txt;
+}
+
+// Atajos del campo de HOY: cambian la fecha sin redibujar (no se pierde lo escrito).
+function marcarDia(form, iso) {
+  if (!iso) return;
+  state.fechaHoy = iso;
+  form.fecha.value = iso;
+  let atajo = false;
+  form.querySelectorAll('.chip-dia[data-dia]').forEach((b) => { const on = b.dataset.dia === iso; b.classList.toggle('on', on); atajo ||= on; });
+  form.querySelector('.chip-dia.otra')?.classList.toggle('on', !atajo);
+  form.querySelector('.dia-elegido').textContent = nombreDia(iso, true);
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.entrada-hoy .chip-dia[data-dia]');
+  if (!b) return;
+  marcarDia(b.closest('form'), b.dataset.dia);
+  b.closest('form').querySelector('input[name="inicio"]')?.focus();
+});
+document.addEventListener('change', (e) => {
+  if (e.target.matches('.entrada-hoy input[name="fecha"]')) marcarDia(e.target.closest('form'), e.target.value);
+});
+
+// Los próximos 7 días abiertos, cada uno con su separador; lo que está más lejos, plegado en una línea.
+function listaProximos(proximos, camino) {
+  const cerca = proximos.filter((t) => L.diasHasta(t.fecha) <= 7);
+  const lejos = proximos.filter((t) => L.diasHasta(t.fecha) > 7);
+  const porDia = (lista) => {
+    let dia = null;
+    return lista.map((t) => {
+      const sep = t.fecha !== dia ? `<div class="sep-dia">${nombreDia(t.fecha)}</div>` : '';
+      dia = t.fecha;
+      return sep + itemEvento(t, { compacto: true, soloHora: true, referencia: camino(t) });
+    }).join('');
+  };
+  const fechasLejos = [...new Set(lejos.map((t) => t.fecha))].map((f) => fechaCorta(f));
+  const resumenLejos = fechasLejos.length > 3 ? `${fechasLejos.slice(0, 2).join(', ')} y ${fechasLejos.length - 2} fechas más` : fechasLejos.join(fechasLejos.length === 2 ? ' y ' : ', ');
+  return `<div class="proximos">
+      <h3 class="titulo-proximos">Próximos días <span class="cuenta-proximos">${proximos.length}</span></h3>
+      <div class="items">${porDia(cerca)}</div>
+      ${lejos.length ? `
+        <div class="sep-dia lejos">Más adelante</div>
+        ${state.masProximos
+          ? `<div class="items">${porDia(lejos)}</div><button type="button" class="plegar-proximos" data-a="masProximos">Plegar</button>`
+          : `<button type="button" class="plegar-proximos cerrado" data-a="masProximos">${ICONO.chevron}<span>${lejos.length} más · ${resumenLejos}</span><small>desplegar</small></button>`}` : ''}
+    </div>`;
+}
+
 function campoHoy() {
   const tipo = state.tipoHoy;
   const chip = (v, texto) => `<button type="button" class="chip-tipo ${tipo === v ? `on ${v}` : ''}" data-a="tipoHoy" data-v="${v}" aria-pressed="${tipo === v}">${texto}</button>`;
   const placeholder = { tarea: 'Agregar una tarea para hoy…', cita: 'Nueva cita (por ejemplo, Dentista)…', info: 'Nueva información (por ejemplo, Boca – River)…' }[tipo];
+  const fecha = state.fechaHoy && state.fechaHoy >= L.hoyISO() ? state.fechaHoy : L.hoyISO();
   const horas = tipo === 'tarea'
     ? ''
-    : `<span class="horas-entrada">
-        <input type="date" name="fecha" value="${state.fechaHoy || L.hoyISO()}" aria-label="Fecha" />
-        <input type="time" name="inicio" aria-label="Hora de inicio" ${tipo === 'cita' ? 'required' : ''} />
-        <span class="sep">–</span>
-        <input type="time" name="fin" aria-label="Hora de fin (opcional)" />
-      </span>`;
+    : `<div class="cuando-entrada">
+        <span class="atajos-dia">${atajosDia().map(([n, f]) => `<button type="button" class="chip-dia ${f === fecha ? 'on' : ''}" data-dia="${f}">${n}</button>`).join('')}
+          <label class="chip-dia otra ${atajosDia().some(([, f]) => f === fecha) ? '' : 'on'}" title="Otra fecha">${ICONO.calendario}<input type="date" name="fecha" value="${fecha}" min="${L.hoyISO()}" aria-label="Otra fecha" /></label>
+        </span>
+        <span class="dia-elegido">${nombreDia(fecha, true)}</span>
+        <span class="horas-entrada">
+          <input type="time" name="inicio" aria-label="Hora de inicio" ${tipo === 'cita' ? 'required' : ''} />
+          <span class="sep">–</span>
+          <input type="time" name="fin" aria-label="Hora de fin (opcional)" />
+        </span>
+      </div>`;
   return `<form data-form="ingresarHoy" class="entrada-hoy tipo-${tipo}">
       <input id="ingreso-hoy" name="titulo" placeholder="${placeholder}" autocomplete="off" enterkeyhint="done" />
       <div class="entrada-hoy-pie">
@@ -799,10 +873,9 @@ function vistaInicio() {
   const nInfo = eventosHoy.length - nCitas;
   const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
   const resumen = [nCitas && plural(nCitas, 'cita', 'citas'), tareasHoy.length && plural(tareasHoy.length, 'tarea', 'tareas'), nInfo && plural(nInfo, 'aviso', 'avisos')].filter(Boolean).join(' · ');
-  // Próximos días: citas e informaciones de las próximas dos semanas (todavía no están en HOY).
-  const limite = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
+  // Próximos días: todas las citas e informaciones futuras (todavía no están en HOY), agrupadas por día.
   const proximos = datos.tareas
-    .filter((t) => t.estado === 'activa' && E.esEvento(t) && t.fecha > hoyISO && t.fecha <= limite)
+    .filter((t) => t.estado === 'activa' && E.esEvento(t) && t.fecha > hoyISO)
     .sort((a, b) => (a.fecha + (a.inicio || '')).localeCompare(b.fecha + (b.inicio || '')))
     .filter(coincide);
   const camino = (t) => L.ancestros(t, idx).map((a) => esc(a.titulo)).join(' › ');
@@ -822,7 +895,7 @@ function vistaInicio() {
         </div>
         ${campoHoy()}
         <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.'}">${hoy.map((t) => (E.esEvento(t) ? itemEvento(t, { referencia: camino(t) }) : item(t, { referencia: camino(t) }))).join('')}</div>
-        ${proximos.length ? `<div class="proximos"><h3 class="titulo-proximos">Próximos días</h3><div class="items">${proximos.map((t) => itemEvento(t, { compacto: true })).join('')}</div></div>` : ''}
+        ${proximos.length ? listaProximos(proximos, camino) : ''}
       </section>
 
       <section class="columna">
@@ -1448,6 +1521,7 @@ const acciones = {
       .then(() => aviso('Conectado con Google Drive'))
       .catch(() => { estadoSync.fase = sync.conectadoAntes() ? 'reconectar' : 'apagado'; pintarSync(); });
   },
+  masProximos: () => { state.masProximos = !state.masProximos; render(); },
   tipoHoy: ({ v }) => {
     state.tipoHoy = v;
     render().then(() => document.getElementById('ingreso-hoy')?.focus());
