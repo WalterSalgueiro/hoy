@@ -958,7 +958,6 @@ function vistaInicio() {
 
       <section class="columna columna-hoy">
         ${selectorDia(idx)}
-        ${resumen ? `<p class="resumen-hoy">${resumen}</p>` : ''}
         ${esHoy ? bloqueAtrasadas(idx) : ''}
         ${campoHoy()}
         <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para el ${esc(nombreDia(dia).toLowerCase())}. Arrastrá una tarea acá o agregá una cita.`}">${hoy.map((t) => (E.esEvento(t) ? itemEvento(t, { referencia: camino(t) }) : item(t, { referencia: camino(t) }))).join('')}</div>
