@@ -1,3 +1,4 @@
+import { MODO_PRUEBA, franjaPrueba } from './prueba.js'; // primero: en modo prueba cambia el reloj
 import './style.css';
 import * as db from './db.js';
 import * as L from './logic.js';
@@ -104,6 +105,7 @@ function layout() {
         <button type="submit" class="primario">Anotar</button>
       </form>`;
   return `
+    ${franjaPrueba('<button type="button" data-a="recopiarPrueba">Volver a copiar mis datos</button>')}
     <header class="top">
       <div class="barra-sup">
         <h1>Tareas y objetivos <span class="version" title="Versión (año_mes_día_hora_minuto)">v${__VERSION__}</span></h1>
@@ -187,7 +189,7 @@ let sincronizando = false;
 let sincronizarOtraVez = false;
 
 async function iniciarSync() {
-  if (!CLIENT_ID) return;
+  if (!CLIENT_ID || MODO_PRUEBA) return; // en modo prueba no se toca Drive
   try {
     await sync.preparar(CLIENT_ID);
     if (sync.conectado()) await sincronizar(true);
@@ -199,6 +201,7 @@ async function iniciarSync() {
 }
 
 function botonDrive() {
+  if (MODO_PRUEBA) return '<span class="boton-drive apagado" title="En modo prueba no se sincroniza">Drive apagado (prueba)</span>';
   if (!CLIENT_ID) return '';
   const hora = estadoSync.ultima ? new Date(estadoSync.ultima).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
   const vistas = {
@@ -221,6 +224,7 @@ function pintarSync() {
 
 // Junta lo local con lo de Drive (gana lo modificado más recientemente) y sube el resultado si cambió algo.
 async function sincronizar(forzar = false) {
+  if (MODO_PRUEBA) return;
   if (!CLIENT_ID || !sync.conectado()) {
     if (sync.conectadoAntes() && estadoSync.fase !== 'reconectar') { estadoSync.fase = 'reconectar'; pintarSync(); }
     return;
@@ -1592,6 +1596,7 @@ const acciones = {
       .catch(() => { estadoSync.fase = sync.conectadoAntes() ? 'reconectar' : 'apagado'; pintarSync(); });
   },
   dia: ({ v }) => irADia(v),
+  recopiarPrueba: async () => { await db.prepararPrueba(true); await render(); aviso('Copia de prueba renovada con tus datos reales'); },
   verAtrasadas: () => { state.verAtrasadas = !state.verAtrasadas; render(); },
   atrasadaA: ({ id, v }) => moverAtrasadas([id], v),
   atrasadasTodas: ({ v }) => moverAtrasadas(atrasadas(L.indexar(datos.tareas)).map((t) => t.id), v),
@@ -2136,4 +2141,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
 }
 
-render().then(() => { document.getElementById('ingreso')?.focus(); iniciarSync(); });
+db.prepararPrueba().then(() => render()).then(() => { document.getElementById('ingreso')?.focus(); iniciarSync(); });

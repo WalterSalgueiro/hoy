@@ -1,25 +1,43 @@
 // Capa de almacenamiento. La interfaz solo usa estas funciones:
 // si más adelante los datos pasan a un servidor, se cambia solo este archivo.
 import Dexie from 'dexie';
+import { MODO_PRUEBA } from './prueba.js';
 
-export const db = new Dexie('app-tareas');
+function esquema(base) {
+  base.version(1).stores({
+    // estado: 'sin_clasificar' | 'activa' | 'completada' | 'descartada'
+    tareas: 'id, padreId, estado, creada',
+    sesiones: 'id, tareaId, inicio',
+    costosFijos: 'id',
+    ajustes: 'clave',
+  });
+  // Versión 2: imágenes adjuntas a las tareas (solo en este navegador).
+  base.version(2).stores({
+    tareas: 'id, padreId, estado, creada',
+    sesiones: 'id, tareaId, inicio',
+    costosFijos: 'id',
+    ajustes: 'clave',
+    imagenes: 'id, tareaId, creada',
+  });
+  return base;
+}
 
-db.version(1).stores({
-  // estado: 'sin_clasificar' | 'activa' | 'completada' | 'descartada'
-  tareas: 'id, padreId, estado, creada',
-  sesiones: 'id, tareaId, inicio',
-  costosFijos: 'id',
-  ajustes: 'clave',
-});
+// En modo prueba se trabaja sobre una copia aparte, para no mezclar fechas falsas con los datos reales.
+export const db = esquema(new Dexie(MODO_PRUEBA ? 'app-tareas-prueba' : 'app-tareas'));
 
-// Versión 2: imágenes adjuntas a las tareas (solo en este navegador).
-db.version(2).stores({
-  tareas: 'id, padreId, estado, creada',
-  sesiones: 'id, tareaId, inicio',
-  costosFijos: 'id',
-  ajustes: 'clave',
-  imagenes: 'id, tareaId, creada',
-});
+// Copia los datos reales a la base de prueba (la primera vez, o cuando se pide).
+export async function prepararPrueba(forzar = false) {
+  if (!MODO_PRUEBA) return;
+  if (!forzar && (await db.tareas.count())) return;
+  const real = esquema(new Dexie('app-tareas'));
+  const tablas = ['tareas', 'sesiones', 'costosFijos', 'ajustes', 'imagenes'];
+  const copia = {};
+  for (const t of tablas) copia[t] = await real.table(t).toArray();
+  real.close();
+  await db.transaction('rw', tablas, async () => {
+    for (const t of tablas) { await db.table(t).clear(); await db.table(t).bulkPut(copia[t]); }
+  });
+}
 
 const nuevoId = () =>
   (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));

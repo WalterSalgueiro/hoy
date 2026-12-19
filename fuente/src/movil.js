@@ -1,5 +1,6 @@
 // Vista del celular: las tareas Planificadas HOY, para tildarlas y medir el tiempo con un timer.
 // Lee y escribe el mismo archivo de Google Drive que el tablero de la compu.
+import { MODO_PRUEBA, franjaPrueba } from './prueba.js'; // primero: en modo prueba cambia el reloj
 import './movil.css';
 import * as sync from './sync.js';
 import Sortable from 'sortablejs';
@@ -8,8 +9,11 @@ import * as E from './eventos.js';
 const CLIENT_ID = window.APP_TAREAS_CONFIG?.googleClientId || '';
 const app = document.getElementById('app');
 
-let datos = leerLocal('hoy-cache', { tareas: [], sesiones: [] });
-let timer = leerLocal('hoy-timer', null); // { tareaId, inicio }
+// En modo prueba se usa una copia aparte de lo guardado en el teléfono, y no se toca Drive.
+const SUF = MODO_PRUEBA ? '-prueba' : '';
+if (MODO_PRUEBA && !localStorage.getItem('hoy-cache-prueba')) localStorage.setItem('hoy-cache-prueba', localStorage.getItem('hoy-cache') || '');
+let datos = leerLocal('hoy-cache' + SUF, { tareas: [], sesiones: [] });
+let timer = leerLocal('hoy-timer' + SUF, null); // { tareaId, inicio }
 let estado = 'inicial'; // inicial | conectar | cargando | ok | error
 let ultima = null;
 let mensajeError = '';
@@ -18,8 +22,8 @@ function leerLocal(clave, porDefecto) {
   try { return JSON.parse(localStorage.getItem(clave)) ?? porDefecto; } catch { return porDefecto; }
 }
 const guardarLocal = () => {
-  localStorage.setItem('hoy-cache', JSON.stringify(datos));
-  localStorage.setItem('hoy-timer', JSON.stringify(timer));
+  localStorage.setItem('hoy-cache' + SUF, JSON.stringify(datos));
+  localStorage.setItem('hoy-timer' + SUF, JSON.stringify(timer));
 };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -167,6 +171,7 @@ function render() {
   const hora = ultima ? new Date(ultima).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
   const estadoCorto = { inicial: '', conectar: 'Conectar', cargando: '', ok: hora, error: 'Sin conexión' }[estado];
   app.innerHTML = `
+    ${franjaPrueba()}
     <header class="cab">
       <h1>Hoy</h1>
       <span class="fecha">${fechaCorta()}</span>
@@ -241,6 +246,7 @@ let otraVez = false;
 
 // Trae lo de Drive, lo junta con lo de este teléfono y, si hay algo nuevo de acá, lo sube.
 async function sincronizar() {
+  if (MODO_PRUEBA) { estado = 'ok'; return render(); }
   if (!CLIENT_ID || !sync.conectado()) { estado = 'conectar'; return render(); }
   if (ocupado) { otraVez = true; return; }
   ocupado = true;
@@ -387,7 +393,7 @@ window.addEventListener('popstate', () => { if (document.getElementById('visor')
 // ---------- Inicio ----------
 
 render();
-if (CLIENT_ID) {
+if (CLIENT_ID && !MODO_PRUEBA) {
   sync
     .preparar(CLIENT_ID)
     .then(() => (sync.conectado() ? sincronizar() : ((estado = 'conectar'), render())))

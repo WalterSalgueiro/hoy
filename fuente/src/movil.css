@@ -135,3 +135,11 @@ code { background: var(--acento-claro); padding: 1px 5px; border-radius: 4px; }
 .visor-espera { color: #9ca3af; font-size: 0.9rem; }
 .visor-pista { margin: 0; padding: 10px; text-align: center; font-size: 0.8rem; color: #9ca3af; }
 .version { margin: 24px 0 8px; text-align: center; font-size: 0.7rem; color: var(--suave, #8a909b); opacity: 0.6; font-variant-numeric: tabular-nums; }
+
+/* Modo prueba */
+.franja-prueba { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 14px; margin: 0 0 12px; border-radius: 10px; background: repeating-linear-gradient(-45deg, #4a2d0b, #4a2d0b 10px, #55340d 10px, #55340d 20px); color: #ffd59a; font-size: 0.84rem; }
+.franja-prueba b { color: #fff1dc; }
+.franja-prueba span { flex: 1; min-width: 200px; opacity: 0.9; }
+.franja-prueba a, .franja-prueba button { color: #fff1dc; font-weight: 600; font-size: 0.8rem; padding: 4px 10px; border-radius: 7px; border: 1px solid #ffd59a66; background: transparent; text-decoration: none; cursor: pointer; }
+.franja-prueba a:hover, .franja-prueba button:hover { background: #ffd59a22; }
+.franja-prueba { margin: 8px 12px; }
