@@ -105,7 +105,7 @@ function layout() {
   return `
     <header class="top">
       <div class="barra-sup">
-        <h1>Tareas y objetivos</h1>
+        <h1>Tareas y objetivos <span class="version" title="Versión (año_mes_día_hora_minuto)">v${__VERSION__}</span></h1>
         ${state.vista === 'inicio'
           ? `<div class="herramientas">
               <label class="buscador">${ICONO.buscar}<input id="busqueda" type="search" placeholder="Buscar" value="${esc(state.busqueda)}" aria-label="Buscar" /></label>

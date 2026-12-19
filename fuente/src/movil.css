@@ -134,3 +134,4 @@ code { background: var(--acento-claro); padding: 1px 5px; border-radius: 4px; }
 .visor-foto img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
 .visor-espera { color: #9ca3af; font-size: 0.9rem; }
 .visor-pista { margin: 0; padding: 10px; text-align: center; font-size: 0.8rem; color: #9ca3af; }
+.version { margin: 24px 0 8px; text-align: center; font-size: 0.7rem; color: var(--suave, #8a909b); opacity: 0.6; font-variant-numeric: tabular-nums; }

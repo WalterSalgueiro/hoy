@@ -178,6 +178,7 @@ function render() {
     ${cuerpo}
     <ul class="lista pendientes">${pendientes.map((t) => fila(t, false)).join('') || vacio(hechas.length)}</ul>
     ${hechas.length ? `<h2 class="sub-titulo">Hechas · ${hechas.length}</h2><ul class="lista hechas">${hechas.map((t) => fila(t, true)).join('')}</ul>` : ''}
+    <p class="version">v${__VERSION__}</p>
   `;
   activarArrastre();
 }
