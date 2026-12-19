@@ -20,7 +20,7 @@ const state = {
   revelado: null, // { fijo, ancestro }: objetivo superior abierto en el lugar de un subobjetivo fijado
   tipoHoy: 'tarea', // qué crea el campo de Planificadas HOY: tarea | cita | info
   fechaHoy: null,
-  masProximos: false, // Próximos días: desplegar lo que está a más de una semana
+  diaVista: null, // día que muestra la columna del día (null = hoy) // Próximos días: desplegar lo que está a más de una semana
   renombrando: null, // id de la tarea u objetivo que se está renombrando
   tareaId: null, // tarea abierta en el árbol
   editando: false,
@@ -377,6 +377,7 @@ function item(t, { check = true, referencia = '' } = {}) {
         : titulo(t, 'item-texto')}
       ${datos.imagenes?.[t.id] ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes" aria-label="Ver ${datos.imagenes[t.id]} imagen${datos.imagenes[t.id] === 1 ? '' : 'es'}">${ICONO.imagen}${datos.imagenes[t.id]}</button>` : ''}
       ${marcasDisponibilidad(t, true)}
+      ${!hecha && t.estado === 'activa' && t.compromiso > L.hoyISO() && !(referencia && t.compromiso === diaVista()) ? `<button class="chip-plan" data-a="dia" data-v="${t.compromiso}" title="Planificada para el ${esc(nombreDia(t.compromiso).toLowerCase())}">${ICONO.calendario}${fechaDesde(t.compromiso)}</button>` : ''}
       ${vence}
       ${hoy ? botonHoy : ''}
       <span class="acciones-item">${hoy ? '' : botonHoy}${botonDiferir(t)}${botonesEdicion(t, false)}</span>
@@ -671,6 +672,7 @@ function filaTarea(t, idx, continua, colorClave) {
       </span>
       ${n ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes">${ICONO.imagen}${n}</button>` : ''}
       ${marcasDisponibilidad(t)}
+      ${t.compromiso > L.hoyISO() ? `<button class="chip-plan" data-a="dia" data-v="${t.compromiso}" title="Planificada para el ${esc(nombreDia(t.compromiso).toLowerCase())}">${ICONO.calendario}${fechaDesde(t.compromiso)}</button>` : ''}
       ${vence}
       ${hoy ? botonHoy : ''}
       <span class="acciones-item">${hoy ? '' : botonHoy}${botonDiferir(t)}${botonesEdicion(t, false)}</span>
@@ -755,6 +757,50 @@ function ordenJuntado(lista, idx) {
 
 // Campo de Planificadas HOY: crea una tarea, una cita o una información según el chip elegido.
 // ---------- Días ----------
+// Día que muestra la columna: hoy salvo que se haya elegido otro (nunca uno pasado).
+function diaVista() {
+  const hoy = L.hoyISO();
+  if (!state.diaVista || state.diaVista <= hoy) state.diaVista = null;
+  return state.diaVista || hoy;
+}
+const isoMasDe = (iso, n) => { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return isoDe(d); };
+function irADia(iso) {
+  if (!iso) return;
+  state.diaVista = iso > L.hoyISO() ? iso : null;
+  state.fechaHoy = null;
+  render();
+}
+// Lo que hay en un día: tareas planificadas para ese día y citas o informaciones con esa fecha.
+const tareasDelDia = (iso, idx) => datos.tareas.filter((t) => t.estado === 'activa' && t.compromiso === iso && !E.esEvento(t) && !esObjetivo(t, idx));
+const eventosDelDia = (iso) => datos.tareas.filter((t) => t.estado === 'activa' && E.esEvento(t) && t.fecha === iso);
+
+// Selector: flechas, el nombre del día y una tira con los próximos días (un punto si tienen algo).
+function selectorDia(idx) {
+  const dia = diaVista();
+  const hoy = L.hoyISO();
+  const tira = Array.from({ length: 8 }, (_, i) => isoMasDe(hoy, i));
+  const pastilla = (iso) => {
+    const d = new Date(iso + 'T12:00');
+    const n = tareasDelDia(iso, idx).length + eventosDelDia(iso).length;
+    const ini = iso === hoy ? 'Hoy' : d.toLocaleDateString('es-AR', { weekday: 'short' }).replace('.', '');
+    return `<button type="button" class="dia-tira ${iso === dia ? 'on' : ''}" data-a="dia" data-v="${iso}" title="${nombreDia(iso, true)}${n ? ` · ${n}` : ''}">
+        <span class="dt-dia">${ini}</span><span class="dt-num">${d.getDate()}</span><span class="dt-punto ${n ? 'si' : ''}"></span>
+      </button>`;
+  };
+  const fuera = !tira.includes(dia);
+  return `<div class="selector-dia">
+      <div class="sd-cab">
+        <button type="button" class="sd-flecha" data-a="diaMas" data-n="-1" ${dia === hoy ? 'disabled' : ''} aria-label="Día anterior">‹</button>
+        <h2 class="titulo-dia">${dia === hoy ? ICONO.sol : ICONO.calendario}<span>${nombreDia(dia, true)}</span></h2>
+        <button type="button" class="sd-flecha" data-a="diaMas" data-n="1" aria-label="Día siguiente">›</button>
+      </div>
+      <div class="tira-dias">${tira.map(pastilla).join('')}
+        <label class="dia-tira otra ${fuera ? 'on' : ''}" title="Ir a otra fecha">${ICONO.calendario}${fuera ? `<span class="dt-num">${new Date(dia + 'T12:00').getDate()}</span>` : ''}<input type="date" data-ir-dia min="${hoy}" value="${dia}" aria-label="Ir a otra fecha" /></label>
+      </div>
+    </div>`;
+}
+document.addEventListener('change', (e) => { if (e.target.matches('[data-ir-dia]') && e.target.value) irADia(e.target.value); });
+
 const isoMas = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return isoDe(d); };
 function atajosDia() {
   const lunes = ((8 - new Date().getDay()) % 7) || 7;
@@ -767,7 +813,7 @@ function nombreDia(iso, conHoy = false) {
   const d = new Date(iso + 'T12:00');
   const dias = L.diasHasta(iso);
   const semana = d.toLocaleDateString('es-AR', { weekday: 'long' });
-  const lejos = dias > 6;
+  const lejos = dias > 6 || conHoy;
   let txt = `${semana} ${d.getDate()}${lejos ? ' ' + d.toLocaleDateString('es-AR', { month: 'short' }).replace('.', '') : ''}`;
   if (d.getFullYear() !== new Date().getFullYear()) txt += ` ${d.getFullYear()}`;
   txt = txt[0].toUpperCase() + txt.slice(1);
@@ -796,36 +842,12 @@ document.addEventListener('change', (e) => {
   if (e.target.matches('.entrada-hoy input[name="fecha"]')) marcarDia(e.target.closest('form'), e.target.value);
 });
 
-// Los próximos 7 días abiertos, cada uno con su separador; lo que está más lejos, plegado en una línea.
-function listaProximos(proximos, camino) {
-  const cerca = proximos.filter((t) => L.diasHasta(t.fecha) <= 7);
-  const lejos = proximos.filter((t) => L.diasHasta(t.fecha) > 7);
-  const porDia = (lista) => {
-    let dia = null;
-    return lista.map((t) => {
-      const sep = t.fecha !== dia ? `<div class="sep-dia">${nombreDia(t.fecha)}</div>` : '';
-      dia = t.fecha;
-      return sep + itemEvento(t, { compacto: true, soloHora: true, referencia: camino(t) });
-    }).join('');
-  };
-  const fechasLejos = [...new Set(lejos.map((t) => t.fecha))].map((f) => fechaCorta(f));
-  const resumenLejos = fechasLejos.length > 3 ? `${fechasLejos.slice(0, 2).join(', ')} y ${fechasLejos.length - 2} fechas más` : fechasLejos.join(fechasLejos.length === 2 ? ' y ' : ', ');
-  return `<div class="proximos">
-      <h3 class="titulo-proximos">Próximos días <span class="cuenta-proximos">${proximos.length}</span></h3>
-      <div class="items">${porDia(cerca)}</div>
-      ${lejos.length ? `
-        <div class="sep-dia lejos">Más adelante</div>
-        ${state.masProximos
-          ? `<div class="items">${porDia(lejos)}</div><button type="button" class="plegar-proximos" data-a="masProximos">Plegar</button>`
-          : `<button type="button" class="plegar-proximos cerrado" data-a="masProximos">${ICONO.chevron}<span>${lejos.length} más · ${resumenLejos}</span><small>desplegar</small></button>`}` : ''}
-    </div>`;
-}
-
 function campoHoy() {
   const tipo = state.tipoHoy;
   const chip = (v, texto) => `<button type="button" class="chip-tipo ${tipo === v ? `on ${v}` : ''}" data-a="tipoHoy" data-v="${v}" aria-pressed="${tipo === v}">${texto}</button>`;
-  const placeholder = { tarea: 'Agregar una tarea para hoy…', cita: 'Nueva cita (por ejemplo, Dentista)…', info: 'Nueva información (por ejemplo, Boca – River)…' }[tipo];
-  const fecha = state.fechaHoy && state.fechaHoy >= L.hoyISO() ? state.fechaHoy : L.hoyISO();
+  const diaTxt = diaVista() === L.hoyISO() ? 'hoy' : `el ${nombreDia(diaVista()).toLowerCase()}`;
+  const placeholder = { tarea: `Agregar una tarea para ${diaTxt}…`, cita: 'Nueva cita (por ejemplo, Dentista)…', info: 'Nueva información (por ejemplo, Boca – River)…' }[tipo];
+  const fecha = state.fechaHoy && state.fechaHoy >= L.hoyISO() ? state.fechaHoy : diaVista();
   const horas = tipo === 'tarea'
     ? ''
     : `<div class="cuando-entrada">
@@ -864,20 +886,16 @@ function vistaInicio() {
   const coincide = (t) => !q || t.titulo.toLowerCase().includes(q);
   const bandeja = ordenManual(enBandeja()).filter(coincide);
   const panel = objetivosDelPanel(idx).filter((o) => coincideArbol(o, idx, coincide));
-  // Planificadas HOY: una vista de las tareas marcadas con ☀ hoy, estén en el objetivo que estén.
-  const hoyISO = L.hoyISO();
-  const tareasHoy = datos.tareas.filter((t) => t.estado === 'activa' && t.compromiso === hoyISO && !E.esEvento(t) && !esObjetivo(t, idx));
-  const eventosHoy = datos.tareas.filter((t) => t.estado === 'activa' && E.esEvento(t) && t.fecha === hoyISO);
+  // Columna del día: lo planificado para el día elegido (hoy, salvo que se cambie con el selector).
+  const dia = diaVista();
+  const esHoy = dia === L.hoyISO();
+  const tareasHoy = tareasDelDia(dia, idx);
+  const eventosHoy = eventosDelDia(dia);
   const hoy = ordenManual([...tareasHoy, ...eventosHoy], (t) => t.ordenHoy).filter(coincide);
   const nCitas = eventosHoy.filter((t) => t.tipo === 'cita').length;
   const nInfo = eventosHoy.length - nCitas;
   const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
   const resumen = [nCitas && plural(nCitas, 'cita', 'citas'), tareasHoy.length && plural(tareasHoy.length, 'tarea', 'tareas'), nInfo && plural(nInfo, 'aviso', 'avisos')].filter(Boolean).join(' · ');
-  // Próximos días: todas las citas e informaciones futuras (todavía no están en HOY), agrupadas por día.
-  const proximos = datos.tareas
-    .filter((t) => t.estado === 'activa' && E.esEvento(t) && t.fecha > hoyISO)
-    .sort((a, b) => (a.fecha + (a.inicio || '')).localeCompare(b.fecha + (b.inicio || '')))
-    .filter(coincide);
   const camino = (t) => L.ancestros(t, idx).map((a) => esc(a.titulo)).join(' › ');
 
   return `
@@ -889,13 +907,10 @@ function vistaInicio() {
       </section>
 
       <section class="columna columna-hoy">
-        <div class="cab-hoy">
-          <h2 class="titulo-zona">${ICONO.sol} Planificadas HOY${tareasHoy.length ? ` <span class="contador">${tareasHoy.length}</span>` : ''}</h2>
-          ${resumen ? `<span class="resumen-hoy">${resumen}</span>` : ''}
-        </div>
+        ${selectorDia(idx)}
+        ${resumen ? `<p class="resumen-hoy">${resumen}</p>` : ''}
         ${campoHoy()}
-        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.'}">${hoy.map((t) => (E.esEvento(t) ? itemEvento(t, { referencia: camino(t) }) : item(t, { referencia: camino(t) }))).join('')}</div>
-        ${proximos.length ? listaProximos(proximos, camino) : ''}
+        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para el ${esc(nombreDia(dia).toLowerCase())}. Arrastrá una tarea acá o agregá una cita.`}">${hoy.map((t) => (E.esEvento(t) ? itemEvento(t, { referencia: camino(t) }) : item(t, { referencia: camino(t) }))).join('')}</div>
       </section>
 
       <section class="columna">
@@ -1002,8 +1017,8 @@ async function alSoltar(evt) {
   const destino = to.dataset.lista;
   const destinoId = to.dataset.id || null;
   const idx = L.indexar(datos.tareas);
-  if (destino === 'hoy' && from !== to && E.esEvento(t) && t.fecha !== L.hoyISO()) {
-    aviso(`Esta ${t.tipo === 'cita' ? 'cita' : 'información'} aparece en HOY el ${fechaCorta(t.fecha)}`);
+  if (destino === 'hoy' && from !== to && E.esEvento(t) && t.fecha !== diaVista()) {
+    aviso(`Esta ${t.tipo === 'cita' ? 'cita' : 'información'} es del ${fechaCorta(t.fecha)}: cambiá la fecha con ✎`);
     return render();
   }
   await registrar(`mover "${t.titulo}"`);
@@ -1017,11 +1032,14 @@ async function alSoltar(evt) {
       // ya está en HOY por su fecha: solo cambia el orden
     } else if (destino === 'hoy') {
       // Soltar en HOY = comprometerse. Si venía de A clasificar, queda en Tareas sueltas.
-      const cambios = { compromiso: L.hoyISO() };
+      const dia = diaVista();
+      const cuando = dia === L.hoyISO() ? 'hoy' : `el ${nombreDia(dia).toLowerCase()}`;
+      const cambios = { compromiso: dia };
       if (t.estado === 'sin_clasificar') Object.assign(cambios, base, { estado: 'activa', padreId: db.SUELTAS });
-      if (diferida(t)) cambios.desde = null;
+      const activar = t.desde && t.desde > dia;
+      if (activar) cambios.desde = null;
       await db.guardarTarea(id, cambios);
-      avisoDeshacer(diferida(t) ? `Disponible desde el ${fechaDesde(t.desde)}: la activé y la planifiqué` : t.estado === 'sin_clasificar' ? 'Planificada para hoy (en Tareas sueltas)' : 'Planificada para hoy');
+      avisoDeshacer(activar ? `Disponible desde el ${fechaDesde(t.desde)}: la activé y la planifiqué para ${cuando}` : t.estado === 'sin_clasificar' ? `Planificada para ${cuando} (en Tareas sueltas)` : `Planificada para ${cuando}`);
     } else if (destino === 'panel') {
       if (t.padreId) {
         await db.guardarTarea(id, { padreId: null, fijado: false });
@@ -1521,7 +1539,8 @@ const acciones = {
       .then(() => aviso('Conectado con Google Drive'))
       .catch(() => { estadoSync.fase = sync.conectadoAntes() ? 'reconectar' : 'apagado'; pintarSync(); });
   },
-  masProximos: () => { state.masProximos = !state.masProximos; render(); },
+  dia: ({ v }) => irADia(v),
+  diaMas: ({ n }) => irADia(isoMasDe(diaVista(), Number(n))),
   tipoHoy: ({ v }) => {
     state.tipoHoy = v;
     render().then(() => document.getElementById('ingreso-hoy')?.focus());
@@ -1730,9 +1749,10 @@ const formularios = {
     await registrar(`agregar "${titulo.trim()}"`);
     if (destino === 'hoy') {
       const t = await db.capturar(titulo);
-      await db.guardarTarea(t.id, { ...sugeridos(titulo), estado: 'activa', padreId: db.SUELTAS, compromiso: L.hoyISO() });
+      const dia = diaVista();
+      await db.guardarTarea(t.id, { ...sugeridos(titulo), estado: 'activa', padreId: db.SUELTAS, compromiso: dia });
       await render();
-      return avisoDeshacer('Planificada para hoy (en Tareas sueltas)');
+      return avisoDeshacer(`Planificada para ${dia === L.hoyISO() ? 'hoy' : `el ${nombreDia(dia).toLowerCase()}`} (en Tareas sueltas)`);
     }
     if (destino === 'enObjetivo' && porId(objetivo)) {
       const t = await db.capturar(titulo);
@@ -1772,7 +1792,7 @@ const formularios = {
     await render();
     document.getElementById('ingreso-hoy')?.focus();
     const nombre = tipo === 'cita' ? 'Cita' : 'Información';
-    avisoDeshacer(dia === L.hoyISO() ? `${nombre} agregada a HOY` : `${nombre} para el ${fechaCorta(dia)} (en Próximos días)`);
+    avisoDeshacer(dia === diaVista() ? `${nombre} agregada` : `${nombre} para el ${nombreDia(dia).toLowerCase()} (se ve en ese día)`);
   },
   agregarAObjetivo: async ({ titulo, destino }, form) => {
     if (!titulo.trim()) return;
