@@ -1,6 +1,6 @@
 // Service worker: guarda la app en caché para poder abrirla sin conexión.
 // Los datos de las tareas viven en IndexedDB, no acá.
-const CACHE = 'tareas-v1';
+const CACHE = 'tareas-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest', './icon.svg'])));
@@ -19,8 +19,9 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   // Lo que va a Google (inicio de sesión y Drive) no se guarda en caché.
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  // cache: 'no-cache' pide siempre al servidor si hay versión nueva (GitHub guarda las páginas 10 minutos).
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(req, copy));

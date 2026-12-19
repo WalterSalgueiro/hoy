@@ -2078,7 +2078,7 @@ async function abrirVisor(tareaId, posicion = 0) {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); sincronizar(true); } });
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  navigator.serviceWorker.register('./sw.js');
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
 }
 
 render().then(() => { document.getElementById('ingreso')?.focus(); iniciarSync(); });
