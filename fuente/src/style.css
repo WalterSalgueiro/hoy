@@ -1077,3 +1077,20 @@ button.marca-choque:hover { background: rgb(245 165 36 / 0.3); }
 /* ☀ en la columna del día: solo al pasar el mouse (todo ahí es del día) */
 .columna-hoy .item .compromiso.on { visibility: hidden; }
 .columna-hoy .item:hover .compromiso.on, .columna-hoy .item:focus-within .compromiso.on { visibility: visible; }
+
+/* ---------- Vista Tareas sin fricción ---------- */
+.fila-filtros { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 10px; }
+.fr-chips { display: inline-flex; border: 1px solid var(--borde); border-radius: 999px; overflow: hidden; }
+.fr-chip { border: 0; background: transparent; color: var(--suave); padding: 5px 11px; font-size: 0.8rem; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+.fr-chip + .fr-chip { border-left: 1px solid var(--borde); }
+.fr-chip.on { background: var(--violeta); color: #fff; }
+.fr-chip.on .seg-n { background: rgb(255 255 255 / 0.22); color: #fff; }
+.fila-filtros .boton-diferidas { margin: 0; }
+.ayuda-tareas { position: relative; margin-left: auto; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--borde); color: var(--suave); font-size: 0.75rem; font-weight: 700; display: inline-grid; place-items: center; cursor: help; }
+.ayuda-texto { display: none; position: absolute; right: 0; top: 28px; z-index: 50; width: 340px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--borde); background: var(--panel); box-shadow: var(--sombra); color: var(--texto); font-size: 0.78rem; font-weight: 400; line-height: 1.6; text-align: left; }
+.ayuda-tareas:hover .ayuda-texto, .ayuda-tareas:focus .ayuda-texto { display: block; }
+[data-lista="tareas"] > .item.seleccionada { outline: 2px solid var(--violeta); outline-offset: 1px; }
+.sug-num { position: fixed; z-index: 95; display: flex; flex-direction: column; padding: 4px; border-radius: 10px; border: 1px solid var(--violeta); background: var(--panel); box-shadow: 0 10px 28px rgb(0 0 0 / 0.35); }
+.sug-num button { text-align: left; border: 0; background: transparent; color: inherit; padding: 6px 10px; border-radius: 7px; font-size: 0.85rem; cursor: pointer; }
+.sug-num button.on { background: color-mix(in srgb, var(--violeta) 22%, transparent); }
+.sug-num small { color: var(--suave); font-size: 0.7rem; padding: 4px 10px 2px; }

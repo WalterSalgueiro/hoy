@@ -89,6 +89,7 @@ async function render() {
   const scroll = window.scrollY;
   document.getElementById('sug-frec')?.remove();
   app.innerHTML = layout();
+  if (state.selTarea) marcarSeleccion();
   for (const p of previos) {
     const el = document.getElementById(p.id);
     if (el) el.value = p.valor;
@@ -489,7 +490,10 @@ function chipObjetivo(t, idx = L.indexar(datos.tareas)) {
 // Línea 2: objetivo / "suelta" / "nueva hoy" · fechas en columnas fijas desde la derecha: ⚑ vence, 📅 día, ⏳ desde.
 function fechasFila(t, { conDia = false, conDesde = true } = {}) {
   const desde = diferida(t) ? `<button class="chip-desde" data-a="diferir" data-id="${t.id}" title="Diferida: disponible desde el ${fechaCorta(t.desde)}. Tocá para cambiarla.">${ICONO.reloj_arena}${fechaDesde(t.desde)}</button>` : '';
-  const dia = t.compromiso && t.compromiso >= L.hoyISO() ? `<button class="chip-plan" data-a="plan" data-id="${t.id}" title="Planificada para ${esc(paraDia(t.compromiso))}${t.hora ? ` a las ${t.hora}` : ''}">${ICONO.calendario}${fechaDesde(t.compromiso)}${t.hora ? ` ${t.hora}` : ''}</button>` : '';
+  const esHoyMismo = t.compromiso === L.hoyISO();
+  const dia = esHoyMismo && !t.hora ? '' // el ☀ ya dice que es de hoy
+    : esHoyMismo ? `<button class="chip-plan" data-a="horario" data-id="${t.id}" title="Hoy a las ${t.hora}">${ICONO.reloj}${t.hora}</button>`
+    : t.compromiso && t.compromiso > L.hoyISO() ? `<button class="chip-plan" data-a="plan" data-id="${t.id}" title="Planificada para ${esc(paraDia(t.compromiso))}${t.hora ? ` a las ${t.hora}` : ''}">${ICONO.calendario}${fechaDesde(t.compromiso)}${t.hora ? ` ${t.hora}` : ''}</button>` : '';
   return `<span class="f2-fechas">${conDesde ? `<span class="f2-col">${desde}</span>` : ''}${conDia ? `<span class="f2-col">${dia}</span>` : ''}<span class="f2-col f2-vence">${chipVence(t)}</span></span>`;
 }
 
@@ -1272,6 +1276,7 @@ document.addEventListener('input', (e) => {
   document.getElementById('sug-frec')?.remove();
   delete input.dataset.frec;
   if (input.id === 'ingreso-hoy' && state.tipoHoy !== 'tarea') return;
+  if (input.value.includes('#')) return;
   const f = sugerenciaPara(input.value);
   if (!f) return;
   input.dataset.frec = f.id;
@@ -1294,6 +1299,97 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') document.getElementById('sug-frec')?.remove();
 }, true);
 document.addEventListener('focusout', (e) => { if (e.target.matches?.(CAMPOS_FREC)) setTimeout(() => document.getElementById('sug-frec')?.remove(), 120); });
+
+// ---------- "#" en Nueva tarea: elegir el objetivo mientras se escribe ----------
+function objetivosParaNumeral() {
+  const idx = L.indexar(datos.tareas);
+  return datos.tareas.filter((o) => o.estado === 'activa' && !o.sistema && esObjetivo(o, idx))
+    .map((o) => ({ o, ruta: [...L.ancestros(o, idx).filter((a) => !a.sistema), o].map((a) => a.titulo).join(' › ') }));
+}
+// "Comprar clavos #Mejoras de casa" → { obj, limpio: "Comprar clavos" }
+function objetivoDeNumeral(titulo) {
+  const m = titulo.match(/^(.*?)\s*#([^#]+)$/);
+  if (!m || !m[1].trim()) return null;
+  const q = normal(m[2]);
+  const cand = objetivosParaNumeral();
+  const hit = cand.find((c) => normal(c.o.titulo) === q) || cand.find((c) => normal(c.o.titulo).startsWith(q));
+  return hit ? { obj: hit.o, limpio: m[1].trim() } : null;
+}
+document.addEventListener('input', (e) => {
+  const input = e.target;
+  if (input.id !== 'ingreso-objetivo') return;
+  document.getElementById('sug-num')?.remove();
+  const m = input.value.match(/#([^#]*)$/);
+  if (!m || state.vistaObj !== 'tareas' || filtroActivo()) return;
+  const q = normal(m[1]);
+  const cand = objetivosParaNumeral().filter((c) => !q || normal(c.o.titulo).includes(q))
+    .sort((a, b) => normal(b.o.titulo).startsWith(q) - normal(a.o.titulo).startsWith(q)).slice(0, 6);
+  if (!cand.length) return;
+  const el = document.createElement('div');
+  el.id = 'sug-num';
+  el.className = 'sug-num';
+  el.innerHTML = cand.map((c, i) => `<button type="button" class="${i === 0 ? 'on' : ''}" data-id="${c.o.id}">${c.o.ambito ? '◇' : '◎'} <span></span></button>`).join('') + '<small><kbd>Tab</kbd> elige · <kbd>↑</kbd><kbd>↓</kbd> cambia</small>';
+  el.querySelectorAll('button span').forEach((sp, i) => { sp.textContent = cand[i].ruta; });
+  const r = input.getBoundingClientRect();
+  el.style.left = `${r.left}px`; el.style.top = `${r.bottom + 4}px`; el.style.minWidth = `${Math.min(r.width, 380)}px`;
+  el.addEventListener('mousedown', (ev) => { const b = ev.target.closest('button'); if (b) { ev.preventDefault(); elegirNumeral(input, b.dataset.id); } });
+  document.body.appendChild(el);
+});
+function elegirNumeral(input, id) {
+  const o = porId(id);
+  if (!o) return;
+  input.value = input.value.replace(/#([^#]*)$/, `#${o.titulo}`);
+  document.getElementById('sug-num')?.remove();
+  input.focus();
+}
+document.addEventListener('keydown', (e) => {
+  const el = document.getElementById('sug-num');
+  if (!el || e.target.id !== 'ingreso-objetivo') return;
+  const bs = [...el.querySelectorAll('button')];
+  const i = bs.findIndex((b) => b.classList.contains('on'));
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const j = (i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length;
+    bs.forEach((b, k) => b.classList.toggle('on', k === j));
+  } else if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); elegirNumeral(e.target, bs[Math.max(0, i)].dataset.id); }
+  else if (e.key === 'Escape') el.remove();
+}, true);
+document.addEventListener('focusout', (e) => { if (e.target.id === 'ingreso-objetivo') setTimeout(() => document.getElementById('sug-num')?.remove(), 150); });
+
+// ---------- Teclado en la vista Tareas ----------
+// ↑↓ se mueve entre las tareas · Espacio tilda · H hoy · M mañana · Supr elimina (todo con Deshacer).
+const filasTareas = () => [...document.querySelectorAll('[data-lista="tareas"] > .item[data-drag-id]')];
+function marcarSeleccion() {
+  document.querySelectorAll('.item.seleccionada').forEach((x) => x.classList.remove('seleccionada'));
+  if (!state.selTarea) return;
+  const fila = document.querySelector(`[data-lista="tareas"] > .item[data-drag-id="${CSS.escape(state.selTarea)}"]`);
+  fila?.classList.add('seleccionada');
+  return fila;
+}
+document.addEventListener('keydown', async (e) => {
+  if (state.vista !== 'inicio' || state.vistaObj !== 'tareas') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest?.('input, textarea, select, [contenteditable]') || document.getElementById('selector-desde') || state.panorama) return;
+  const filas = filasTareas();
+  if (!filas.length) return;
+  const i = filas.findIndex((x) => x.dataset.dragId === state.selTarea);
+  const id = i >= 0 ? state.selTarea : null;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const j = i < 0 ? 0 : Math.max(0, Math.min(filas.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
+    state.selTarea = filas[j].dataset.dragId;
+    marcarSeleccion()?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  if (!id) return;
+  const siguiente = () => { const f = filasTareas(); return (f[i + 1] || f[i - 1])?.dataset.dragId || null; };
+  const k = e.key.toLowerCase();
+  if (e.key === ' ') { e.preventDefault(); const sig = siguiente(); await acciones.toggle({ id }); state.selTarea = sig; marcarSeleccion(); }
+  else if (k === 'h') { e.preventDefault(); await planificarEn(id, L.hoyISO()); marcarSeleccion(); }
+  else if (k === 'm') { e.preventDefault(); await planificarEn(id, isoMasDe(L.hoyISO(), 1)); marcarSeleccion(); }
+  else if (e.key === 'Delete' || e.key === 'Supr') { e.preventDefault(); const sig = siguiente(); await acciones.eliminar({ id }); state.selTarea = sig; marcarSeleccion(); }
+  else if (e.key === 'Escape') { state.selTarea = null; marcarSeleccion(); }
+});
 
 // ---------- Completadas: marco "Hecho hoy" y vista panorámica ----------
 
@@ -1658,7 +1754,11 @@ function tareasDiferidasVisibles(idx, coincide) {
 
 function vistaTareas(idx, coincide) {
   const f = filtroActivo();
-  const lista = tareasVisibles(idx, coincide);
+  const todas = tareasVisibles(idx, coincide);
+  const hoyIso = L.hoyISO();
+  const filtrosRapidos = { todas: () => true, sin: (t) => !t.compromiso || t.compromiso < hoyIso, hoy: (t) => t.compromiso === hoyIso, vencen: (t) => !!t.hasta };
+  const fr = filtrosRapidos[state.filtroRapido] ? state.filtroRapido : 'todas';
+  const lista = todas.filter(filtrosRapidos[fr]);
   const nivel = f ? L.ancestros(f, idx).length + 1 : 0; // con filtro, las tandas son sus subobjetivos
   let anterior = null;
   const filas = lista.map((t) => {
@@ -1682,9 +1782,10 @@ function vistaTareas(idx, coincide) {
   const filtrosDispo = nDiferidas
     ? `<button type="button" class="boton-diferidas ${state.verDiferidas ? 'on' : ''}" data-a="verDiferidas" aria-pressed="${state.verDiferidas}">${ICONO.reloj_arena}${state.verDiferidas ? 'Ocultar diferidas' : 'Mostrar diferidas'} <span class="seg-n">${nDiferidas}</span></button>`
     : '';
-  const vacio = (state.busqueda || '').trim() ? 'Nada coincide.' : f ? `No hay tareas pendientes en ${esc(f.titulo)}.` : 'No hay tareas pendientes en los objetivos.';
-  return `${barra}${filtrosDispo}<div class="items lista-plana lista-arrastre" data-lista="tareas" data-vacio="${vacio}">${filas.join('')}</div>
-    <p class="pista-bloque">Clic en el camino: ver solo ese objetivo · <kbd>Ctrl</kbd>+clic: abrirlo en Objetivos · Arrastrar con <kbd>Alt</kbd> o <kbd>Shift</kbd>: mover juntas las del mismo objetivo.</p>`;
+  const vacio = (state.busqueda || '').trim() ? 'Nada coincide.' : fr !== 'todas' ? 'Ninguna tarea en este filtro.' : f ? `No hay tareas pendientes en ${esc(f.titulo)}.` : 'No hay tareas pendientes en los objetivos.';
+  const chipFr = (k, txt) => `<button type="button" class="fr-chip ${fr === k ? 'on' : ''}" data-a="filtroRapido" data-v="${k}" aria-pressed="${fr === k}">${txt} <span class="seg-n">${todas.filter(filtrosRapidos[k]).length}</span></button>`;
+  const ayudaTareas = `<span class="ayuda-tareas" tabindex="0" aria-label="Ayuda">?<span class="ayuda-texto">Clic en el camino: ver solo ese objetivo · <kbd>Ctrl</kbd>+clic: abrirlo en Objetivos · Arrastrar con <kbd>Alt</kbd> o <kbd>Shift</kbd>: mover juntas las del mismo objetivo.<br>Teclado: <kbd>↑</kbd><kbd>↓</kbd> moverse · <kbd>Espacio</kbd> tildar · <kbd>H</kbd> hoy · <kbd>M</kbd> mañana · <kbd>Supr</kbd> eliminar.<br>Al escribir una tarea nueva: <kbd>#</kbd> para elegir su objetivo.</span></span>`;
+  return `${barra}<div class="fila-filtros"><div class="fr-chips">${chipFr('todas', 'Todas')}${chipFr('sin', 'Sin planificar')}${chipFr('hoy', 'Hoy')}${chipFr('vencen', 'Vencen')}</div>${filtrosDispo}${ayudaTareas}</div><div class="items lista-plana lista-arrastre" data-lista="tareas" data-vacio="${vacio}">${filas.join('')}</div>`;
 }
 
 // Juntar: cada objetivo queda donde está su primera tarea, y lo mismo en cada nivel hacia abajo
@@ -2794,6 +2895,7 @@ const acciones = {
     const form = el.closest('form');
     formularios.agregarAObjetivo({ titulo: form.titulo.value, destino: 'posible' }, form);
   },
+  filtroRapido: ({ v }) => { state.filtroRapido = v; render(); },
   tipoNuevo: ({ v }) => { state.tipoNuevo = v; render().then(() => document.getElementById('ingreso-objetivo')?.focus()); },
   verLogros: () => { state.verLogros = !state.verLogros; render(); },
   horario: ({ id }, el) => abrirHorario(id, el),
@@ -3007,6 +3109,13 @@ const formularios = {
       await db.guardarTarea(t.id, { ...sugeridos(titulo), estado: 'activa', padreId: objetivo });
       await render();
       return avisoDeshacer(`Tarea agregada en ${porId(objetivo).titulo}`);
+    }
+    if (destino === 'suelta' && objetivoDeNumeral(titulo)) {
+      const { obj, limpio } = objetivoDeNumeral(titulo);
+      const t = await db.capturar(limpio);
+      await db.guardarTarea(t.id, { ...sugeridos(limpio), estado: 'activa', padreId: obj.id });
+      await render();
+      return avisoDeshacer(`Tarea agregada en ${obj.titulo}`);
     }
     if (destino === 'suelta') {
       const t = await db.capturar(titulo);
