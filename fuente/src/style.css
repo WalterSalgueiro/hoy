@@ -648,3 +648,14 @@ p.resumen-hoy { margin: 0 0 8px; text-align: center; font-size: 0.78rem; color: 
 .chip-dia-obj .chip-sub { opacity: 0.75; margin-left: 2px; overflow: hidden; text-overflow: ellipsis; }
 [data-lista="hoy"] .item > .item-texto { flex: 1 1 0; min-width: 6em; }
 [data-lista="hoy"] .chip-dia-obj { flex: 0 0 auto; max-width: 55%; }
+
+/* Planificar para: selector y soltar sobre un día */
+.sd-atajos button.actual { border-color: var(--acento); color: var(--texto); }
+.sd-pie { display: flex; gap: 6px; margin-top: 10px; }
+.sd-pie:empty { display: none; }
+.sd-pie button { flex: 1; justify-content: center; padding: 6px; border-radius: 8px; font-size: 0.8rem; }
+.sd-quitar:hover { border-color: var(--alerta); color: var(--alerta); }
+.sd-ir:hover { border-color: var(--acento); color: var(--acento); }
+body.arrastrando-tarea .dia-tira[data-v] { outline: 1px dashed var(--borde); outline-offset: -1px; }
+.dia-tira.recibe { background: var(--acento) !important; color: #fff !important; border-color: var(--acento) !important; transform: scale(1.08); transition: transform 0.12s; }
+.dia-tira.recibe .dt-dia, .dia-tira.recibe .dt-num { color: #fff; }

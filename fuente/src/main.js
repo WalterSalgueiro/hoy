@@ -391,7 +391,7 @@ function item(t, { check = true, referencia = '', conChip = false } = {}) {
       ${conChip ? chipObjetivo(t) : ''}
       ${datos.imagenes?.[t.id] ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes" aria-label="Ver ${datos.imagenes[t.id]} imagen${datos.imagenes[t.id] === 1 ? '' : 'es'}">${ICONO.imagen}${datos.imagenes[t.id]}</button>` : ''}
       ${marcasDisponibilidad(t, true)}
-      ${!hecha && t.estado === 'activa' && t.compromiso > L.hoyISO() && !(conChip && t.compromiso === diaVista()) ? `<button class="chip-plan" data-a="dia" data-v="${t.compromiso}" title="Planificada para el ${esc(nombreDia(t.compromiso).toLowerCase())}">${ICONO.calendario}${fechaDesde(t.compromiso)}</button>` : ''}
+      ${!hecha && t.estado === 'activa' && t.compromiso > L.hoyISO() && !(conChip && t.compromiso === diaVista()) ? `<button class="chip-plan" data-a="plan" data-id="${t.id}" title="Planificada para ${esc(paraDia(t.compromiso))}">${ICONO.calendario}${fechaDesde(t.compromiso)}</button>` : ''}
       ${vence}
       ${hoy ? botonHoy : ''}
       <span class="acciones-item">${hoy ? '' : botonHoy}${botonDiferir(t)}${botonesEdicion(t, false)}</span>
@@ -620,8 +620,61 @@ function abrirSelectorDesde(id, ancla) {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('selector-desde')) { e.stopPropagation(); cerrarSelectorDesde(); } }, true);
 document.addEventListener('pointerdown', (e) => {
   const sel = document.getElementById('selector-desde');
-  if (sel && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"]')) cerrarSelectorDesde();
+  if (sel && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"]')) cerrarSelectorDesde();
 }, true);
+
+// ---------- Selector "Planificar para" (fecha de compromiso) ----------
+// Se abre desde el chip 📅 de una tarea planificada para otro día, o desde el ☀ de una de hoy.
+function abrirSelectorPlan(id, ancla) {
+  cerrarSelectorDesde();
+  const t = porId(id);
+  if (!t) return;
+  const hoy = L.hoyISO();
+  const atajos = atajosDia();
+  const el = document.createElement('div');
+  el.id = 'selector-desde';
+  el.className = 'selector-desde';
+  el.setAttribute('role', 'dialog');
+  el.innerHTML = `
+    <p class="sd-titulo">${ICONO.calendario}Planificar para</p>
+    <p class="sd-ayuda">${t.compromiso ? `Ahora: ${esc(paraDia(t.compromiso))}.` : 'Sin día planificado.'}</p>
+    <div class="sd-atajos">${atajos.map(([n, f]) => `<button type="button" data-fecha="${f}" ${f === t.compromiso ? 'class="actual"' : ''}>${n}<small>${fechaCorta(f)}</small></button>`).join('')}</div>
+    <label class="sd-fecha">Otra fecha<input type="date" min="${hoy}" value="${t.compromiso && t.compromiso >= hoy ? t.compromiso : ''}" /></label>
+    <div class="sd-pie">
+      ${t.compromiso ? '<button type="button" class="sd-quitar" data-fecha="">Sin fecha</button>' : ''}
+      ${t.compromiso && t.compromiso > hoy ? `<button type="button" class="sd-ir" data-ir="${t.compromiso}">Ver ese día</button>` : ''}
+    </div>`;
+  document.body.appendChild(el);
+  const r = ancla.getBoundingClientRect();
+  const w = el.offsetWidth, h = el.offsetHeight;
+  el.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
+  el.style.top = `${r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6}px`;
+  el.addEventListener('click', (e) => {
+    const ir = e.target.closest('[data-ir]');
+    if (ir) { cerrarSelectorDesde(); return irADia(ir.dataset.ir); }
+    const b = e.target.closest('[data-fecha]');
+    if (b) { cerrarSelectorDesde(); planificarEn(id, b.dataset.fecha || null); }
+  });
+  el.querySelector('input').addEventListener('change', (e) => { if (e.target.value) { cerrarSelectorDesde(); planificarEn(id, e.target.value); } });
+  el.querySelector('button')?.focus();
+}
+
+// Pone (o quita, con null) la fecha de compromiso. Si estaba diferida hasta después de ese día, se activa.
+async function planificarEn(id, dia) {
+  const t = porId(id);
+  if (!t || E.esEvento(t) || (dia && t.compromiso === dia)) return;
+  const idx = L.indexar(datos.tareas);
+  if (esObjetivo(t, idx)) return aviso('Los objetivos no se planifican para un día: arrastrá sus tareas');
+  const cuando = dia ? paraDia(dia) : '';
+  await registrar(dia ? `planificar "${t.titulo}"` : `quitar el día de "${t.titulo}"`);
+  const cambios = { compromiso: dia };
+  if (t.estado === 'sin_clasificar') Object.assign(cambios, sugeridos(t.titulo), { estado: 'activa', padreId: db.SUELTAS });
+  const activar = dia && t.desde && t.desde > dia;
+  if (activar) cambios.desde = null;
+  await db.guardarTarea(id, cambios);
+  await render();
+  avisoDeshacer(!dia ? 'Sin día: sigue en su objetivo' : activar ? `Disponible desde el ${fechaDesde(t.desde)}: la activé y la planifiqué para ${cuando}` : `Planificada para ${cuando}`);
+}
 
 async function ponerDesde(id, fecha) {
   const t = porId(id);
@@ -686,7 +739,7 @@ function filaTarea(t, idx, continua, colorClave) {
       </span>
       ${n ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes">${ICONO.imagen}${n}</button>` : ''}
       ${marcasDisponibilidad(t)}
-      ${t.compromiso > L.hoyISO() ? `<button class="chip-plan" data-a="dia" data-v="${t.compromiso}" title="Planificada para el ${esc(nombreDia(t.compromiso).toLowerCase())}">${ICONO.calendario}${fechaDesde(t.compromiso)}</button>` : ''}
+      ${t.compromiso > L.hoyISO() ? `<button class="chip-plan" data-a="plan" data-id="${t.id}" title="Planificada para ${esc(paraDia(t.compromiso))}">${ICONO.calendario}${fechaDesde(t.compromiso)}</button>` : ''}
       ${vence}
       ${hoy ? botonHoy : ''}
       <span class="acciones-item">${hoy ? '' : botonHoy}${botonDiferir(t)}${botonesEdicion(t, false)}</span>
@@ -776,6 +829,13 @@ function diaVista() {
   const hoy = L.hoyISO();
   if (!state.diaVista || state.diaVista <= hoy) state.diaVista = null;
   return state.diaVista || hoy;
+}
+// "hoy", "mañana" o "el lunes 21", para usar dentro de una frase.
+function paraDia(iso) {
+  const n = L.diasHasta(iso);
+  if (n === 0) return 'hoy';
+  if (n === 1) return 'mañana';
+  return `el ${nombreDia(iso).toLowerCase()}`;
 }
 const isoMasDe = (iso, n) => { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return isoDe(d); };
 function irADia(iso) {
@@ -900,7 +960,7 @@ async function moverAtrasadas(ids, fecha) {
   for (const id of ids) await db.guardarTarea(id, { compromiso: dia });
   await render();
   const n = ids.length === 1 ? 'Pasada' : `${ids.length} tareas pasadas`;
-  avisoDeshacer(!dia ? (ids.length === 1 ? 'Sin fecha: sigue en su objetivo' : `${ids.length} tareas sin fecha`) : dia === L.hoyISO() ? `${n} a hoy` : `${n} al ${nombreDia(dia).toLowerCase()}`);
+  avisoDeshacer(!dia ? (ids.length === 1 ? 'Sin fecha: sigue en su objetivo' : `${ids.length} tareas sin fecha`) : `${n} para ${paraDia(dia)}`);
 }
 document.addEventListener('change', (e) => {
   if (e.target.matches('[data-atrasada]') && e.target.value) moverAtrasadas([e.target.dataset.atrasada], e.target.value);
@@ -909,7 +969,7 @@ document.addEventListener('change', (e) => {
 function campoHoy() {
   const tipo = state.tipoHoy;
   const chip = (v, texto) => `<button type="button" class="chip-tipo ${tipo === v ? `on ${v}` : ''}" data-a="tipoHoy" data-v="${v}" aria-pressed="${tipo === v}">${texto}</button>`;
-  const diaTxt = diaVista() === L.hoyISO() ? 'hoy' : `el ${nombreDia(diaVista()).toLowerCase()}`;
+  const diaTxt = paraDia(diaVista());
   const placeholder = { tarea: `Agregar una tarea para ${diaTxt}…`, cita: diaTxt === 'hoy' ? 'Nueva cita (por ejemplo, Dentista)…' : `Nueva cita para ${diaTxt}…`, info: diaTxt === 'hoy' ? 'Nueva información (por ejemplo, Boca – River)…' : `Nueva información para ${diaTxt}…` }[tipo];
   // La fecha la da el selector de día de arriba: acá solo se eligen las horas.
   const horas = tipo === 'tarea'
@@ -969,7 +1029,7 @@ function vistaInicio() {
         ${selectorDia(idx)}
         ${esHoy ? bloqueAtrasadas(idx) : ''}
         ${campoHoy()}
-        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para el ${esc(nombreDia(dia).toLowerCase())}. Arrastrá una tarea acá o agregá una cita.`}">${hoy.map((t) => (E.esEvento(t) ? itemEvento(t, { referencia: camino(t) }) : item(t, { conChip: true }))).join('')}</div>
+        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para ${esc(paraDia(dia))}. Arrastrá una tarea acá o agregá una cita.`}">${hoy.map((t) => (E.esEvento(t) ? itemEvento(t, { referencia: camino(t) }) : item(t, { conChip: true }))).join('')}</div>
       </section>
 
       <section class="columna">
@@ -1003,6 +1063,17 @@ const sugeridos = (titulo) => {
 // ---------- Arrastre animado (SortableJS) ----------
 
 let ordenables = [];
+// Mientras se arrastra una tarea, si el puntero pasa sobre un día de la tira, ese día se marca; al soltar, se planifica ahí.
+let diaSoltar = null;
+document.addEventListener('pointermove', (e) => {
+  if (!document.body.classList.contains('arrastrando-tarea')) return;
+  const dia = document.elementFromPoint(e.clientX, e.clientY)?.closest('.dia-tira[data-v]');
+  const v = dia?.dataset.v || null;
+  if (v === diaSoltar) return;
+  document.querySelectorAll('.dia-tira.recibe').forEach((x) => x.classList.remove('recibe'));
+  dia?.classList.add('recibe');
+  diaSoltar = v;
+}, true);
 let bloque = null; // ids que se mueven juntos en la vista Tareas
 let teclaBloque = false;
 document.addEventListener('pointerdown', (e) => { teclaBloque = e.altKey || e.shiftKey; }, true);
@@ -1058,6 +1129,15 @@ function activarArrastre() {
         },
         onEnd: (evt) => {
           document.body.classList.remove('arrastrando-tarea');
+          document.querySelectorAll('.dia-tira.recibe').forEach((x) => x.classList.remove('recibe'));
+          const dia = diaSoltar;
+          diaSoltar = null;
+          if (dia && evt.item.classList.contains('item') && !evt.item.classList.contains('evento')) {
+            bloque = null;
+            document.querySelectorAll('.en-bloque, .lider-bloque').forEach((c) => c.classList.remove('en-bloque', 'lider-bloque'));
+            return planificarEn(evt.item.dataset.dragId, dia).then(() => render());
+          }
+          if (dia && evt.item.classList.contains('evento')) { aviso('Para mover una cita de día, cambiá su fecha con ✎'); return render(); }
           alSoltar(evt);
         },
       })
@@ -1092,7 +1172,7 @@ async function alSoltar(evt) {
     } else if (destino === 'hoy') {
       // Soltar en HOY = comprometerse. Si venía de A clasificar, queda en Tareas sueltas.
       const dia = diaVista();
-      const cuando = dia === L.hoyISO() ? 'hoy' : `el ${nombreDia(dia).toLowerCase()}`;
+      const cuando = paraDia(dia);
       const cambios = { compromiso: dia };
       if (t.estado === 'sin_clasificar') Object.assign(cambios, base, { estado: 'activa', padreId: db.SUELTAS });
       const activar = t.desde && t.desde > dia;
@@ -1574,10 +1654,11 @@ const acciones = {
     // Con el foco puesto, el cursor queda listo para agregarle tareas.
     render().then(() => state.foco && document.querySelector('.enfocado > .obj-cuerpo .mini-form input')?.focus());
   },
-  compromiso: async ({ id }) => {
+  compromiso: async ({ id }, el) => {
     const t = porId(id);
     if (!t) return;
     const hoy = L.hoyISO();
+    if (t.compromiso === hoy && el) return abrirSelectorPlan(id, el); // ya es de hoy: elegir otro día o quitarla
     const quitar = t.compromiso === hoy;
     await registrar(quitar ? `quitar el compromiso de "${t.titulo}"` : `comprometerse con "${t.titulo}"`);
     const activar = !quitar && diferida(t);
@@ -1644,6 +1725,7 @@ const acciones = {
     render();
   },
   diferir: ({ id }, el) => abrirSelectorDesde(id, el),
+  plan: ({ id }, el) => abrirSelectorPlan(id, el),
   quitarFiltro: () => { state.filtroTareas = null; render(); },
   juntar: async () => {
     const idx = L.indexar(datos.tareas);
@@ -1815,7 +1897,7 @@ const formularios = {
       const dia = diaVista();
       await db.guardarTarea(t.id, { ...sugeridos(titulo), estado: 'activa', padreId: db.SUELTAS, compromiso: dia });
       await render();
-      return avisoDeshacer(`Planificada para ${dia === L.hoyISO() ? 'hoy' : `el ${nombreDia(dia).toLowerCase()}`} (en Tareas sueltas)`);
+      return avisoDeshacer(`Planificada para ${paraDia(dia)} (en Tareas sueltas)`);
     }
     if (destino === 'enObjetivo' && porId(objetivo)) {
       const t = await db.capturar(titulo);
@@ -1855,7 +1937,7 @@ const formularios = {
     await render();
     document.getElementById('ingreso-hoy')?.focus();
     const nombre = tipo === 'cita' ? 'Cita' : 'Información';
-    avisoDeshacer(dia === diaVista() ? `${nombre} agregada` : `${nombre} para el ${nombreDia(dia).toLowerCase()} (se ve en ese día)`);
+    avisoDeshacer(dia === diaVista() ? `${nombre} agregada` : `${nombre} para ${paraDia(dia)} (se ve en ese día)`);
   },
   agregarAObjetivo: async ({ titulo, destino }, form) => {
     if (!titulo.trim()) return;
