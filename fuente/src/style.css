@@ -335,9 +335,9 @@ label.check { flex-direction: row !important; align-items: center; gap: 8px; col
 .modo-foco .camino-foco > .obj-cab,
 .modo-foco .camino-foco > .obj-cuerpo > :not(.lista-mixta),
 .modo-foco .camino-foco > .obj-cuerpo > .lista-mixta > :not(.enfocado):not(.camino-foco) {
-  filter: blur(0.8px);
-  scale: 0.97;
-  opacity: 0.7;
+  filter: blur(1.8px);
+  scale: 0.93;
+  opacity: 0.55;
 }
 .modo-foco .camino-foco { border-color: transparent; background: transparent; }
 .modo-foco .enfocado {
@@ -908,3 +908,11 @@ form.renombrar > input[name="titulo"] { width: 100%; }
 
 /* ---------- Atrasadas sobre la línea ---------- */
 .atrasadas-hoy { margin-bottom: 4px; }
+
+/* ---------- Resultado como cita textual ---------- */
+.bloque-resultado { padding: 1px 0 1px 12px; margin: 2px 0 10px; border: 0; border-left: 3px solid var(--violeta, #8b7bd8); border-radius: 0; background: none; font-size: 0.8rem; font-style: italic; color: #d7d2f5; }
+.bloque-resultado .br-etq { display: none; }
+.bloque-resultado .res-crit { font-style: normal; color: var(--texto-2, #c9ced6); align-items: center; }
+.bloque-resultado label.res-crit input { appearance: none; -webkit-appearance: none; box-sizing: border-box; width: 13px !important; height: 13px !important; min-width: 0; min-height: 0; padding: 0; margin: 0; box-shadow: none; border: 1.5px solid var(--violeta, #8b7bd8); border-radius: 50%; display: inline-grid; place-items: center; flex-shrink: 0; cursor: pointer; }
+.bloque-resultado label.res-crit input:checked { background: var(--violeta, #8b7bd8); }
+.bloque-resultado label.res-crit input:checked::after { content: '✓'; position: static; transform: none; width: auto; height: auto; border: 0; background: none; font-size: 8px; color: #0f1115; line-height: 1; font-style: normal; }
