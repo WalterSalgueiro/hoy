@@ -234,3 +234,14 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 .hoja-pie .primario, .aviso-movil .primario { background: var(--acento); border-color: var(--acento); color: #fff; }
 .aviso-movil.reprogramar { gap: 8px; padding: 8px; }
 .aviso-movil.reprogramar button { white-space: nowrap; }
+
+/* ---------- Huecos libres ---------- */
+.lista .hueco { list-style: none; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px; box-sizing: border-box; }
+.hueco .hl { flex: 1; height: 0; border-top: 1.5px dashed var(--borde); }
+.hueco .ht { font-size: 0.72rem; color: var(--suave); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hueco .ht b { color: #3f9f6a; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .hueco .ht b { color: #6fbf8f; } }
+.ver-huecos { margin-left: auto; width: 34px; height: 34px; padding: 0; border-radius: 10px; border: 1px solid var(--borde); background: transparent; color: var(--suave); display: inline-grid; place-items: center; }
+.ver-huecos.on { color: #3f9f6a; }
+.ver-huecos + .orden-hora { margin-left: 6px; }
+.orden-hora.sugerido { color: #3f9f6a; border-color: #3f9f6a; }

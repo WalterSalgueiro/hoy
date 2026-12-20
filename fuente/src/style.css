@@ -1040,3 +1040,14 @@ button.ico-evento.ico-horario { border: 0; background: transparent; color: inher
 .selector-desde.horario .sd-pie button { padding: 5px 10px; font-size: 0.82rem; }
 .selector-desde.reprogramar { width: auto; display: flex; gap: 8px; padding: 8px; }
 .selector-desde.reprogramar button { padding: 6px 12px; border-radius: 999px; font-size: 0.85rem; white-space: nowrap; }
+
+/* ---------- Huecos libres ---------- */
+.hueco { display: flex; align-items: center; gap: 10px; padding: 0 10px 0 66px; box-sizing: border-box; flex-shrink: 0; }
+.hueco .hl { flex: 1; height: 0; border-top: 1.5px dashed var(--borde); }
+.hueco .ht { font-size: 0.72rem; color: var(--suave); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hueco .ht b { color: #6fbf8f; font-weight: 600; }
+.sd-huecos { width: 28px; height: 28px; padding: 0; border-radius: 8px; border: 1px solid var(--borde); background: transparent; color: var(--suave); cursor: pointer; flex-shrink: 0; display: inline-grid; place-items: center; }
+.sd-huecos.on { color: #6fbf8f; border-color: color-mix(in srgb, #6fbf8f 55%, transparent); }
+.sd-orden.sugerido { color: #6fbf8f; border-color: #6fbf8f; box-shadow: 0 0 0 3px rgb(111 191 143 / 0.18); }
+body.arrastrando-tarea .hueco { border-radius: 10px; }
+body.arrastrando-tarea .hueco:hover { background: rgb(107 155 255 / 0.08); }

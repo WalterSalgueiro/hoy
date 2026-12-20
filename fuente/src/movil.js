@@ -29,6 +29,7 @@ const guardarLocal = () => {
 };
 
 const expandidas = new Set(); // títulos largos que se tocaron para verlos completos
+let verHuecos = (() => { try { return localStorage.getItem('verHuecos') !== '0'; } catch { return true; } })();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const nuevoId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
@@ -116,6 +117,9 @@ let ordenable = null;
 function render() {
   if (arrastrando) return; // se redibuja al soltar
   const { pendientes, pasadas, atrasadas, hechas, camino } = listas();
+  const ahoraMin = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
+  const hz = verHuecos ? A.huecos(pendientes, E.esEvento, { desde: ahoraMin }) : null;
+  const filaHueco = (h) => `<li class="hueco" data-hueco-ini="${h.ini}" style="height:${Math.round(24 + Math.min(36, Math.log2(1 + h.min / 15) * 12))}px"><span class="hl"></span><span class="ht"><b>libre</b> · ${A.duracionTexto(h.min)} · ${h.ini}–${h.fin}${h.finJornada ? ' · fin' : ''}</span><span class="hl"></span></li>`;
   const conectadoAhora = sync.conectado();
   const textoEstado = {
     inicial: 'Preparando…',
@@ -232,7 +236,7 @@ function render() {
       <h1>Hoy</h1>
       <span class="fecha">${fechaCorta()}</span>
       ${pendientes.filter((t) => !E.esEvento(t)).length ? `<span class="contador">${pendientes.filter((t) => !E.esEvento(t)).length}</span>` : ''}
-      ${conectadoAhora && pendientes.length > 1 ? '<button class="orden-hora" data-a="ordenarPorHora" aria-label="Ordenar por hora" title="Ordenar por hora">⇅</button>' : ''}
+      ${conectadoAhora && pendientes.length > 1 ? `<button class="ver-huecos ${verHuecos ? 'on' : ''}" data-a="verHuecos" aria-label="${verHuecos ? 'Ocultar' : 'Mostrar'} huecos libres" aria-pressed="${verHuecos}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="3" width="16" height="5" rx="1.5"/><path d="M4 12h2M9 12h2M14 12h2M19 12h1"/><rect x="4" y="16" width="16" height="5" rx="1.5"/></svg></button><button class="orden-hora ${hz?.desordenado ? 'sugerido' : ''}" data-a="ordenarPorHora" aria-label="Ordenar por hora" title="Ordenar por hora">⇅</button>` : ''}
       <button class="estado ${estado}" data-a="${conectadoAhora ? 'refrescar' : 'conectar'}" title="${esc(textoEstado)}" aria-label="${esc(textoEstado)}">
         <span class="punto"></span>${esc(estadoCorto)}
       </button>
@@ -241,7 +245,7 @@ function render() {
     ${pasadas.length ? `<ul class="lista pasadas">${pasadas.map((t) => fila(t, false)).join('')}</ul>` : ''}
     ${atrasadas.length ? `<ul class="lista atrasadas">${atrasadas.map((t) => fila(t, false)).join('')}</ul>` : ''}
     ${datos.tareas.length ? (hayCurso ? `<div class="hora-sobre-bloque"><span class="lh-hora" data-hora-actual>${A.horaActual()}</span></div>` : `<div class="linea-hora" aria-label="Hora actual">${lineaHtml}</div>`) : ''}
-    <ul class="lista pendientes">${pendientes.map((t, i) => (i === 0 && hayCurso ? conLinea(fila(t, false)) : fila(t, false))).join('') || vacio(hechas.length)}</ul>
+    <ul class="lista pendientes">${(hz?.arriba ? filaHueco(hz.arriba) : '') + pendientes.map((t, i) => (i === 0 && hayCurso ? conLinea(fila(t, false)) : fila(t, false)) + (hz?.despues.has(i) ? filaHueco(hz.despues.get(i)) : '')).join('') || vacio(hechas.length)}</ul>
     ${hechas.length ? `<h2 class="sub-titulo">Hechas · ${hechas.length}</h2><ul class="lista hechas">${hechas.map((t) => fila(t, true)).join('')}</ul>` : ''}
     <p class="version">v${__VERSION__}</p>
   `;
@@ -267,6 +271,8 @@ function activarArrastre() {
     onEnd: (evt) => {
       arrastrando = false;
       if (evt.oldIndex === evt.newIndex) return render();
+      const antes = evt.item.previousElementSibling;
+      const huecoIni = antes?.classList.contains('hueco') ? antes.dataset.huecoIni : null;
       const ids = [...lista.children].map((li) => li.dataset.id).filter(Boolean).map((x) => (x.startsWith('r:') ? x.split(':')[1] : x));
       const ahora = Date.now();
       datos.tareas = datos.tareas.map((t) => {
@@ -276,7 +282,9 @@ function activarArrastre() {
       guardarLocal();
       render();
       sincronizar();
-      ofrecerReprogramar(evt.item.dataset.id);
+      const h = horarioDe(evt.item.dataset.id);
+      if (huecoIni && h?.tipo === 'tarea') { if (guardarHorario(h, { fecha: h.fecha || hoyISO(), ini: huecoIni, fin: null })) abrirHorario(h.id, { focoFin: true }); }
+      else ofrecerReprogramar(evt.item.dataset.id);
     },
   });
 }
@@ -308,7 +316,7 @@ function guardarHorario(h, { fecha, ini, fin }) {
   avisoMovil(ini ? `Horario: ${ini}${fin ? `–${fin}` : ''}` : 'Sin hora', () => reemplazar(antes));
   return true;
 }
-function abrirHorario(id) {
+function abrirHorario(id, { focoFin = false } = {}) {
   const h = horarioDe(id);
   if (!h) return;
   document.getElementById('hoja-horario')?.remove();
@@ -337,9 +345,11 @@ function abrirHorario(id) {
   });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
+    const ini = normHora(form.ini.value) || null, fin = normHora(form.fin.value) || null;
+    if (ini === h.ini && fin === h.fin && (form.fecha?.value || h.fecha) === h.fecha) return cerrar();
     if (guardarHorario(h, { fecha: form.fecha?.value || null, ini: normHora(form.ini.value) || null, fin: normHora(form.fin.value) || null })) cerrar();
   });
-  form.ini.focus();
+  (focoFin ? form.fin : form.ini).focus();
 }
 function ofrecerReprogramar(id) {
   const li = app.querySelector(`.lista.pendientes > [data-id="${CSS.escape(id || '')}"]`);
@@ -469,6 +479,7 @@ const acciones = {
   },
   refrescar: () => sincronizar(),
   horario: ({ id }) => abrirHorario(id),
+  verHuecos: () => { verHuecos = !verHuecos; try { localStorage.setItem('verHuecos', verHuecos ? '1' : '0'); } catch {} render(); },
   // Orden rápido: lo que tiene hora arriba por hora de inicio; el resto queda como estaba. Con "Deshacer".
   ordenarPorHora: () => {
     const hoy = hoyISO();

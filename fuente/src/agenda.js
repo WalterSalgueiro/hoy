@@ -174,3 +174,33 @@ export function ordenPorHora(items, esEvento) {
   con.sort((a, b) => aMin(ini(a.t)) - aMin(ini(b.t)) || dur(b.t) - dur(a.t) || a.i - b.i);
   return [...con.map((x) => x.t), ...items.filter((t) => !ini(t))];
 }
+
+// ---------- Huecos libres ----------
+// items: lo que se ve debajo de la línea, en el orden de la lista. desde/hasta en minutos del día.
+// Devuelve { arriba: hueco|null, despues: Map(índice → hueco), desordenado }.
+// Un hueco va justo después del elemento que termina; un momento puntual no corta el hueco.
+export const MIN_HUECO = 15;
+const aHHMM = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+export function huecos(items, esEvento, { desde = 360, hasta = 1439 } = {}) {
+  const ini = (t) => (esEvento(t) ? t.inicio : t.hora) || null;
+  const fin = (t) => (esEvento(t) ? t.fin : t.horaFin) || null;
+  const conHora = items.map((t, i) => ({ t, i })).filter((x) => ini(x.t));
+  const desordenado = conHora.some((x, k) => k > 0 && aMin(ini(x.t)) < aMin(ini(conHora[k - 1].t)));
+  const res = { arriba: null, despues: new Map(), desordenado };
+  if (desordenado || !conHora.some((x) => fin(x.t))) return res;
+  let cursor = desde, ultimo = -1;
+  const nuevo = (a, b) => (b - a >= MIN_HUECO ? { ini: aHHMM(a), fin: aHHMM(b), min: b - a, finJornada: b === hasta } : null);
+  for (const { t, i } of conHora) {
+    const f = fin(t);
+    if (!f) continue; // puntual: no ocupa
+    const a = aMin(ini(t)), b = aMin(f);
+    const h = nuevo(cursor, Math.min(a, hasta));
+    if (h) { if (ultimo < 0) res.arriba = h; else res.despues.set(ultimo, h); }
+    cursor = Math.max(cursor, b);
+    ultimo = i;
+  }
+  const h = nuevo(cursor, hasta);
+  if (h) { if (ultimo < 0) res.arriba = h; else res.despues.set(ultimo, h); }
+  return res;
+}
+export const duracionTexto = (min) => { const h = Math.floor(min / 60), m = min % 60; return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`; };

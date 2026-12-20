@@ -22,6 +22,7 @@ const state = {
   posiblesAbiertos: new Set(),
   tipoNuevo: 'objetivo', // qué crea el campo de la columna Objetivos: objetivo | ambito
   verLogros: false,
+  verHuecos: (() => { try { return localStorage.getItem('verHuecos') !== '0'; } catch { return true; } })(),
   panorama: false, // vista ampliada de lo completado
   panFiltro: '',
   panBusca: '',
@@ -310,6 +311,7 @@ setInterval(() => { if (!document.hidden && sync.conectado()) sincronizar(true);
 
 // ---------- Inicio: tablero ----------
 
+const ICONO_HUECOS = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="3" width="16" height="5" rx="1.5"/><path d="M4 12h2M9 12h2M14 12h2M19 12h1"/><rect x="4" y="16" width="16" height="5" rx="1.5"/></svg>';
 const ICONO = {
   personas: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.9.3 5 2.6 5 5.8"/></svg>',
   bandeja: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg>',
@@ -917,6 +919,13 @@ function bloqueLogros(idx) {
     </div>`;
 }
 
+// ---------- Huecos libres ----------
+let huecosDesordenados = false;
+function filaHueco(h) {
+  const alto = Math.round(24 + Math.min(36, Math.log2(1 + h.min / 15) * 12));
+  return `<div class="hueco" data-hueco-ini="${h.ini}" style="height:${alto}px" title="Soltá una tarea acá para ponerle este horario"><span class="hl"></span><span class="ht"><b>libre</b> · ${A.duracionTexto(h.min)} · ${h.ini}–${h.fin}${h.finJornada ? ' · fin de la jornada' : ''}</span><span class="hl"></span></div>`;
+}
+
 // ---------- Cuadro "Horario": un solo lugar para la fecha y las horas de cualquier elemento ----------
 const sumarMin = (hhmm, min) => { const [h, m] = hhmm.split(':').map(Number); const x = h * 60 + m + min; return x >= 24 * 60 || x < 0 ? null : `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
 const minEntre = (a, b) => { const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number); return h2 * 60 + m2 - (h1 * 60 + m1); };
@@ -954,7 +963,15 @@ async function guardarHorario(h, { fecha, ini, fin }) {
   return true;
 }
 
-function abrirHorario(id, ancla) {
+// Tarea soltada sobre un hueco: empieza cuando empieza el hueco y se pregunta la hora de fin.
+async function ponerEnHueco(id, ini) {
+  const h = horarioDe(id);
+  if (!h || !(await guardarHorario(h, { fecha: diaVista(), ini, fin: null }))) return;
+  const fila = document.querySelector(`[data-lista="hoy"] [data-drag-id="${CSS.escape(id)}"]`);
+  if (fila) abrirHorario(id, fila, { focoFin: true });
+}
+
+function abrirHorario(id, ancla, { focoFin = false } = {}) {
   cerrarSelectorDesde();
   const h = horarioDe(id);
   if (!h) return;
@@ -985,13 +1002,14 @@ function abrirHorario(id, ancla) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const ini = normHora(form.ini.value) || null, fin = normHora(form.fin.value) || null;
+    if (ini === h.ini && fin === h.fin && (form.fecha?.value || h.fecha) === h.fecha) return cerrarSelectorDesde();
     if (await guardarHorario(h, { fecha: form.fecha?.value || null, ini, fin })) cerrarSelectorDesde();
   });
   el.addEventListener('click', async (e) => {
     if (e.target.closest('[data-sinhora]')) { cerrarSelectorDesde(); await guardarHorario(h, { fecha: form.fecha?.value || h.fecha, ini: null, fin: null }); }
     if (e.target.closest('[data-sinfecha]')) { cerrarSelectorDesde(); await planificarEn(h.id, null); }
   });
-  form.ini.focus();
+  (focoFin ? form.fin : form.ini).focus();
 }
 
 // ---------- Reprogramar al arrastrar ----------
@@ -1657,7 +1675,8 @@ function selectorDia(idx) {
       <div class="sd-cab">
         <button type="button" class="sd-flecha" data-a="diaMas" data-n="-1" ${dia === hoy ? 'disabled' : ''} aria-label="Día anterior">‹</button>
         <h2 class="titulo-dia">${dia === hoy ? ICONO.sol : ICONO.calendario}<span>${nombreDia(dia, true)}</span></h2>
-        <button type="button" class="sd-orden" data-a="ordenarPorHora" title="Ordenar por hora: lo que tiene hora arriba, el resto queda como estaba" aria-label="Ordenar por hora">⇅</button>
+        <button type="button" class="sd-huecos ${state.verHuecos ? 'on' : ''}" data-a="verHuecos" title="${state.verHuecos ? 'Ocultar' : 'Mostrar'} los huecos libres" aria-pressed="${state.verHuecos}">${ICONO_HUECOS}</button>
+        <button type="button" class="sd-orden ${state.verHuecos && huecosDesordenados ? 'sugerido' : ''}" data-a="ordenarPorHora" title="Ordenar por hora: lo que tiene hora arriba, el resto queda como estaba" aria-label="Ordenar por hora">⇅</button>
         <button type="button" class="sd-flecha" data-a="diaMas" data-n="1" aria-label="Día siguiente">›</button>
       </div>
       <div class="tira-dias">${tira.map(pastilla).join('')}
@@ -1852,6 +1871,10 @@ function vistaInicio() {
   const enCurso = todoHoy.filter((t) => lugar(t) === 'curso');
   const atrasadasHoy = todoHoy.filter((t) => lugar(t) === 'atrasada');
   const hoy = [...enCurso, ...todoHoy.filter((t) => lugar(t) === 'pendiente')];
+  // Huecos libres entre lo que tiene hora (hoy desde ahora; otros días desde las 6:00, hasta las 23:59).
+  const ahoraMin = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
+  const hz = state.verHuecos && !q ? A.huecos(hoy, E.esEvento, { desde: esHoy ? ahoraMin : 360 }) : null;
+  huecosDesordenados = !!hz?.desordenado;
   const textoTerminado = state.verPasadas ? 'Ocultar lo terminado' : 'Mostrar lo terminado';
   const botonTerminado = hayTerminado
     ? `<button type="button" class="boton-pasadas ${state.verPasadas ? 'on' : ''}" data-a="verPasadas" title="${textoTerminado}" aria-label="${textoTerminado}" aria-pressed="${state.verPasadas}">${ICONO.historial}</button>`
@@ -1894,7 +1917,7 @@ function vistaInicio() {
         ${esHoy ? bloqueAtrasadas(idx) + bloqueVencen(idx) : ''}
         ${campoHoy()}
         ${iconoPasadas}
-        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para ${esc(paraDia(dia))}. Arrastrá una tarea acá o agregá una cita.`}">${hoy.map((t, i) => (esHoy && i === 0 && enCurso.length ? conLinea(filaDia(t), t) : filaDia(t))).join('')}</div>
+        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para ${esc(paraDia(dia))}. Arrastrá una tarea acá o agregá una cita.`}">${(hz?.arriba ? filaHueco(hz.arriba) : '') + hoy.map((t, i) => (esHoy && i === 0 && enCurso.length ? conLinea(filaDia(t), t) : filaDia(t)) + (hz?.despues.has(i) ? filaHueco(hz.despues.get(i)) : '')).join('')}</div>
       </section>
 
       <section class="columna">
@@ -2027,6 +2050,8 @@ async function alSoltar(evt) {
   if (!t) return render();
   const destino = to.dataset.lista;
   const destinoId = to.dataset.id || null;
+  const antesDeEl = el.previousElementSibling;
+  const huecoIni = destino === 'hoy' && antesDeEl?.classList.contains('hueco') ? antesDeEl.dataset.huecoIni : null;
   const idx = L.indexar(datos.tareas);
   if (destino === 'hoy' && from !== to && E.esEvento(t) && t.fecha !== diaVista()) {
     aviso(`Esta ${t.tipo === 'cita' ? 'cita' : 'información'} es del ${fechaCorta(t.fecha)}: tocá su hora y cambiá la fecha`);
@@ -2098,7 +2123,10 @@ async function alSoltar(evt) {
   if (destino === 'hoy') ids = ids.map((x) => (x.startsWith('r:') ? x.split(':')[1] : x)); // una ocurrencia guarda su orden en la rutina
   await db.guardarOrden(ids, campo);
   await render();
-  if (destino === 'hoy') ofrecerReprogramar(id);
+  if (destino === 'hoy') {
+    if (huecoIni && !E.esEvento(t) && porId(id)?.estado === 'activa') ponerEnHueco(id, huecoIni);
+    else ofrecerReprogramar(id);
+  }
 }
 
 // ---------- Ahora: el hueco ----------
@@ -2694,6 +2722,7 @@ const acciones = {
   tipoNuevo: ({ v }) => { state.tipoNuevo = v; render().then(() => document.getElementById('ingreso-objetivo')?.focus()); },
   verLogros: () => { state.verLogros = !state.verLogros; render(); },
   horario: ({ id }, el) => abrirHorario(id, el),
+  verHuecos: () => { state.verHuecos = !state.verHuecos; try { localStorage.setItem('verHuecos', state.verHuecos ? '1' : '0'); } catch {} render(); },
   ordenarPorHora: async () => {
     const dia = diaVista();
     const idx = L.indexar(datos.tareas);
