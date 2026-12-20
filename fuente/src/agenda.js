@@ -103,7 +103,7 @@ export function estadoHora(t, ahora = Date.now()) {
 }
 
 // Para la línea de hora: ¿ya pasó (va arriba), está en curso (justo debajo) o está pendiente?
-// Arriba solo van las citas, franjas y rutinas solo bloque que terminaron. Las tareas sin tildar siempre quedan debajo.
+// Arriba van las citas, franjas y rutinas solo bloque que terminaron (ocultables) y, justo sobre la línea, las tareas atrasadas.
 export function lugarEnElDia(t, cuentaEvento, ahora = Date.now()) {
   if (t.tipo === 'cita' || t.tipo === 'info') {
     const c = cuentaEvento(t, ahora);
@@ -116,6 +116,7 @@ export function lugarEnElDia(t, cuentaEvento, ahora = Date.now()) {
   if (!e) return 'pendiente';
   if (e.estado === 'termino') return 'pasado';
   if (e.estado === 'curso') return 'curso';
+  if (e.estado === 'atrasada') return 'atrasada'; // justo arriba de la línea, siempre visible
   return 'pendiente';
 }
 

@@ -170,3 +170,4 @@ code { background: var(--acento-claro); padding: 1px 5px; border-radius: 4px; }
 .linea-en-bloque .lh-raya::before { display: block; }
 .hora-sobre-bloque { margin: 6px 14px 4px; }
 .hora-sobre-bloque .lh-hora { font-size: 0.75rem; font-weight: 700; color: #ff5a5f; }
+.lista.atrasadas { margin-bottom: 0; }

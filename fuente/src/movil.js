@@ -80,8 +80,9 @@ function listas() {
   // Línea de hora: arriba lo que ya pasó, justo debajo lo que está en curso, después lo pendiente.
   const lugar = (t) => A.lugarEnElDia(t, E.cuenta);
   const pasadas = pendientes.filter((t) => lugar(t) === 'pasado');
+  const atrasadas = pendientes.filter((t) => lugar(t) === 'atrasada');
   const ordenados = [...pendientes.filter((t) => lugar(t) === 'curso'), ...pendientes.filter((t) => lugar(t) === 'pendiente')];
-  return { pendientes: ordenados, pasadas, hechas, camino };
+  return { pendientes: ordenados, pasadas, atrasadas, hechas, camino };
 }
 
 function tiempoHoy(tareaId) {
@@ -107,7 +108,7 @@ let ordenable = null;
 
 function render() {
   if (arrastrando) return; // se redibuja al soltar
-  const { pendientes, pasadas, hechas, camino } = listas();
+  const { pendientes, pasadas, atrasadas, hechas, camino } = listas();
   const conectadoAhora = sync.conectado();
   const textoEstado = {
     inicial: 'Preparando…',
@@ -229,6 +230,7 @@ function render() {
     </header>
     ${cuerpo}
     ${pasadas.length ? `<ul class="lista pasadas">${pasadas.map((t) => fila(t, false)).join('')}</ul>` : ''}
+    ${atrasadas.length ? `<ul class="lista atrasadas">${atrasadas.map((t) => fila(t, false)).join('')}</ul>` : ''}
     ${datos.tareas.length ? (hayCurso ? `<div class="hora-sobre-bloque"><span class="lh-hora" data-hora-actual>${A.horaActual()}</span></div>` : `<div class="linea-hora" aria-label="Hora actual">${lineaHtml}</div>`) : ''}
     <ul class="lista pendientes">${pendientes.map((t, i) => (i === 0 && hayCurso ? conLinea(fila(t, false)) : fila(t, false))).join('') || vacio(hechas.length)}</ul>
     ${hechas.length ? `<h2 class="sub-titulo">Hechas · ${hechas.length}</h2><ul class="lista hechas">${hechas.map((t) => fila(t, true)).join('')}</ul>` : ''}
@@ -272,7 +274,7 @@ function activarArrastre() {
 // La cuenta regresiva de citas e informaciones se actualiza cada 30 segundos.
 // Si algo pasó arriba de la línea de hora o entró en curso, se redibuja.
 let firmaLinea = '';
-const calcularFirma = () => { const l = listas(); return `${l.pasadas.map((t) => t.id).join(',')}|${l.pendientes.map((t) => `${t.id}:${t.hora ? A.estadoHora(t)?.estado : E.cuenta(t)?.estado || ''}`).join(',')}`; };
+const calcularFirma = () => { const l = listas(); return `${l.pasadas.map((t) => t.id).join(',')}|${l.atrasadas.map((t) => t.id).join(',')}|${l.pendientes.map((t) => `${t.id}:${t.hora ? A.estadoHora(t)?.estado : E.cuenta(t)?.estado || ''}`).join(',')}`; };
 setInterval(() => {
   document.querySelectorAll('[data-hora-actual]').forEach((el) => { el.textContent = A.horaActual(); });
   const f = calcularFirma();

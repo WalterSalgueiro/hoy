@@ -346,8 +346,24 @@ function esObjetivo(t, idx) {
 
 // Texto que se ve al pasar el mouse por el nombre de un objetivo (o el estado a sostener de un ámbito).
 const tipResultado = (o) => (o?.resultado ? `Resultado buscado: ${o.resultado}` : '');
-// Atributo para el globo: solo el texto del resultado; si no tiene, el texto emergente común (o nada).
-const globo = (o, sinResultado = '') => (o?.resultado ? `data-globo="${esc(o.resultado)}"` : sinResultado ? `title="${esc(sinResultado)}"` : '');
+// El resultado puede tener varias líneas; las que empiezan con "-" son criterios de logro tildables.
+function partesResultado(o) {
+  return (o?.resultado || '').split('\n').map((l) => l.trimEnd()).filter((l) => l.trim()).map((l) => {
+    const m = l.match(/^\s*[-•]\s*(?:\[[ xX]?\]\s*)?(.*)$/);
+    return m ? { tipo: 'crit', txt: m[1].trim() } : { tipo: 'texto', txt: l.trim() };
+  });
+}
+const criteriosDe = (o) => partesResultado(o).filter((p) => p.tipo === 'crit');
+const criterioHecho = (o, txt) => (o?.criteriosHechos || []).includes(txt);
+// Atributo para el globo: muestra el resultado (con sus criterios); si no tiene, el texto emergente común (o nada).
+const globo = (o, sinResultado = '') => (o?.resultado ? `data-globo-id="${o.id}"` : sinResultado ? `title="${esc(sinResultado)}"` : '');
+function htmlResultado(o, { tildable = false } = {}) {
+  return partesResultado(o).map((p) => (p.tipo === 'texto'
+    ? `<p class="res-texto">${esc(p.txt)}</p>`
+    : tildable
+      ? `<label class="res-crit ${criterioHecho(o, p.txt) ? 'hecho' : ''}"><input type="checkbox" data-criterio="${o.id}" data-txt="${esc(p.txt)}" ${criterioHecho(o, p.txt) ? 'checked' : ''} /><span>${esc(p.txt)}</span></label>`
+      : `<span class="res-crit ${criterioHecho(o, p.txt) ? 'hecho' : ''}"><span class="res-caja">${criterioHecho(o, p.txt) ? '✓' : ''}</span><span>${esc(p.txt)}</span></span>`)).join('');
+}
 
 // Globo tipo viñeta que reemplaza al texto emergente del navegador en los objetivos.
 let globoEl = null;
@@ -356,7 +372,9 @@ function mostrarGlobo(el) {
   globoEl = document.createElement('div');
   globoEl.className = 'globo';
   globoEl.setAttribute('role', 'tooltip');
-  globoEl.textContent = el.dataset.globo;
+  const o = porId(el.dataset.globoId);
+  if (!o?.resultado) return ocultarGlobo();
+  globoEl.innerHTML = htmlResultado(o);
   document.body.appendChild(globoEl);
   const r = el.getBoundingClientRect();
   const w = globoEl.offsetWidth, h = globoEl.offsetHeight;
@@ -369,11 +387,11 @@ function mostrarGlobo(el) {
 }
 function ocultarGlobo() { globoEl?.remove(); globoEl = null; }
 document.addEventListener('mouseover', (e) => {
-  const el = e.target.closest?.('[data-globo]');
-  if (el && el.dataset.globo) mostrarGlobo(el);
+  const el = e.target.closest?.('[data-globo-id]');
+  if (el) mostrarGlobo(el);
 });
 document.addEventListener('mouseout', (e) => {
-  const el = e.target.closest?.('[data-globo]');
+  const el = e.target.closest?.('[data-globo-id]');
   if (el && !el.contains(e.relatedTarget)) ocultarGlobo();
 });
 document.addEventListener('pointerdown', ocultarGlobo, true);
@@ -385,7 +403,7 @@ function titulo(t, clase) {
     const extra = t.estado === 'posible'
       ? `<input name="condicion" value="${esc(t.condicion || '')}" placeholder="si… (cuándo haría falta, opcional)" aria-label="Condición" autocomplete="off" class="renombrar-extra" />`
       : !E.esEvento(t) && esObjetivo(t, idxR) && !t.sistema
-        ? `<input name="resultado" value="${esc(t.resultado || '')}" placeholder="${t.ambito ? 'Estado que querés sostener (opcional; se ve al pasar el mouse)' : 'Resultado buscado (opcional; se ve al pasar el mouse)'}" aria-label="${t.ambito ? 'Estado a sostener' : 'Resultado buscado'}" autocomplete="off" class="renombrar-extra" />
+        ? `<textarea name="resultado" rows="${Math.max(2, (t.resultado || '').split('\n').length)}" placeholder="${t.ambito ? 'Estado que querés sostener (opcional)' : 'Resultado buscado (opcional)'} · Shift+Enter: otra línea · líneas con “-”: criterios para tildar" aria-label="${t.ambito ? 'Estado a sostener' : 'Resultado buscado'}" class="renombrar-extra renombrar-resultado">${esc(t.resultado || '')}</textarea>
           <span class="renombrar-tipo">
             <label class="chk-ambito"><input type="checkbox" name="ambito" ${t.ambito ? 'checked' : ''} /> Es un ámbito (nunca termina)</label>
             ${t.ambito ? `<span class="colores">${COLORES_AMBITO.map((c) => `<label class="color" style="--c:${c}"><input type="radio" name="color" value="${c}" ${colorAmbito(t) === c ? 'checked' : ''} aria-label="Color ${c}" /></label>`).join('')}</span>` : ''}
@@ -778,7 +796,9 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
     .join(' ');
 
   const confirmar = state.confirmarCierre === o.id;
-  const botonCompletar = o.ambito || o.sistema || revelado ? '' : `<button class="ico completar-obj ${confirmar ? 'confirmar' : ''}" data-a="completarObjetivo" data-id="${o.id}" title="${confirmar ? `Quedan ${pendientes} pendientes: tocá otra vez para cerrarlo igual` : 'Objetivo logrado'}" aria-label="Objetivo logrado">${ICONO.logro}${confirmar ? '<span>¿Cerrar igual?</span>' : ''}</button>`;
+  const crits = criteriosDe(o);
+  const sugerido = crits.length > 0 && crits.every((c) => criterioHecho(o, c.txt));
+  const botonCompletar = o.ambito || o.sistema || revelado ? '' : `<button class="ico completar-obj ${confirmar ? 'confirmar' : ''} ${sugerido ? 'sugerido' : ''}" data-a="completarObjetivo" data-id="${o.id}" title="${confirmar ? `Quedan ${pendientes} pendientes: tocá otra vez para cerrarlo igual` : 'Objetivo logrado'}" aria-label="Objetivo logrado">${ICONO.logro}${confirmar ? '<span>¿Cerrar igual?</span>' : ''}</button>`;
   return `<article class="${clases}" data-id="${o.id}" ${o.ambito ? `style="--c-amb: ${colorAmbito(o)}"` : ''}>
       <header class="obj-cab">
         ${o.sistema || revelado ? '<span class="asa-espacio"></span>' : '<span class="asa asa-obj" title="Arrastrá para mover" aria-label="Mover">⋮⋮</span>'}
@@ -789,6 +809,7 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
         </div>
         <div class="obj-meta">
           ${o.hasta ? `<span class="chip-objetivo">${ICONO.objetivo}${fechaCorta(o.hasta)}</span>` : ''}
+          ${!o.ambito && criteriosDe(o).length ? `<span class="contador-crit" title="Criterios de logro cumplidos">✓ ${criteriosDe(o).filter((c) => criterioHecho(o, c.txt)).length}/${criteriosDe(o).length}</span>` : ''}
           ${abierto || !(hechas + pendientes) ? '' : `<span class="contador-obj" title="${hechas} completada${hechas === 1 ? '' : 's'} de ${hechas + pendientes}">${hechas}/${hechas + pendientes}</span>`}
         </div>
         ${revelado ? `<button class="volver-fijado" data-a="volverFijado" title="Volver al subobjetivo fijado (Esc)">← ${esc(porId(state.revelado.fijo)?.titulo || 'Volver')}</button>` : ''}
@@ -800,6 +821,7 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
       </header>
       ${abierto
         ? `<div class="obj-cuerpo">
+            ${o.resultado && state.renombrando !== o.id ? `<div class="bloque-resultado"><span class="br-etq">${o.ambito ? 'Estado a sostener' : 'Resultado'}</span>${htmlResultado(o, { tildable: true })}</div>` : ''}
             <div class="items lista-arrastre lista-mixta" data-lista="objetivo" data-id="${o.id}">${contenido}</div>
             <form data-form="agregarAObjetivo" data-id="${o.id}" data-ctx="${ctxHijos}" class="mini-form">
               <input id="agregar_${clave}" name="titulo" placeholder="+ Agregar tarea" autocomplete="off" />
@@ -1420,6 +1442,7 @@ function vistaInicio() {
   const hayTerminado = hayPasadas || hechasHoy.length > 0 || rutinasHechas.length > 0;
   const pasadasHoy = todoHoy.filter(pasada);
   const enCurso = todoHoy.filter((t) => lugar(t) === 'curso');
+  const atrasadasHoy = todoHoy.filter((t) => lugar(t) === 'atrasada');
   const hoy = [...enCurso, ...todoHoy.filter((t) => lugar(t) === 'pendiente')];
   const textoTerminado = state.verPasadas ? 'Ocultar lo terminado' : 'Mostrar lo terminado';
   const botonTerminado = hayTerminado
@@ -1431,6 +1454,7 @@ function vistaInicio() {
   const lineaBloque = '<span class="lh-raya"></span>';
   const iconoPasadas = esHoy
     ? `${state.verPasadas && pasadasHoy.length ? `<div class="items pasadas-hoy">${pasadasHoy.map(filaDia).join('')}</div>` : ''}
+       ${atrasadasHoy.length ? `<div class="items atrasadas-hoy">${atrasadasHoy.map(filaDia).join('')}</div>` : ''}
        ${enCurso.length ? `<div class="hora-sobre-bloque"><span class="lh-hora" data-hora-actual>${A.horaActual()}</span><span class="lh-pista"></span>${botonTerminado}</div>` : `<div class="linea-hora" role="separator" aria-label="Hora actual">${lineaHtml}</div>`}`
     : '';
   const avanceDe = (t) => (E.esEvento(t) ? A.progresoEvento(t, E.finDe) : A.estadoHora(t)?.progreso || 0);
@@ -2394,7 +2418,15 @@ const formularios = {
     const cambios = {};
     if (nuevo && nuevo.trim() && nuevo.trim() !== anterior) cambios.titulo = nuevo.trim();
     const fx = new FormData(form);
-    if (fx.has('resultado')) { const r = fx.get('resultado').trim() || null; if (r !== (t.resultado || null)) cambios.resultado = r; }
+    if (fx.has('resultado')) {
+      const r = fx.get('resultado').replace(/\r/g, '').split('\n').map((l) => l.trimEnd()).join('\n').trim() || null;
+      if (r !== (t.resultado || null)) {
+        cambios.resultado = r;
+        // Se conservan tildados solo los criterios que siguen existiendo.
+        const vigentes = new Set(criteriosDe({ resultado: r }).map((c) => c.txt));
+        cambios.criteriosHechos = (t.criteriosHechos || []).filter((x) => vigentes.has(x));
+      }
+    }
     if (fx.has('condicion')) { const c = fx.get('condicion').trim() || null; if (c !== (t.condicion || null)) cambios.condicion = c; }
     if (fx.has('resultado')) {
       // Ámbito: solo en el primer nivel, sin vencimiento ni posibles.
@@ -2590,6 +2622,30 @@ app.addEventListener('click', (e) => {
   const el = e.target.closest('[data-a]');
   if (!el) return;
   acciones[el.dataset.a]?.(el.dataset, el, e);
+});
+
+app.addEventListener('keydown', (e) => {
+  if (!e.target.matches?.('textarea.renombrar-resultado')) return;
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.target.form.requestSubmit(); }
+});
+app.addEventListener('input', (e) => {
+  if (!e.target.matches?.('textarea.renombrar-resultado')) return;
+  e.target.style.height = 'auto';
+  e.target.style.height = `${e.target.scrollHeight}px`;
+});
+// Tildar un criterio de logro del resultado.
+app.addEventListener('change', async (e) => {
+  const c = e.target.closest?.('[data-criterio]');
+  if (!c) return;
+  const o = porId(c.dataset.criterio);
+  if (!o) return;
+  const set = new Set(o.criteriosHechos || []);
+  if (c.checked) set.add(c.dataset.txt); else set.delete(c.dataset.txt);
+  await registrar(`criterio de "${o.titulo}"`);
+  await db.guardarTarea(o.id, { criteriosHechos: [...set] });
+  await render();
+  const total = criteriosDe(porId(o.id)).length;
+  avisoDeshacer(set.size === total && total ? 'Criterios cumplidos: ¿lo marcás como logrado con ✓?' : `${set.size} de ${total} criterios cumplidos`);
 });
 
 app.addEventListener('submit', (e) => {
