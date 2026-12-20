@@ -28,6 +28,8 @@ const guardarLocal = () => {
   localStorage.setItem('hoy-timer' + SUF, JSON.stringify(timer));
 };
 
+// Formato compacto del celular: minutos con ′ y horas como 1h39 (sin "min").
+const compacto = (txt) => String(txt || '').replace(/(\d+) h (\d+) m(in)?\b/g, '$1h$2').replace(/(\d+) h\b/g, '$1h').replace(/(\d+) min\b/g, '$1′').replace(/(\d+) m\b/g, '$1′');
 const expandidas = new Set(); // títulos largos que se tocaron para verlos completos
 let verHuecos = (() => { try { return localStorage.getItem('verHuecos') !== '0'; } catch { return true; } })();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -119,7 +121,7 @@ function render() {
   const { pendientes, pasadas, atrasadas, hechas, camino } = listas();
   const ahoraMin = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
   const hz = verHuecos ? A.huecos(pendientes, E.esEvento, { desde: ahoraMin }) : null;
-  const filaHueco = (h) => `<li class="hueco" data-hueco-ini="${h.ini}" style="height:${Math.round(24 + Math.min(36, Math.log2(1 + h.min / 15) * 12))}px"><span class="hl"></span><span class="ht"><b>libre</b> · ${A.duracionTexto(h.min)} · ${h.ini}–${h.fin}${h.finJornada ? ' · fin' : ''}</span><span class="hl"></span></li>`;
+  const filaHueco = (h) => `<li class="hueco" data-hueco-ini="${h.ini}" style="height:${Math.round(24 + Math.min(36, Math.log2(1 + h.min / 15) * 12))}px"><span class="hl"></span><span class="ht"><b>libre</b> · ${compacto(A.duracionTexto(h.min))} · ${h.ini}–${h.fin}${h.finJornada ? ' · fin' : ''}</span><span class="hl"></span></li>`;
   const conectadoAhora = sync.conectado();
   const textoEstado = {
     inicial: 'Preparando…',
@@ -132,7 +134,7 @@ function render() {
   const filaEvento = (t) => {
     const c = E.cuenta(t);
     const pastilla = c
-      ? `<span class="cuenta ${c.estado}" data-cuenta="${t.id}">${c.corto}</span>`
+      ? `<span class="cuenta ${c.estado}" data-cuenta="${t.id}">${compacto(c.corto)}</span>`
       : (t.tipo === 'info' ? '<span class="cuenta todo">todo el día</span>' : '');
     const termino = c?.estado === 'termino';
     const asa = '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>';
@@ -140,7 +142,7 @@ function render() {
     if (t.tipo === 'cita') {
       const pronto = c?.estado === 'pronto' || c?.estado === 'ahora';
       return `<li class="tarea evento cita ${termino ? 'terminada' : ''} ${pronto ? 'cita-pronto' : ''}${curso}" data-id="${t.id}">
-          <div class="hora-cita"><b>${t.inicio || '—'}</b>${E.duracionTexto(t) ? `<small>${E.duracionTexto(t)}</small>` : ''}</div>
+          <div class="hora-cita"><b>${t.inicio || '—'}</b>${E.duracionTexto(t) ? `<small>${compacto(E.duracionTexto(t))}</small>` : ''}</div>
           <span class="ico-personas" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.9.3 5 2.6 5 5.8"/></svg></span>
           <div class="texto"><span class="titulo">${esc(t.titulo)}</span>${camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : ''}</div>
           ${marcaChoque(t.id)}${pastilla}
@@ -148,7 +150,7 @@ function render() {
         </li>`;
     }
     return `<li class="tarea evento info ${termino ? 'terminada' : ''} ${t.inicio ? 'con-hora-col' : ''}${curso}" data-id="${t.id}">
-        ${t.inicio ? `<div class="hora-cita hora-info-col"><b>${t.inicio}</b><small>${E.duracionTexto(t) || 'momento'}</small></div>` : '<svg class="ico-info" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>'}
+        ${t.inicio ? `<div class="hora-cita hora-info-col"><b>${t.inicio}</b><small>${compacto(E.duracionTexto(t)) || 'momento'}</small></div>` : '<svg class="ico-info" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>'}
         <span class="titulo">${esc(t.titulo)}</span>
         ${marcaChoque(t.id)}${pastilla}
         ${asa}
@@ -158,11 +160,11 @@ function render() {
   const bloqueHora = (t) => {
     if (!t.hora) return '';
     const e = A.estadoHora(t);
-    return `<div class="hora-cita hora-tarea ${e ? e.estado : ''}"><b>${t.hora}</b>${t.horaFin ? `<small>${A.duracion(t.hora, t.horaFin)}</small>` : ''}</div>`;
+    return `<div class="hora-cita hora-tarea ${e ? e.estado : ''}"><b>${t.hora}</b>${t.horaFin ? `<small>${compacto(A.duracion(t.hora, t.horaFin))}</small>` : ''}</div>`;
   };
   const pastillaHora = (t) => {
     const e = t.hora && A.estadoHora(t);
-    return e && e.texto ? `<span class="cuenta ${e.estado === 'curso' ? 'ahora' : e.estado}" data-cuenta-hora="${t.id}">${e.texto.replace('atrasada ', '+').replace(/^en /, '').replace(/^quedan /, '⏳ ')}</span>` : '';
+    return e && e.texto ? `<span class="cuenta ${e.estado === 'curso' ? 'ahora' : e.estado}" data-cuenta-hora="${t.id}">${e.estado === 'curso' ? `<span class="punto" aria-label="en curso"></span>${compacto(e.texto.replace(/^quedan /, ''))}` : compacto(e.texto.replace('atrasada ', '+').replace(/^en /, ''))}</span>` : '';
   };
   const asaHtml = '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>';
   const filaRutina = (o, hecha) => {
@@ -360,7 +362,7 @@ setInterval(() => {
     const c = t && E.cuenta(t);
     if (!c) return;
     el.className = `cuenta ${c.estado}`;
-    el.textContent = c.corto;
+    el.textContent = compacto(c.corto);
     el.closest('.evento')?.classList.toggle('terminada', c.estado === 'termino');
     if (t.tipo === 'cita') el.closest('.evento')?.classList.toggle('cita-pronto', c.estado === 'pronto' || c.estado === 'ahora');
   });

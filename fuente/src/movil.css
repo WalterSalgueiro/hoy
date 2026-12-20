@@ -13,7 +13,7 @@
   background: var(--fondo);
   -webkit-tap-highlight-color: transparent;
 }
-@media (prefers-color-scheme: dark) {
+@media all /* siempre oscuro */ {
   :root {
     --fondo: #0f1115;
     --panel: #181b21;
@@ -98,7 +98,7 @@ code { background: var(--acento-claro); padding: 1px 5px; border-radius: 4px; }
 
 /* ---------- Citas e informaciones ---------- */
 :root { --cita: #0d9488; --cita-fondo: #e6f7f5; --cita-borde: #9ad9d1; --info: #b45309; --info-fondo: #fdf3e3; --info-borde: #f1d3a1; }
-@media (prefers-color-scheme: dark) {
+@media all /* siempre oscuro */ {
   :root { --cita: #4fd1c5; --cita-fondo: #13201f; --cita-borde: #24504c; --info: #f5c87a; --info-fondo: #2a2312; --info-borde: #4a3c1c; }
 }
 .tarea.evento.cita { background: var(--cita-fondo); border-color: var(--cita-borde); padding: 0 6px 0 0; align-items: stretch; }
@@ -177,7 +177,7 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 
 /* ---------- Citas destacadas (coral) ---------- */
 :root { --cita: #e0533f; --cita-fondo: #fdecea; --cita-borde: #f3b3aa; }
-@media (prefers-color-scheme: dark) { :root { --cita: #ff7a6b; --cita-fondo: #2a1715; --cita-borde: #6b3029; } }
+@media all /* siempre oscuro */ { :root { --cita: #ff7a6b; --cita-fondo: #2a1715; --cita-borde: #6b3029; } }
 .tarea.evento.cita { border: 1.5px solid color-mix(in srgb, var(--cita) 55%, transparent); border-left: 5px solid var(--cita); background: linear-gradient(90deg, color-mix(in srgb, var(--cita) 14%, transparent), color-mix(in srgb, var(--cita) 5%, transparent)); min-height: 62px; gap: 10px; }
 .tarea.evento.cita .hora-cita { border-right-color: color-mix(in srgb, var(--cita) 35%, transparent); }
 .tarea.evento.cita .hora-cita b { font-size: 1.1rem; }
@@ -240,7 +240,7 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 .hueco .hl { flex: 1; height: 0; border-top: 1.5px dashed var(--borde); }
 .hueco .ht { font-size: 0.72rem; color: var(--suave); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hueco .ht b { color: #3f9f6a; font-weight: 600; }
-@media (prefers-color-scheme: dark) { .hueco .ht b { color: #6fbf8f; } }
+@media all /* siempre oscuro */ { .hueco .ht b { color: #6fbf8f; } }
 .ver-huecos { margin-left: auto; width: 34px; height: 34px; padding: 0; border-radius: 10px; border: 1px solid var(--borde); background: transparent; color: var(--suave); display: inline-grid; place-items: center; }
 .ver-huecos.on { color: #3f9f6a; }
 .ver-huecos + .orden-hora { margin-left: 6px; }
@@ -276,3 +276,10 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 .sortable-fallback, .arrastrada { transition: none !important; opacity: 1 !important; box-shadow: 0 16px 36px rgb(0 0 0 / 0.35); transform: scale(1.02); border-color: var(--acento) !important; z-index: 300 !important; }
 .elegida { background: var(--acento-claro); }
 .fantasma { opacity: 0.35; }
+
+/* ---------- Siempre en modo oscuro ---------- */
+:root { color-scheme: dark; }
+/* ---------- Punto "en curso" en la pastilla ---------- */
+.cuenta .punto { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--acento); margin-right: 5px; vertical-align: 1px; animation: punto-vivo 1.6s ease-in-out infinite; }
+@keyframes punto-vivo { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--acento) 60%, transparent); } 50% { box-shadow: 0 0 0 4px transparent; } }
+@media (prefers-reduced-motion: reduce) { .cuenta .punto { animation: none; } }
