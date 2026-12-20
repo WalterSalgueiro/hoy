@@ -30,6 +30,10 @@ const guardarLocal = () => {
 
 // Formato compacto del celular: minutos con ′ y horas como 1h39 (sin "min").
 const compacto = (txt) => String(txt || '').replace(/(\d+) h (\d+) m(in)?\b/g, '$1h$2').replace(/(\d+) h\b/g, '$1h').replace(/(\d+) min\b/g, '$1′').replace(/(\d+) m\b/g, '$1′');
+// Columna de la hora: inicio (negrita), fin y duración; sin fin, "momento".
+const colHora = (ini, fin) => (fin
+  ? `<b>${ini}</b><span class="hc-fin">${fin}</span><small>${compacto(A.duracion(ini, fin))}</small>`
+  : `<b>${ini || '—'}</b><small>momento</small>`);
 const expandidas = new Set(); // títulos largos que se tocaron para verlos completos
 let verHuecos = (() => { try { return localStorage.getItem('verHuecos') !== '0'; } catch { return true; } })();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -142,7 +146,7 @@ function render() {
     if (t.tipo === 'cita') {
       const pronto = c?.estado === 'pronto' || c?.estado === 'ahora';
       return `<li class="tarea evento cita ${termino ? 'terminada' : ''} ${pronto ? 'cita-pronto' : ''}${curso}" data-id="${t.id}">
-          <div class="hora-cita"><b>${t.inicio || '—'}</b>${E.duracionTexto(t) ? `<small>${compacto(E.duracionTexto(t))}</small>` : ''}</div>
+          <div class="hora-cita" data-a="horario" data-id="${t.id}">${colHora(t.inicio, t.fin)}</div>
           <span class="ico-personas" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.9.3 5 2.6 5 5.8"/></svg></span>
           <div class="texto"><span class="titulo">${esc(t.titulo)}</span>${camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : ''}</div>
           ${marcaChoque(t.id)}${pastilla}
@@ -150,7 +154,7 @@ function render() {
         </li>`;
     }
     return `<li class="tarea evento info ${termino ? 'terminada' : ''} ${t.inicio ? 'con-hora-col' : ''}${curso}" data-id="${t.id}">
-        ${t.inicio ? `<div class="hora-cita hora-info-col"><b>${t.inicio}</b><small>${compacto(E.duracionTexto(t)) || 'momento'}</small></div>` : '<svg class="ico-info" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>'}
+        ${t.inicio ? `<div class="hora-cita hora-info-col" data-a="horario" data-id="${t.id}">${colHora(t.inicio, t.fin)}</div>` : '<svg class="ico-info" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>'}
         <span class="titulo">${esc(t.titulo)}</span>
         ${marcaChoque(t.id)}${pastilla}
         ${asa}
@@ -160,7 +164,7 @@ function render() {
   const bloqueHora = (t) => {
     if (!t.hora) return '';
     const e = A.estadoHora(t);
-    return `<div class="hora-cita hora-tarea ${e ? e.estado : ''}"><b>${t.hora}</b>${t.horaFin ? `<small>${compacto(A.duracion(t.hora, t.horaFin))}</small>` : ''}</div>`;
+    return `<div class="hora-cita hora-tarea ${e ? e.estado : ''}" data-a="horario" data-id="${t.id}">${colHora(t.hora, t.horaFin)}</div>`;
   };
   const pastillaHora = (t) => {
     const e = t.hora && A.estadoHora(t);
@@ -201,7 +205,7 @@ function render() {
           <span class="titulo">${esc(t.titulo)}</span>
           ${camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : ''}
         </div>
-        ${hecha ? '' : marcaChoque(t.id) + pastillaHora(t)}
+        ${hecha ? '' : marcaChoque(t.id) + (A.estadoHora(t)?.estado === 'atrasada' ? `<button class="ahora-rapido" data-a="moverAhora" data-id="${t.id}" aria-label="Mover a la hora actual">⟳ Ahora</button>` : pastillaHora(t))}
         ${t.notas?.trim() ? `<button class="chip-nota" data-a="verNotas" data-id="${t.id}" aria-label="Ver notas">📝</button>` : ''}
         ${fotos(t.id).length ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" aria-label="Ver imágenes">${ICONO_IMG}${fotos(t.id).length}</button>` : ''}
         ${hecha
@@ -311,19 +315,91 @@ function horarioDe(id) {
   if (E.esEvento(t)) return { tipo: t.tipo, id, titulo: t.titulo, fecha: t.fecha, ini: t.inicio || null, fin: t.fin || null };
   return { tipo: 'tarea', id, titulo: t.titulo, fecha: t.compromiso || null, ini: t.hora || null, fin: t.horaFin || null };
 }
-function guardarHorario(h, { fecha, ini, fin }) {
+function guardarHorario(h, { fecha, ini, fin, sinFecha = false }) {
   if (ini && fin && fin <= ini) { alert('La hora de fin es anterior al inicio'); return false; }
   if (!ini) fin = null;
   if (h.tipo === 'cita' && !ini) { alert('Una cita necesita hora de inicio'); return false; }
   const antes = datos.tareas.find((x) => x.id === h.id);
   const cambios = h.tipo === 'rutina' ? { hora: ini, horaFin: fin }
-    : h.tipo === 'tarea' ? { hora: ini, horaFin: fin, compromiso: fecha || h.fecha }
+    : h.tipo === 'tarea' ? (sinFecha ? { hora: null, horaFin: null, compromiso: null } : { hora: ini, horaFin: fin, compromiso: fecha || h.fecha })
     : { fecha: fecha || h.fecha, inicio: ini, fin };
   const reemplazar = (obj) => { datos.tareas = datos.tareas.map((x) => (x.id === h.id ? { ...obj, actualizada: Date.now() } : x)); guardarLocal(); render(); sincronizar(); };
   reemplazar({ ...antes, ...cambios });
-  avisoMovil(ini ? `Horario: ${ini}${fin ? `–${fin}` : ''}` : 'Sin hora', () => reemplazar(antes));
+  const dia = h.tipo === 'rutina' ? h.fecha : (cambios.compromiso || cambios.fecha);
+  const clave = h.tipo === 'rutina' ? `r:${h.id}:${h.fecha}` : h.id;
+  const choque = ini && dia ? A.superposiciones(A.franjasDelDia(datos.tareas, dia, E.esEvento)).get(clave) : null;
+  const otroDia = dia && dia !== hoyISO() ? ` · ${dia === mananaISO() ? 'mañana' : dia.split('-').reverse().slice(0, 2).join('/')}` : '';
+  avisoMovil(sinFecha ? 'Sin fecha: sigue en su objetivo' : (ini ? `Horario: ${ini}${fin ? `–${fin}` : ''}` : 'Sin hora') + otroDia + (choque ? ` · ⚠ choca con ${choque.map((o) => o.titulo).join(', ')}` : ''), () => reemplazar(antes));
   return true;
 }
+const mananaISO = () => { const d = new Date(); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+// Primer espacio libre del día (desde ahora si es hoy) donde entra la duración, sin pisar bloques ni momentos.
+function proximoHueco(h, dia, dur) {
+  const aM = (x) => { const [a, b] = x.split(':').map(Number); return a * 60 + b; };
+  const clave = h.tipo === 'rutina' ? `r:${h.id}:${h.fecha}` : h.id;
+  const ocupados = A.franjasDelDia(datos.tareas, dia, E.esEvento).filter((f) => f.id !== clave && (f.horaFin || dur > 0)).map((f) => [aM(f.hora), f.horaFin ? aM(f.horaFin) : aM(f.hora) + 1]).sort((a, b) => a[0] - b[0]);
+  const d = new Date();
+  let ini = Math.max(360, dia === hoyISO() ? d.getHours() * 60 + d.getMinutes() + 1 : 360);
+  for (const [a, b] of ocupados) { if (ini + Math.max(dur, 1) <= a) break; if (b > ini) ini = b; }
+  return ini + dur > 1439 ? null : sumarMin('00:00', ini);
+}
+// Hoja "Horario": lo rápido arriba (Ahora, duración, Próximo hueco), después horas y fecha, y al pie Sin hora / Sin fecha / Guardar.
+function abrirHorario(id) {
+  const h = horarioDe(id);
+  if (!h) return;
+  document.getElementById('hoja-horario')?.remove();
+  const campo = (n, v, etq) => `<input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="${n}" value="${v || ''}" aria-label="${etq}" />`;
+  const el = document.createElement('div');
+  el.id = 'hoja-horario';
+  el.className = 'hoja-fondo';
+  el.innerHTML = `<form class="hoja hoja-horario">
+      <p class="hoja-titulo">Horario</p>
+      <p class="hoja-de"></p>
+      <div class="hh-rapido"><button type="button" class="hh-chip" data-ahora>Ahora</button>${[15, 30, 60, 120].map((m) => `<button type="button" class="hh-chip" data-dur="${m}">${m < 60 ? `${m}′` : `${m / 60}h`}</button>`).join('')}</div>
+      <button type="button" class="hh-hueco" data-hueco><span>⤓ Próximo hueco</span><small>elegí una duración y ubicala en el primer espacio libre</small></button>
+      <div class="hoja-fila">Hora ${campo('ini', h.ini, 'Hora de inicio')} a ${campo('fin', h.fin, 'Hora de fin (opcional)')}</div>
+      ${h.tipo === 'rutina' ? '<p class="hoja-ayuda">🔁 Cambia la hora de todos los días.</p>' : `<div class="hoja-fila">Fecha <input type="date" name="fecha" value="${h.fecha || hoyISO()}" /><button type="button" class="hh-chip" data-manana>Mañana</button></div>`}
+      <div class="hoja-pie">
+        ${h.tipo !== 'cita' && h.ini ? '<button type="button" data-sinhora>Sin hora</button>' : ''}
+        ${h.tipo === 'tarea' && h.fecha ? '<button type="button" data-sinfecha>Sin fecha</button>' : ''}
+        <button type="submit" class="primario">Guardar</button>
+      </div>
+    </form>`;
+  el.querySelector('.hoja-de').textContent = h.titulo;
+  document.body.appendChild(el);
+  const form = el.querySelector('form');
+  let dur = null;
+  const marcar = () => el.querySelectorAll('[data-dur]').forEach((b) => b.classList.toggle('on', Number(b.dataset.dur) === dur));
+  const aplicar = () => { const ini = normHora(form.ini.value); if (dur && ini) { const f = sumarMin(ini, dur); if (f) { form.fin.value = f; form.fin.classList.add('auto'); } } };
+  const cerrar = () => el.remove();
+  form.ini.addEventListener('input', () => { if (dur && /^\d{2}:\d{2}$/.test(form.ini.value)) aplicar(); });
+  form.fin.addEventListener('input', () => { dur = null; marcar(); form.fin.classList.remove('auto'); });
+  el.addEventListener('click', (e) => {
+    if (e.target === el) return cerrar();
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.dur) { dur = Number(b.dataset.dur); marcar(); if (normHora(form.ini.value)) aplicar(); else form.ini.focus(); }
+    else if ('ahora' in b.dataset) { const d = new Date(); form.ini.value = sumarMin('00:00', Math.min(1435, Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5)); aplicar(); }
+    else if ('manana' in b.dataset) { form.fecha.value = mananaISO(); b.classList.add('on'); }
+    else if ('hueco' in b.dataset) {
+      const largo = dur || (normHora(form.ini.value) && normHora(form.fin.value) ? minEntre(normHora(form.ini.value), normHora(form.fin.value)) : 0);
+      const ini = proximoHueco(h, form.fecha?.value || h.fecha || hoyISO(), largo);
+      if (!ini) { b.querySelector('small').textContent = 'No hay un espacio libre para esa duración'; return; }
+      const fin = largo ? sumarMin(ini, largo) : null;
+      form.ini.value = ini; form.fin.value = fin || ''; form.fin.classList.toggle('auto', !!fin);
+      b.classList.add('on'); b.querySelector('small').outerHTML = `<b>→ ${ini}${fin ? `–${fin}` : ''}</b>`;
+    }
+    else if ('sinhora' in b.dataset) { cerrar(); guardarHorario(h, { fecha: form.fecha?.value || h.fecha, ini: null, fin: null }); }
+    else if ('sinfecha' in b.dataset) { cerrar(); guardarHorario(h, { sinFecha: true }); }
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const ini = normHora(form.ini.value) || null, fin = normHora(form.fin.value) || null;
+    if (ini === h.ini && fin === h.fin && (form.fecha?.value || h.fecha) === h.fecha) return cerrar();
+    if (guardarHorario(h, { fecha: form.fecha?.value || null, ini, fin })) cerrar();
+  });
+}
+
 function ofrecerReprogramar(id) {
   const li = app.querySelector(`.lista.pendientes > [data-id="${CSS.escape(id || '')}"]`);
   const prev = li?.previousElementSibling?.dataset?.id;
@@ -632,6 +708,15 @@ const acciones = {
   },
   verImagenes: ({ id }) => abrirVisor(id),
   verNotas: ({ id }) => verNotas(id),
+  horario: ({ id }) => abrirHorario(id),
+  moverAhora: ({ id }) => {
+    const h = horarioDe(id);
+    if (!h) return;
+    const d = new Date(); const m = Math.min(1435, Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5);
+    const ini = sumarMin('00:00', m);
+    const fin = h.ini && h.fin ? sumarMin(ini, minEntre(h.ini, h.fin)) : null;
+    guardarHorario(h, { fecha: hoyISO(), ini, fin: h.fin && !fin ? null : fin });
+  },
   tildar: ({ id }) => {
     const t = tarea(id);
     if (!t) return;

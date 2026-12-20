@@ -283,3 +283,22 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 .cuenta .punto { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--acento); margin-right: 5px; vertical-align: 1px; animation: punto-vivo 1.6s ease-in-out infinite; }
 @keyframes punto-vivo { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--acento) 60%, transparent); } 50% { box-shadow: 0 0 0 4px transparent; } }
 @media (prefers-reduced-motion: reduce) { .cuenta .punto { animation: none; } }
+
+/* ---------- Columna de la hora: inicio, fin y duración ---------- */
+.hora-cita { padding: 6px 0; gap: 0; line-height: 1.15; }
+.hora-cita b { font-size: 0.86rem; }
+.hora-cita .hc-fin { font-size: 0.7rem; font-variant-numeric: tabular-nums; opacity: 0.85; }
+.hora-cita small { font-size: 0.6rem; opacity: 0.7; }
+.tarea.evento.cita .hora-cita b { font-size: 0.95rem; }
+.hora-cita[data-a="horario"] { cursor: pointer; }
+/* ---------- Botón rápido en atrasadas ---------- */
+.ahora-rapido { flex-shrink: 0; padding: 4px 9px; border-radius: 999px; border: 1px solid #a8761d; background: transparent; color: #f5c451; font: inherit; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+/* ---------- Hoja Horario ---------- */
+.hh-rapido { display: flex; gap: 6px; flex-wrap: wrap; }
+.hh-chip { padding: 8px 12px; border-radius: 999px; border: 1px solid var(--borde); background: transparent; color: inherit; font: inherit; font-size: 0.9rem; }
+.hh-chip.on { background: var(--acento); border-color: var(--acento); color: #fff; font-weight: 600; }
+.hh-hueco { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--borde); background: transparent; color: inherit; font: inherit; font-size: 0.92rem; text-align: left; }
+.hh-hueco small { color: var(--suave); font-size: 0.76rem; }
+.hh-hueco.on { border-style: solid; border-color: #6fbf8f; background: rgb(111 191 143 / 0.08); }
+.hh-hueco b { color: #6fbf8f; }
+.campo-hora.auto { border-color: #6fbf8f !important; background: rgb(111 191 143 / 0.10); }
