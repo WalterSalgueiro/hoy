@@ -15,7 +15,8 @@ const state = {
   foco: null, // clave del objetivo enfocado
   rutaFoco: [],
   vistaObj: (() => { try { return localStorage.getItem('vistaObj') || 'objetivos'; } catch { return 'objetivos'; } })(),
-  dispo: (() => { try { return localStorage.getItem('dispo') || 'disponibles'; } catch { return 'disponibles'; } })(), // filtro de disponibilidad de la vista Tareas
+  verDiferidas: (() => { try { return localStorage.getItem('verDiferidas') === '1'; } catch { return false; } })(), // vista Tareas: mostrar las diferidas
+  posiblesAbiertos: new Set(), // objetivos con la lista de posibles desplegada
   filtroTareas: null, // objetivo por el que se filtra la vista Tareas
   destello: null, // tarea a remarcar un momento al llegar desde la vista Tareas
   revelado: null, // { fijo, ancestro }: objetivo superior abierto en el lugar de un subobjetivo fijado
@@ -332,8 +333,17 @@ function esObjetivo(t, idx) {
   return t.objetivo || (idx.hijas.get(t.id) || []).some((h) => h.estado === 'activa' || h.estado === 'completada');
 }
 
+// Texto que se ve al pasar el mouse por el nombre de un objetivo.
+const tipResultado = (o) => (o?.resultado ? `Resultado buscado: ${o.resultado}` : '');
+
 function titulo(t, clase) {
   if (state.renombrando === t.id) {
+    const idxR = L.indexar(datos.tareas);
+    const extra = t.estado === 'posible'
+      ? `<input name="condicion" value="${esc(t.condicion || '')}" placeholder="si… (cuándo haría falta, opcional)" aria-label="Condición" autocomplete="off" class="renombrar-extra" />`
+      : !E.esEvento(t) && esObjetivo(t, idxR) && !t.sistema
+        ? `<input name="resultado" value="${esc(t.resultado || '')}" placeholder="Resultado buscado (opcional; se ve al pasar el mouse)" aria-label="Resultado buscado" autocomplete="off" class="renombrar-extra" />`
+        : '';
     const horas = E.esEvento(t)
       ? `<span class="renombrar-horas">
           <input type="date" name="fecha" value="${t.fecha || ''}" aria-label="Fecha" />
@@ -343,11 +353,12 @@ function titulo(t, clase) {
       : '';
     return `<form data-form="renombrar" data-id="${t.id}" class="renombrar ${clase} ${horas ? 'con-horas' : ''}">
         <input name="titulo" value="${esc(t.titulo)}" aria-label="Editar título" autocomplete="off" />
-        ${horas}
+        ${horas}${extra}
         <button type="submit" class="oculto" tabindex="-1">Guardar</button>
       </form>`;
   }
-  return `<span class="${clase}" data-editable="${t.id}" title="Doble clic para editar">${esc(t.titulo)}</span>`;
+  const tip = tipResultado(t);
+  return `<span class="${clase}${tip ? ' con-resultado' : ''}" data-editable="${t.id}" title="${esc(tip ? `${tip}\nDoble clic para editar` : 'Doble clic para editar')}">${esc(t.titulo)}</span>`;
 }
 
 // ---------- Disponible desde ----------
@@ -375,6 +386,9 @@ const botonVence = (t) => t.estado === 'activa'
   ? `<button class="ico" data-a="vence" data-id="${t.id}" title="Vencimiento (solo si hay un plazo real)" aria-label="Vencimiento">${ICONO.bandera}</button>`
   : '';
 
+const botonPosible = (t) => t.estado === 'activa' && t.padreId && !E.esEvento(t)
+  ? `<button class="ico ico-posible" data-a="hacerPosible" data-id="${t.id}" title="Pasar a posible (plan B: quizás nunca haga falta)" aria-label="Pasar a posible">◌</button>`
+  : '';
 const botonDiferir = (t) => t.estado === 'activa'
   ? `<button class="ico" data-a="diferir" data-id="${t.id}" title="Disponible desde… (diferir)" aria-label="Diferir">${ICONO.reloj_arena}</button>`
   : '';
@@ -389,7 +403,8 @@ function botonesEdicion(t, envolver = true) {
 function chipObjetivo(t, idx = L.indexar(datos.tareas)) {
   const anc = L.ancestros(t, idx).filter((a) => !a.sistema);
   if (!anc.length) return '';
-  const completo = anc.map((a) => a.titulo).join(' › ');
+  const res = [anc[anc.length - 1], anc[0]].map(tipResultado).find(Boolean);
+  const completo = anc.map((a) => a.titulo).join(' › ') + (res ? `\n${res}` : '');
   return `<button type="button" class="chip-raiz chip-dia-obj" data-a="irAObjetivo" data-id="${anc[anc.length - 1].id}" data-tarea="${t.id}" title="${esc(completo)} · abrir en Objetivos">${ICONO.objetivo}${esc(anc[0].titulo)}${anc.length > 1 ? `<span class="chip-sub">› ${esc(anc[anc.length - 1].titulo)}</span>` : ''}</button>`;
 }
 
@@ -411,7 +426,7 @@ function item(t, { check = true, referencia = '', conChip = false } = {}) {
       ${!hecha && t.estado === 'activa' && t.compromiso > L.hoyISO() && !(conChip && t.compromiso === diaVista()) ? `<button class="chip-plan" data-a="plan" data-id="${t.id}" title="Planificada para ${esc(paraDia(t.compromiso))}">${ICONO.calendario}${fechaDesde(t.compromiso)}</button>` : ''}
       ${vence}
       ${hoy ? botonHoy : ''}
-      <span class="acciones-item">${hoy ? '' : botonHoy}${botonDiferir(t)}${botonVence(t)}${botonesEdicion(t, false)}</span>
+      <span class="acciones-item">${hoy ? '' : botonHoy}${botonDiferir(t)}${botonVence(t)}${botonPosible(t)}${botonesEdicion(t, false)}</span>
       ${hecha ? '' : asa}
     </div>`;
 }
@@ -518,6 +533,8 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
     .filter((h) => h.estado === 'completada' && !esObjetivo(h, idx))
     .sort((a, b) => (b.completada || 0) - (a.completada || 0))
     .filter(coincide);
+  const posibles = ordenManual(hijas.filter((h) => h.estado === 'posible')).filter(coincide);
+  const verPosibles = state.posiblesAbiertos.has(o.id) || buscando;
   const revelado = ctx === 'r';
   const fijoRuta = revelado ? state.revelado.fijo : o.id;
   const camino = copia ? rutaClicable(o, idx, fijoRuta, buscando) : '';
@@ -552,12 +569,29 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
             <div class="items lista-arrastre lista-mixta" data-lista="objetivo" data-id="${o.id}">${contenido}</div>
             <form data-form="agregarAObjetivo" data-id="${o.id}" data-ctx="${ctxHijos}" class="mini-form">
               <input id="agregar_${clave}" name="titulo" placeholder="+ Agregar tarea" autocomplete="off" />
+              <button type="button" data-a="crearPosible" class="mini-boton" title="Crear como tarea posible (plan B: quizás nunca haga falta)">◌ Posible</button>
               ${o.sistema ? '' : `<button type="button" data-a="crearSub" class="mini-boton" title="Crear como objetivo anidado">${ICONO.objetivo}Objetivo</button>`}
             </form>
+            ${posibles.length ? bloquePosibles(o, posibles, verPosibles) : ''}
             ${completadas.length ? `<div class="items completadas">${completadas.map((h) => item(h)).join('')}</div>` : ''}
           </div>`
         : `<div class="items lista-arrastre lista-mixta plegada" data-lista="objetivo" data-id="${o.id}" data-vacio="Soltar en ${esc(o.titulo)}"></div>`}
     </article>`;
+}
+
+// Tareas posibles: plan B dentro de su objetivo. Plegadas; no aparecen en Tareas, Hoy ni el celular.
+function bloquePosibles(o, posibles, abierto) {
+  return `<div class="posibles ${abierto ? 'abierto' : ''}">
+      <button type="button" class="pos-cab" data-a="verPosibles" data-id="${o.id}" aria-expanded="${abierto}">◌ ${posibles.length} posible${posibles.length === 1 ? '' : 's'}</button>
+      ${abierto ? posibles.map((h) => `<div class="posible" data-id="${h.id}">
+          <span class="pos-ico" aria-hidden="true">◌</span>
+          <span class="pos-texto">${titulo(h, 'item-texto')}${h.condicion && state.renombrando !== h.id ? `<span class="pos-cond">${esc(h.condicion)}</span>` : ''}</span>
+          <span class="pos-acciones">
+            <button type="button" class="pos-activar" data-a="activarPosible" data-id="${h.id}" title="Ya hace falta: pasa a ser una tarea normal">Activar</button>
+            ${botonesEdicion(h, false)}
+          </span>
+        </div>`).join('') : ''}
+    </div>`;
 }
 
 // Columna Objetivos: los objetivos de primer nivel y los anidados que se fijaron.
@@ -581,7 +615,7 @@ function rutaClicable(o, idx, fijoId, buscando) {
     const siguiente = cadena[i + 1];
     const otras = (idx.hijas.get(a.id) || []).filter((h) => h.estado === 'activa' && h.id !== siguiente.id && !(E.esEvento(h) && h.fecha < L.hoyISO())).length;
     const extra = !buscando && ocultos.has(a.id) && otras ? `<span class="ruta-mas" title="${otras} elemento${otras === 1 ? '' : 's'} más en ${esc(a.titulo)}">+${otras}</span>` : '';
-    return `<button type="button" class="ruta-link" data-a="revelar" data-fijo="${fijoId}" data-anc="${a.id}" title="Abrir ${esc(a.titulo)}">${esc(a.titulo)}${extra}</button><span class="ruta-sep">›</span>`;
+    return `<button type="button" class="ruta-link" data-a="revelar" data-fijo="${fijoId}" data-anc="${a.id}" title="${esc(`Abrir ${a.titulo}${a.resultado ? `\nResultado buscado: ${a.resultado}` : ''}`)}">${esc(a.titulo)}${extra}</button><span class="ruta-sep">›</span>`;
   }).join('');
 }
 
@@ -773,7 +807,8 @@ function filaTarea(t, idx, continua, colorClave) {
   const raiz = anc[0];
   const intermedios = anc.slice(1).reverse(); // del más cercano hacia arriba
   const ayuda = 'Clic: ver solo sus tareas · Ctrl+clic: abrir en Objetivos';
-  const seg = (a) => `<button type="button" class="ruta-link" data-a="filtrarObj" data-id="${a.id}" data-tarea="${t.id}" title="${ayuda}">${esc(a.titulo)}</button>`;
+  const tipDe = (a) => esc(tipResultado(a) ? `${tipResultado(a)}\n${ayuda}` : ayuda);
+  const seg = (a) => `<button type="button" class="ruta-link" data-a="filtrarObj" data-id="${a.id}" data-tarea="${t.id}" title="${tipDe(a)}">${esc(a.titulo)}</button>`;
   const flecha = '<span class="flecha">→</span>';
   // Segunda línea: camino en una sola línea (el más cercano, "…" si hay más, y el chip de la raíz).
   let medio = '';
@@ -782,7 +817,7 @@ function filaTarea(t, idx, continua, colorClave) {
   const chip = raiz?.sistema
     ? `<button type="button" class="chip-raiz suelta" data-a="filtrarObj" data-id="${raiz.id}" data-tarea="${t.id}" title="${ayuda}">suelta</button>`
     : raiz
-      ? `<button type="button" class="chip-raiz" data-a="filtrarObj" data-id="${raiz.id}" data-tarea="${t.id}" title="${ayuda}">${ICONO.objetivo}<span class="chip-txt">${esc(raiz.titulo)}</span></button>`
+      ? `<button type="button" class="chip-raiz" data-a="filtrarObj" data-id="${raiz.id}" data-tarea="${t.id}" title="${tipDe(raiz)}">${ICONO.objetivo}<span class="chip-txt">${esc(raiz.titulo)}</span></button>`
       : '';
   const completo = anc.map((a) => a.titulo).reverse().join(' → ') + '\n' + ayuda;
   const botonHoy = `<button class="ico compromiso ${hoy ? 'on' : ''}" data-a="compromiso" data-id="${t.id}" title="${hoy ? 'Planificada para hoy: tocá para cambiarla' : 'Me comprometo a hacerla hoy'}" aria-pressed="${hoy}">${ICONO.sol}</button>`;
@@ -823,16 +858,14 @@ function tareasVisibles(idx, coincide) {
     lista = ordenJuntado(lista.filter((t) => L.ancestros(t, idx).some((a) => a.id === f.id)), idx);
   }
   lista = lista.filter(coincide);
-  if (state.dispo === 'disponibles') return lista.filter((t) => !diferida(t));
-  if (state.dispo === 'diferidas') return lista.filter(diferida).sort((a, b) => a.desde.localeCompare(b.desde)); // la más próxima primero
-  return lista;
+  return state.verDiferidas ? lista : lista.filter((t) => !diferida(t));
 }
 
 function tareasDiferidasVisibles(idx, coincide) {
-  const previo = state.dispo;
-  state.dispo = 'diferidas';
-  const n = tareasVisibles(idx, coincide).length;
-  state.dispo = previo;
+  const previo = state.verDiferidas;
+  state.verDiferidas = true;
+  const n = tareasVisibles(idx, coincide).filter(diferida).length;
+  state.verDiferidas = previo;
   return n;
 }
 
@@ -852,16 +885,17 @@ function vistaTareas(idx, coincide) {
     ? `<div class="barra-filtro">
         ${ICONO.objetivo}
         <span class="filtro-ruta">${[...L.ancestros(f, idx), f].map((a, i, arr) => i === arr.length - 1
-            ? `<b>${esc(a.titulo)}</b>`
+            ? `<b title="${esc(tipResultado(a))}">${esc(a.titulo)}</b>`
             : `<button type="button" class="ruta-link" data-a="filtrarObj" data-id="${a.id}" title="Ampliar a ${esc(a.titulo)}">${esc(a.titulo)}</button><span class="ruta-sep">›</span>`).join('')}</span>
         <span class="filtro-cuenta">${lista.length} tarea${lista.length === 1 ? '' : 's'}</span>
         <button type="button" class="quitar-filtro" data-a="quitarFiltro" title="Quitar el filtro (Esc)" aria-label="Quitar el filtro">×</button>
       </div>`
     : '';
   const nDiferidas = tareasDiferidasVisibles(idx, coincide);
-  const seg = (v, texto, n) => `<button type="button" class="seg ${state.dispo === v ? 'on' : ''}" data-a="dispo" data-v="${v}" aria-pressed="${state.dispo === v}">${texto}${n ? ` <span class="seg-n">${n}</span>` : ''}</button>`;
-  const filtrosDispo = `<div class="filtros-dispo" role="group" aria-label="Disponibilidad">${seg('disponibles', 'Disponibles')}${seg('diferidas', 'Diferidas', nDiferidas)}${seg('todas', 'Todas')}</div>`;
-  const vacio = state.dispo === 'diferidas' ? 'No hay tareas diferidas.' : (state.busqueda || '').trim() ? 'Nada coincide.' : f ? `No hay tareas pendientes en ${esc(f.titulo)}.` : 'No hay tareas pendientes en los objetivos.';
+  const filtrosDispo = nDiferidas
+    ? `<button type="button" class="boton-diferidas ${state.verDiferidas ? 'on' : ''}" data-a="verDiferidas" aria-pressed="${state.verDiferidas}">${ICONO.reloj_arena}${state.verDiferidas ? 'Ocultar diferidas' : 'Mostrar diferidas'} <span class="seg-n">${nDiferidas}</span></button>`
+    : '';
+  const vacio = (state.busqueda || '').trim() ? 'Nada coincide.' : f ? `No hay tareas pendientes en ${esc(f.titulo)}.` : 'No hay tareas pendientes en los objetivos.';
   return `${barra}${filtrosDispo}<div class="items lista-plana lista-arrastre" data-lista="tareas" data-vacio="${vacio}">${filas.join('')}</div>
     <p class="pista-bloque">Clic en el camino: ver solo ese objetivo · <kbd>Ctrl</kbd>+clic: abrirlo en Objetivos · Arrastrar con <kbd>Alt</kbd> o <kbd>Shift</kbd>: mover juntas las del mismo objetivo.</p>`;
 }
@@ -1108,10 +1142,17 @@ function vistaInicio() {
   // En Hoy, las citas y franjas que ya pasaron se ocultan; un ícono las muestra.
   const pasada = (t) => E.esEvento(t) && E.cuenta(t)?.estado === 'termino';
   const hayPasadas = esHoy && todoHoy.some(pasada);
+  // También lo terminado: las tareas tildadas hoy (estuvieran planificadas para hoy o no).
+  const hechasHoy = esHoy
+    ? datos.tareas.filter((t) => t.estado === 'completada' && t.completada && isoDe(new Date(t.completada)) === dia && !E.esEvento(t) && !esObjetivo(t, idx)).filter(coincide).sort((a, b) => b.completada - a.completada)
+    : [];
+  const hayTerminado = hayPasadas || hechasHoy.length > 0;
   const hoy = hayPasadas && !state.verPasadas ? todoHoy.filter((t) => !pasada(t)) : todoHoy;
-  const iconoPasadas = hayPasadas
-    ? `<div class="sep-pasadas"><button type="button" class="boton-pasadas ${state.verPasadas ? 'on' : ''}" data-a="verPasadas" title="${state.verPasadas ? 'Ocultar las pasadas' : 'Mostrar las pasadas'}" aria-label="${state.verPasadas ? 'Ocultar las pasadas' : 'Mostrar las pasadas'}" aria-pressed="${state.verPasadas}">${ICONO.historial}</button></div>`
+  const textoTerminado = state.verPasadas ? 'Ocultar lo terminado' : 'Mostrar lo terminado';
+  const iconoPasadas = hayTerminado
+    ? `<div class="sep-pasadas"><button type="button" class="boton-pasadas ${state.verPasadas ? 'on' : ''}" data-a="verPasadas" title="${textoTerminado}" aria-label="${textoTerminado}" aria-pressed="${state.verPasadas}">${ICONO.historial}</button></div>`
     : '';
+  const bloqueHechasHoy = state.verPasadas && hechasHoy.length ? `<div class="items completadas hechas-hoy">${hechasHoy.map((t) => item(t)).join('')}</div>` : '';
   const nCitas = eventosHoy.filter((t) => t.tipo === 'cita').length;
   const nInfo = eventosHoy.length - nCitas;
   const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
@@ -1132,6 +1173,7 @@ function vistaInicio() {
         ${campoHoy()}
         ${iconoPasadas}
         <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para ${esc(paraDia(dia))}. Arrastrá una tarea acá o agregá una cita.`}">${hoy.map((t) => (E.esEvento(t) ? itemEvento(t, { referencia: camino(t) }) : item(t, { conChip: true }))).join('')}</div>
+        ${bloqueHechasHoy}
       </section>
 
       <section class="columna">
@@ -1753,8 +1795,11 @@ const acciones = {
     await registrar(reabrir ? `reabrir "${t.titulo}"` : `completar "${t.titulo}"`);
     if (reabrir) await db.reactivarTarea(id);
     else await db.completarTarea(id);
+    // Las posibles que quedaron sin usar dejan de tener sentido cuando se termina lo que las contiene.
+    const sinUsar = reabrir ? [] : L.descendientes(t, L.indexar(datos.tareas)).filter((d) => d.estado === 'posible');
+    if (sinUsar.length) await db.descartarVarias(sinUsar.map((d) => d.id));
     await render();
-    avisoDeshacer(reabrir ? 'Marcada como pendiente' : 'Completada');
+    avisoDeshacer(reabrir ? 'Marcada como pendiente' : sinUsar.length ? `Completada · se descartaron ${sinUsar.length} posible${sinUsar.length === 1 ? '' : 's'} sin usar` : 'Completada');
   },
   // Acordeón: queda desplegado solo el camino hasta el objetivo elegido, que pasa a ser el foco.
   plegar: ({ ruta }) => {
@@ -1830,9 +1875,9 @@ const acciones = {
     state.filtroTareas = id;
     render();
   },
-  dispo: ({ v }) => {
-    state.dispo = v;
-    try { localStorage.setItem('dispo', v); } catch {}
+  verDiferidas: () => {
+    state.verDiferidas = !state.verDiferidas;
+    try { localStorage.setItem('verDiferidas', state.verDiferidas ? '1' : '0'); } catch {}
     render();
   },
   diferir: ({ id }, el) => abrirSelectorDesde(id, el),
@@ -1897,6 +1942,32 @@ const acciones = {
     avisoDeshacer(`Eliminado: ${t.titulo}${extra ? ` (y ${extra} elemento${extra === 1 ? '' : 's'} adentro)` : ''}`);
   },
   // Botón "Objetivo" del campo de un objetivo: Enter agrega una tarea; este botón, un objetivo anidado.
+  crearPosible: (_, el) => {
+    const form = el.closest('form');
+    formularios.agregarAObjetivo({ titulo: form.titulo.value, destino: 'posible' }, form);
+  },
+  verPosibles: ({ id }) => {
+    if (state.posiblesAbiertos.has(id)) state.posiblesAbiertos.delete(id);
+    else state.posiblesAbiertos.add(id);
+    render();
+  },
+  activarPosible: async ({ id }) => {
+    const t = porId(id);
+    if (!t) return;
+    await registrar(`activar "${t.titulo}"`);
+    await db.guardarTarea(id, { estado: 'activa', orden: null, ordenTareas: null });
+    await render();
+    avisoDeshacer('Activada: ya es una tarea normal');
+  },
+  hacerPosible: async ({ id }) => {
+    const t = porId(id);
+    if (!t) return;
+    await registrar(`pasar a posible "${t.titulo}"`);
+    await db.guardarTarea(id, { estado: 'posible', compromiso: null });
+    state.posiblesAbiertos.add(t.padreId);
+    await render();
+    avisoDeshacer('Ahora es una tarea posible (plan B)');
+  },
   crearSub: (_, el) => {
     const form = el.closest('form');
     formularios.agregarAObjetivo({ titulo: form.titulo.value, destino: 'objetivo' }, form);
@@ -1982,6 +2053,9 @@ const formularios = {
     const anterior = t?.titulo;
     const cambios = {};
     if (nuevo && nuevo.trim() && nuevo.trim() !== anterior) cambios.titulo = nuevo.trim();
+    const fx = new FormData(form);
+    if (fx.has('resultado')) { const r = fx.get('resultado').trim() || null; if (r !== (t.resultado || null)) cambios.resultado = r; }
+    if (fx.has('condicion')) { const c = fx.get('condicion').trim() || null; if (c !== (t.condicion || null)) cambios.condicion = c; }
     if (t && E.esEvento(t)) {
       const f = new FormData(form);
       const fecha = f.get('fecha') || t.fecha, inicio = f.get('inicio') || null, fin = f.get('fin') || null;
@@ -2066,11 +2140,15 @@ const formularios = {
     if (destino === 'objetivo') {
       const sub = await db.crearObjetivo(titulo);
       await db.guardarTarea(sub.id, { padreId: id });
+    } else if (destino === 'posible') {
+      const h = await db.crearHija(id, titulo);
+      await db.guardarTarea(h.id, { estado: 'posible' });
+      state.posiblesAbiertos.add(id);
     } else {
       await db.crearHija(id, titulo);
     }
     await render();
-    avisoDeshacer(destino === 'objetivo' ? 'Objetivo anidado creado' : 'Tarea agregada');
+    avisoDeshacer(destino === 'objetivo' ? 'Objetivo anidado creado' : destino === 'posible' ? 'Posible agregada (podés anotarle cuándo haría falta con ✎)' : 'Tarea agregada');
     document.getElementById(campo)?.focus();
   },
   huecoLibre: ({ m }) => { if (Number(m) > 0) { state.hueco = Number(m); state.verMas = false; render(); } },

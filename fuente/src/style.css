@@ -687,3 +687,34 @@ body.arrastrando-tarea .dia-tira[data-v] { outline: 1px dashed var(--borde); out
 .boton-pasadas svg { width: 14px; height: 14px; }
 .boton-pasadas:hover { color: var(--texto); }
 .boton-pasadas.on { color: var(--acento); border-color: var(--acento); background: var(--acento-claro); }
+
+/* ---------- Diferidas: un solo botón ---------- */
+.boton-diferidas { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 0.78rem; padding: 4px 10px; border-radius: 8px; color: var(--suave); }
+.boton-diferidas svg { width: 13px; height: 13px; }
+.boton-diferidas:hover { color: var(--texto); }
+.boton-diferidas.on { color: var(--texto); border-color: var(--acento); background: var(--acento-claro); }
+
+/* ---------- Terminadas de hoy ---------- */
+.hechas-hoy { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--borde); }
+
+/* ---------- Resultado buscado ---------- */
+.renombrar .renombrar-extra { margin-top: 4px; font-size: 0.82rem; color: var(--suave); }
+.con-resultado { text-decoration: underline dotted color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 4px; }
+
+/* ---------- Tareas posibles ---------- */
+.posibles { margin: 6px 0 2px; }
+.pos-cab { border: none; background: transparent; padding: 4px 2px; font-size: 0.8rem; color: var(--suave); }
+.pos-cab:hover { color: var(--texto); }
+.posible { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px dashed var(--borde); border-radius: 8px; margin: 4px 0; color: var(--suave); }
+.pos-ico { width: 16px; text-align: center; flex-shrink: 0; }
+.pos-texto { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.pos-texto .item-texto { color: var(--texto); opacity: 0.85; }
+.pos-cond { font-size: 0.76rem; font-style: italic; color: var(--suave); }
+.pos-acciones { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.pos-activar { font-size: 0.74rem; padding: 2px 9px; border-radius: 6px; color: var(--acento); border-color: color-mix(in srgb, var(--acento) 45%, transparent); background: transparent; }
+.pos-activar:hover { background: var(--acento-claro); }
+.posible .pos-acciones .ico { opacity: 0; transition: opacity 0.12s; }
+.posible:hover .pos-acciones .ico, .posible:focus-within .pos-acciones .ico { opacity: 1; }
+.ico-posible { font-size: 0.95rem; line-height: 1; }
+.pos-texto { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+.pos-texto .item-texto { flex: none; width: auto; max-width: 100%; position: static; }
