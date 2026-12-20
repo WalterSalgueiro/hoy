@@ -491,8 +491,8 @@ function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '', co
           <span class="f2-chips">
             ${conHora ? pastillaHora(t) : ''}
             ${n ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes" aria-label="Ver ${n} imagen${n === 1 ? '' : 'es'}">${ICONO.imagen}${n}</button>` : ''}
-            ${hoy ? botonHoy : ''}
-            <span class="acciones-item">${hoy ? '' : botonHoy}${botonDiferir(t)}${botonVence(t)}${botonPosible(t)}${botonesEdicion(t, false)}</span>
+            <span class="acciones-item">${botonDiferir(t)}${botonVence(t)}${botonPosible(t)}${botonesEdicion(t, false)}</span>
+            ${botonHoy}
           </span>
         </span>
         <span class="f2-l2"><span class="f2-izq">${izquierda}${nueva}</span>${fechas}</span>
@@ -650,7 +650,6 @@ function pastillaCuenta(t) {
 
 // Cita o información. compacto: dentro de un objetivo o en "Próximos días".
 function itemEvento(t, { referencia = '', compacto = false, soloHora = false } = {}) {
-  if (!compacto && t.fecha === L.hoyISO() && E.cuenta(t)?.estado === 'ahora') return itemEventoBase(t, { referencia }).replace('class="item evento', `style="--avance:${Math.round(A.progresoEvento(t, E.finDe) * 100)}%" class="en-curso item evento`);
   return itemEventoBase(t, { referencia, compacto, soloHora });
 }
 function itemEventoBase(t, { referencia = '', compacto = false, soloHora = false } = {}) {
@@ -711,10 +710,7 @@ setInterval(() => {
     if (!el.classList.contains(e.estado)) redibujar = true;
     el.textContent = e.texto;
   });
-  document.querySelectorAll('.evento.en-curso').forEach((el) => {
-    const t = porId(el.dataset.dragId);
-    if (t) el.style.setProperty('--avance', `${Math.round(A.progresoEvento(t, E.finDe) * 100)}%`);
-  });
+  if (document.querySelector('.con-linea')) redibujar = true; // la línea avanza dentro del bloque
   const ocupado = state.arrastrandoAlgo || state.renombrando || document.getElementById('selector-desde') || document.getElementById('visor');
   if (!ocupado && firmaDia() !== firmaDiaVista) redibujar = true;
   if (redibujar && !ocupado) render();
@@ -1430,10 +1426,17 @@ function vistaInicio() {
     ? `<button type="button" class="boton-pasadas ${state.verPasadas ? 'on' : ''}" data-a="verPasadas" title="${textoTerminado}" aria-label="${textoTerminado}" aria-pressed="${state.verPasadas}">${ICONO.historial}</button>`
     : '';
   const filaDia = (t) => (t.virtual ? filaRutina(t) : E.esEvento(t) ? itemEvento(t, { referencia: L.ancestros(t, idx).map((x) => esc(x.titulo)).join(' › ') }) : item(t, { conChip: true }));
+  // Una sola línea: si hay algo en curso, la línea cruza el primero; si no, va entre lo pasado y lo pendiente.
+  const lineaHtml = `<span class="lh-hora" data-hora-actual>${A.horaActual()}</span><span class="lh-raya"></span>${botonTerminado}`;
+  const lineaBloque = '<span class="lh-raya"></span>';
   const iconoPasadas = esHoy
     ? `${state.verPasadas && pasadasHoy.length ? `<div class="items pasadas-hoy">${pasadasHoy.map(filaDia).join('')}</div>` : ''}
-       <div class="linea-hora" role="separator" aria-label="Hora actual"><span class="lh-hora" data-hora-actual>${A.horaActual()}</span><span class="lh-raya"></span>${botonTerminado}</div>`
+       ${enCurso.length ? `<div class="hora-sobre-bloque"><span class="lh-hora" data-hora-actual>${A.horaActual()}</span><span class="lh-pista"></span>${botonTerminado}</div>` : `<div class="linea-hora" role="separator" aria-label="Hora actual">${lineaHtml}</div>`}`
     : '';
+  const avanceDe = (t) => (E.esEvento(t) ? A.progresoEvento(t, E.finDe) : A.estadoHora(t)?.progreso || 0);
+  const conLinea = (html, t) => html
+    .replace(/class="/, `style="--avance:${Math.round(avanceDe(t) * 100)}%" class="con-linea `)
+    .replace(/<\/div>\s*$/, `<span class="linea-en-bloque" role="separator" aria-label="Hora actual">${lineaBloque}</span></div>`);
   const bloqueHechasHoy = state.verPasadas && (hechasHoy.length || rutinasHechas.length)
     ? `<div class="items completadas hechas-hoy">${rutinasHechas.map((o) => `<div class="item hecha ocurrencia-hecha"><button class="caja marcada" data-a="tildarRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" aria-label="Marcar como no hecha">${ICONO.check}</button><span class="item-texto">${esc(o.titulo)}</span><span class="chip-rutina">${ICONO.rutina}</span></div>`).join('')}${hechasHoy.map((t) => item(t)).join('')}</div>`
     : '';
@@ -1456,7 +1459,7 @@ function vistaInicio() {
         ${esHoy ? bloqueAtrasadas(idx) + bloqueVencen(idx) : ''}
         ${campoHoy()}
         ${iconoPasadas}
-        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para ${esc(paraDia(dia))}. Arrastrá una tarea acá o agregá una cita.`}">${hoy.map(filaDia).join('')}</div>
+        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para ${esc(paraDia(dia))}. Arrastrá una tarea acá o agregá una cita.`}">${hoy.map((t, i) => (esHoy && i === 0 && enCurso.length ? conLinea(filaDia(t), t) : filaDia(t))).join('')}</div>
         ${bloqueHechasHoy}
       </section>
 

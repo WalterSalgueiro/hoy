@@ -210,6 +210,11 @@ function render() {
     cuerpo = '';
   }
 
+  // Una sola línea de hora: cruza el primer bloque en curso, o va entre lo pasado y lo pendiente.
+  const enCursoDe = (t) => A.lugarEnElDia(t, E.cuenta) === 'curso';
+  const hayCurso = pendientes.length > 0 && enCursoDe(pendientes[0]);
+  const lineaHtml = `<span class="lh-hora" data-hora-actual>${A.horaActual()}</span><span class="lh-raya"></span>`;
+  const conLinea = (html) => html.replace(/<\/li>\s*$/, `<span class="linea-en-bloque" aria-label="Hora actual"><span class="lh-raya"></span></span></li>`).replace('class="tarea', 'class="con-linea tarea');
   const hora = ultima ? new Date(ultima).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
   const estadoCorto = { inicial: '', conectar: 'Conectar', cargando: '', ok: hora, error: 'Sin conexión' }[estado];
   app.innerHTML = `
@@ -224,8 +229,8 @@ function render() {
     </header>
     ${cuerpo}
     ${pasadas.length ? `<ul class="lista pasadas">${pasadas.map((t) => fila(t, false)).join('')}</ul>` : ''}
-    ${datos.tareas.length ? `<div class="linea-hora" aria-label="Hora actual"><span class="lh-hora" data-hora-actual>${A.horaActual()}</span><span class="lh-raya"></span></div>` : ''}
-    <ul class="lista pendientes">${pendientes.map((t) => fila(t, false)).join('') || vacio(hechas.length)}</ul>
+    ${datos.tareas.length ? (hayCurso ? `<div class="hora-sobre-bloque"><span class="lh-hora" data-hora-actual>${A.horaActual()}</span></div>` : `<div class="linea-hora" aria-label="Hora actual">${lineaHtml}</div>`) : ''}
+    <ul class="lista pendientes">${pendientes.map((t, i) => (i === 0 && hayCurso ? conLinea(fila(t, false)) : fila(t, false))).join('') || vacio(hechas.length)}</ul>
     ${hechas.length ? `<h2 class="sub-titulo">Hechas · ${hechas.length}</h2><ul class="lista hechas">${hechas.map((t) => fila(t, true)).join('')}</ul>` : ''}
     <p class="version">v${__VERSION__}</p>
   `;
@@ -271,7 +276,8 @@ const calcularFirma = () => { const l = listas(); return `${l.pasadas.map((t) =>
 setInterval(() => {
   document.querySelectorAll('[data-hora-actual]').forEach((el) => { el.textContent = A.horaActual(); });
   const f = calcularFirma();
-  if (f !== firmaLinea && !arrastrando && !document.getElementById('visor')) { firmaLinea = f; render(); }
+  const moverLinea = !!document.querySelector('.con-linea'); // la línea avanza dentro del bloque
+  if ((f !== firmaLinea || moverLinea) && !arrastrando && !document.getElementById('visor')) { firmaLinea = f; render(); }
 }, 30_000);
 setInterval(() => {
   document.querySelectorAll('[data-cuenta]').forEach((el) => {

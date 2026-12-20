@@ -157,3 +157,16 @@ code { background: var(--acento-claro); padding: 1px 5px; border-radius: 4px; }
 .lh-raya { flex: 1; height: 2px; background: #ff5a5f; border-radius: 2px; position: relative; }
 .lh-raya::before { content: ''; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: #ff5a5f; }
 .lista.pasadas .tarea { opacity: 0.5; }
+
+/* Una sola línea de hora */
+.tarea.en-curso::after { content: none; }
+.tarea.con-linea { position: relative; overflow: visible; }
+.tarea.con-linea > *:not(.linea-en-bloque) { position: relative; z-index: 1; }
+.linea-en-bloque { position: absolute; left: -4px; right: -4px; top: var(--avance, 30%); transform: translateY(-50%); display: flex; align-items: center; gap: 6px; z-index: 0; pointer-events: none; }
+.linea-en-bloque .lh-hora { padding: 0 5px; border-radius: 6px; background: var(--fondo, #0f1115); border: 1px solid #ff5a5f; }
+.tarea.con-linea .titulo, .tarea.con-linea .hora-cita b, .tarea.con-linea .camino { text-shadow: 0 0 3px #0f1115, 0 0 6px #0f1115; }
+.linea-en-bloque .lh-raya::before { display: none; }
+.linea-en-bloque { left: 0; right: 0; }
+.linea-en-bloque .lh-raya::before { display: block; }
+.hora-sobre-bloque { margin: 6px 14px 4px; }
+.hora-sobre-bloque .lh-hora { font-size: 0.75rem; font-weight: 700; color: #ff5a5f; }

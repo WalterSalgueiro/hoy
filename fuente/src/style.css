@@ -859,3 +859,28 @@ body.arrastrando-tarea .dia-tira[data-v] { outline: 1px dashed var(--borde); out
 .linea-hora .boton-pasadas { flex-shrink: 0; }
 .pasadas-hoy { margin-bottom: 4px; }
 .pasadas-hoy > .item { opacity: 0.55; }
+
+/* ---------- Una sola línea de hora ---------- */
+.item.fila2.con-hora.curso::after, .item.rutina-bloque.curso::after, .evento.en-curso::after { content: none; }
+.item.con-linea { position: relative; overflow: visible; }
+.item.con-linea > *:not(.linea-en-bloque) { position: relative; z-index: 1; }
+.linea-en-bloque { position: absolute; left: -6px; right: -6px; top: var(--avance, 30%); transform: translateY(-50%); display: flex; align-items: center; gap: 6px; z-index: 0; pointer-events: none; }
+.linea-en-bloque .lh-hora { pointer-events: none; padding: 0 5px; border-radius: 6px; background: var(--panel); border: 1px solid #ff5a5f; line-height: 1.5; }
+.linea-en-bloque .boton-pasadas { pointer-events: auto; background: var(--panel); position: relative; z-index: 2; }
+.linea-en-bloque .lh-raya { opacity: 0.85; }
+.item.con-linea .item-texto, .item.con-linea .f2-hora b, .item.con-linea .f2-hora small, .item.con-linea .chip-raiz, .item.con-linea .titulo-evento, .item.con-linea b { text-shadow: 0 0 3px var(--panel), 0 0 6px var(--panel), 0 0 2px var(--panel); }
+.item.con-linea .cuenta-hora, .item.con-linea .cuenta { position: relative; z-index: 1; }
+
+/* ---------- ☀ siempre en el mismo lugar ---------- */
+.item.fila2 .f2-chips > .compromiso:not(.on) { visibility: hidden; }
+.item.fila2:hover .f2-chips > .compromiso, .item.fila2:focus-within .f2-chips > .compromiso { visibility: visible; }
+.linea-en-bloque .lh-raya::before { display: none; }
+.linea-en-bloque .lh-raya::after { content: ''; position: absolute; right: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: #ff5a5f; }
+.linea-en-bloque { right: -10px; }
+.linea-en-bloque .lh-raya::after { display: none; }
+.terminado-solo { display: flex; justify-content: flex-end; margin: -4px 0 4px; }
+.linea-en-bloque { left: 0; right: 0; }
+.linea-en-bloque .lh-raya::before { display: block; left: -4px; }
+.hora-sobre-bloque { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.hora-sobre-bloque .lh-hora { font-size: 0.72rem; font-weight: 700; color: #ff5a5f; }
+.hora-sobre-bloque .lh-pista { flex: 1; font-size: 0.7rem; color: var(--suave); }
