@@ -1026,3 +1026,7 @@ input[type="time"] { cursor: text; }
 .columna-hoy .item.evento.cita:not(.mini) .item-texto { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sd-orden { width: 28px; height: 28px; padding: 0; border-radius: 8px; border: 1px solid var(--borde); background: transparent; color: var(--suave); font-size: 0.95rem; line-height: 1; cursor: pointer; flex-shrink: 0; }
 .sd-orden:hover { color: inherit; border-color: var(--violeta); }
+
+/* ---------- Relleno reservado para las citas ---------- */
+.info .cuenta.pronto, .info .cuenta.ahora { background: transparent !important; color: var(--info) !important; border: 2px solid var(--info); font-weight: 700; }
+.cuenta-hora.pronto, .cuenta-hora.curso { background: transparent; color: var(--acento); border: 2px solid var(--acento); font-weight: 700; }

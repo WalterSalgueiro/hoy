@@ -27,6 +27,7 @@ const guardarLocal = () => {
   localStorage.setItem('hoy-timer' + SUF, JSON.stringify(timer));
 };
 
+const expandidas = new Set(); // títulos largos que se tocaron para verlos completos
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const nuevoId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
@@ -170,12 +171,12 @@ function render() {
           ${asaHtml}
         </li>`;
     }
-    return `<li class="tarea ${hecha ? 'hecha' : ''}${curso}" data-id="${o.id}">
-        ${hecha ? '' : asaHtml}
-        <button class="caja ${hecha ? 'marcada' : ''}" data-a="tildarRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" aria-label="${hecha ? 'Marcar como no hecha' : 'Hecha'}">${hecha ? '✓' : ''}</button>
+    return `<li class="tarea ${hecha ? 'hecha' : ''} ${o.hora && !hecha ? 'con-hora' : ''} ${expandidas.has(o.id) ? 'expandida' : ''}${curso}" data-id="${o.id}">
         ${hecha ? '' : bloqueHora(o)}
+        <button class="caja ${hecha ? 'marcada' : ''}" data-a="tildarRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" aria-label="${hecha ? 'Marcar como no hecha' : 'Hecha'}">${hecha ? '✓' : ''}</button>
         <div class="texto"><span class="titulo">${esc(o.titulo)} <span class="mini-rutina">🔁</span></span>${camino(o) ? `<span class="camino">${esc(camino(o))}</span>` : ''}</div>
         ${hecha ? '' : marcaChoque(o.id) + pastillaHora(o)}
+        ${hecha ? '' : asaHtml}
       </li>`;
   };
 
@@ -186,10 +187,9 @@ function render() {
     const tiempo = tiempoHoy(t.id);
     const eh = !hecha && t.hora ? A.estadoHora(t) : null;
     const curso = eh?.estado === 'curso' ? ` en-curso" style="--avance:${Math.round(eh.progreso * 100)}%` : '';
-    return `<li class="tarea ${hecha ? 'hecha' : ''} ${corriendo ? 'corriendo' : ''}${curso}" data-id="${t.id}">
-        ${hecha ? '' : '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>'}
-        <button class="caja ${hecha ? 'marcada' : ''}" data-a="tildar" data-id="${t.id}" aria-label="${hecha ? 'Marcar como pendiente' : 'Completar'}">${hecha ? '✓' : ''}</button>
+    return `<li class="tarea ${hecha ? 'hecha' : ''} ${corriendo ? 'corriendo' : ''} ${t.hora && !hecha ? 'con-hora' : ''} ${expandidas.has(t.id) ? 'expandida' : ''}${curso}" data-id="${t.id}">
         ${hecha ? '' : bloqueHora(t)}
+        <button class="caja ${hecha ? 'marcada' : ''}" data-a="tildar" data-id="${t.id}" aria-label="${hecha ? 'Marcar como pendiente' : 'Completar'}">${hecha ? '✓' : ''}</button>
         <div class="texto">
           <span class="titulo">${esc(t.titulo)}</span>
           ${camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : ''}
@@ -201,6 +201,7 @@ function render() {
           : `<button class="timer ${corriendo ? 'on' : ''}" data-a="timer" data-id="${t.id}" aria-label="${corriendo ? 'Pausar' : 'Iniciar'} timer">
               <span class="icono">${corriendo ? '❚❚' : '▶'}</span><span class="tiempo" data-tiempo="${t.id}">${tiempo ? duracion(tiempo) : ''}</span>
             </button>`}
+        ${hecha ? '' : '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>'}
       </li>`;
   };
 
@@ -435,6 +436,16 @@ const acciones = {
   },
 };
 
+// Títulos largos: se ven en dos renglones; al tocar el título se ve completo (y al volver a tocarlo, se recorta).
+app.addEventListener('click', (e) => {
+  const tit = !e.target.closest('[data-a]') && e.target.closest('.tarea .titulo');
+  if (tit) {
+    const li = tit.closest('.tarea');
+    const id = li?.dataset.id;
+    if (id) { if (expandidas.has(id)) expandidas.delete(id); else expandidas.add(id); li.classList.toggle('expandida', expandidas.has(id)); }
+    return;
+  }
+});
 app.addEventListener('click', (e) => {
   const el = e.target.closest('[data-a]');
   if (el) acciones[el.dataset.a]?.(el.dataset);

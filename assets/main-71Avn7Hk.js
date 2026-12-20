@@ -8,7 +8,7 @@ import{M as Pa,c as ca,h as Or,o as Ma,e as Nt,a as pe,l as po,b as Pc,d as Yr,p
     ${Rc('<button type="button" data-a="recopiarPrueba">Volver a copiar mis datos</button>')}
     <header class="top">
       <div class="barra-sup">
-        <h1>Tareas y objetivos <span class="version" title="Versión (año_mes_día_hora_minuto)">v2026_12_20_10_36</span></h1>
+        <h1>Tareas y objetivos <span class="version" title="Versión (año_mes_día_hora_minuto)">v2026_12_20_10_43</span></h1>
         ${b.vista==="inicio"?`<div class="herramientas">
               <label class="buscador">${V.buscar}<input id="busqueda" type="search" placeholder="Buscar" value="${B(b.busqueda)}" aria-label="Buscar" /></label>
               ${Oo()}

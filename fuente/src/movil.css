@@ -203,3 +203,17 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 .aviso-movil { position: fixed; left: 50%; bottom: 24px; translate: -50% 20px; opacity: 0; pointer-events: none; transition: 0.2s; z-index: 200; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 999px; background: #e7e9ee; color: #0f1115; font-size: 0.9rem; box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); }
 .aviso-movil.visible { opacity: 1; translate: -50% 0; pointer-events: auto; }
 .aviso-movil button { border: 1px solid currentColor; background: transparent; color: inherit; border-radius: 999px; padding: 4px 12px; font-weight: 600; }
+
+/* ---------- Filas armonizadas: hora a la izquierda, tirador a la derecha ---------- */
+.tarea.con-hora { padding-left: 0; align-items: stretch; }
+.tarea.con-hora > * { align-self: center; }
+.tarea.con-hora > .hora-cita { align-self: stretch; }
+.hora-tarea { border-right-color: var(--borde) !important; }
+.tarea .timer:not(.on) { border: none; background: transparent; padding: 6px 4px; min-width: 0; color: var(--suave); }
+.tarea .timer:not(.on) .icono { font-size: 0.78rem; }
+.tarea:not(.expandida) .titulo { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tarea .titulo { cursor: pointer; }
+
+/* ---------- Relleno reservado para las citas ---------- */
+.info .cuenta.pronto, .info .cuenta.ahora { background: transparent !important; color: var(--info) !important; border: 2px solid var(--info); font-weight: 700; }
+.tarea:not(.evento) .cuenta.ahora, .tarea:not(.evento) .cuenta.pronto { background: transparent !important; color: var(--acento) !important; border: 2px solid var(--acento); font-weight: 700; }
