@@ -248,7 +248,8 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 
 /* ---------- Eliminar deslizando ---------- */
 .lista { position: relative; }
-.lista > .tarea { position: relative; z-index: 1; transition: transform 0.2s ease; touch-action: pan-y; }
+.lista > .tarea { position: relative; z-index: 1; touch-action: pan-y; }
+.lista > .tarea.deslizada, .lista > .tarea.volviendo { transition: transform 0.2s ease; }
 .fondo-borrar { position: absolute; left: 0; right: 0; z-index: 0; display: flex; justify-content: flex-end; align-items: stretch; border-radius: 14px; background: #dc2626; overflow: hidden; }
 .fondo-borrar button { border: 0; background: transparent; color: #fff; font: inherit; font-weight: 700; font-size: 0.9rem; padding: 0 18px; width: 96px; }
 .lista > .tarea { -webkit-user-select: none; user-select: none; }
@@ -269,3 +270,9 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 .chip-nota { border: 0; background: transparent; padding: 2px; font-size: 0.9rem; }
 .notas-texto { white-space: pre-wrap; font-size: 0.95rem; line-height: 1.5; max-height: 55vh; overflow-y: auto; overflow-wrap: anywhere; }
 .notas-texto a { color: var(--acento); }
+
+/* ---------- Arrastre animado ---------- */
+.asa { touch-action: none; }
+.sortable-fallback, .arrastrada { transition: none !important; opacity: 1 !important; box-shadow: 0 16px 36px rgb(0 0 0 / 0.35); transform: scale(1.02); border-color: var(--acento) !important; z-index: 300 !important; }
+.elegida { background: var(--acento-claro); }
+.fantasma { opacity: 0.35; }

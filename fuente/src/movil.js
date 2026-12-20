@@ -268,7 +268,11 @@ function activarArrastre() {
     chosenClass: 'elegida',
     dragClass: 'arrastrada',
     forceFallback: true,
+    fallbackOnBody: true, // la copia que sigue al dedo vive fuera de la lista: sin transiciones que la retrasen
     fallbackTolerance: 3,
+    scroll: true,
+    scrollSensitivity: 80,
+    bubbleScroll: true,
     onStart: () => { arrastrando = true; navigator.vibrate?.(10); },
     onEnd: (evt) => {
       arrastrando = false;
@@ -573,7 +577,7 @@ const soltarDeslizado = () => {
   if (!activo) return;
   li.style.transition = '';
   if (dx < -60) { li.classList.add('deslizada'); li.style.transform = 'translateX(-96px)'; }
-  else cerrarDeslizado();
+  else { li.classList.add('volviendo'); cerrarDeslizado(); setTimeout(() => li.classList.remove('volviendo'), 250); }
 };
 app.addEventListener('pointerup', soltarDeslizado);
 app.addEventListener('pointercancel', soltarDeslizado);
