@@ -718,3 +718,42 @@ body.arrastrando-tarea .dia-tira[data-v] { outline: 1px dashed var(--borde); out
 .ico-posible { font-size: 0.95rem; line-height: 1; }
 .pos-texto { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
 .pos-texto .item-texto { flex: none; width: auto; max-width: 100%; position: static; }
+
+/* ---------- Filas de tareas de dos líneas ---------- */
+.item.fila2 { display: flex; align-items: center; gap: 10px; height: 56px; box-sizing: border-box; padding: 7px 8px 7px 10px; }
+.item.fila2 > .caja { align-self: center; }
+.item.fila2 > .asa { align-self: center; }
+.f2-cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.f2-l1, .f2-l2 { display: flex; align-items: center; gap: 8px; min-width: 0; height: 20px; }
+.f2-l1 > .item-texto { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.f2-l1 > form.renombrar { flex: 1; min-width: 0; }
+.f2-chips { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; margin-left: auto; }
+.f2-chips .acciones-item { display: inline-flex; }
+.f2-izq { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; }
+.f2-izq .chip-raiz, .f2-izq .chip-dia-obj { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.74rem; padding: 1px 7px; }
+.f2-izq .camino-inverso { min-width: 0; overflow: hidden; flex-wrap: nowrap; white-space: nowrap; font-size: 0.74rem; display: inline-flex; align-items: center; gap: 2px 6px; }
+.f2-izq .camino-inverso .ruta-link { flex: 0 1 auto; min-width: 2.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; }
+.f2-izq .camino-inverso .chip-raiz { flex: 0 1 auto; }
+.f2-izq .chip-raiz .chip-txt { overflow: hidden; text-overflow: ellipsis; }
+.f2-izq .chip-nueva { flex-shrink: 0; }
+.chip-suelta { font-size: 0.72rem; padding: 1px 7px; border-radius: 6px; color: var(--suave); background: var(--borde); flex-shrink: 0; }
+.f2-fechas { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; margin-left: auto; }
+.f2-col { width: 56px; display: inline-flex; justify-content: flex-end; }
+.f2-col .chip-desde, .f2-col .chip-plan, .f2-col .chip-vence { font-size: 0.7rem; padding: 1px 6px; }
+.item.fila2.diferida .item-texto { font-style: italic; }
+.item.fila2.diferida > .caja, .item.fila2.diferida .f2-l1 > .item-texto, .item.fila2.diferida .f2-izq { opacity: 0.5; }
+.fila-tarea.fila2 .fila-cuerpo { display: none; }
+
+/* ---------- Paneles de ancho fijo a toda pantalla ---------- */
+#app { max-width: none; padding: 0 24px 80px; }
+.columnas { grid-template-columns: minmax(0, 22fr) minmax(0, 36fr) minmax(0, 42fr); }
+.columnas > .columna { min-width: 0; }
+@media (max-width: 1000px) {
+  .columnas { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+@media (max-width: 680px) {
+  .columnas { grid-template-columns: minmax(0, 1fr); }
+}
+/* Acciones de la fila: no ocupan lugar hasta pasar el mouse (así el ☀ queda pegado a la derecha) */
+.item.fila2 .f2-chips .acciones-item { display: none; opacity: 1; }
+.item.fila2:hover .f2-chips .acciones-item, .item.fila2:focus-within .f2-chips .acciones-item { display: inline-flex; }

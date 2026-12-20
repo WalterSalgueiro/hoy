@@ -358,7 +358,7 @@ function titulo(t, clase) {
       </form>`;
   }
   const tip = tipResultado(t);
-  return `<span class="${clase}${tip ? ' con-resultado' : ''}" data-editable="${t.id}" title="${esc(tip ? `${tip}\nDoble clic para editar` : 'Doble clic para editar')}">${esc(t.titulo)}</span>`;
+  return `<span class="${clase}${tip ? ' con-resultado' : ''}" data-editable="${t.id}" title="${esc([t.titulo, tip, 'Doble clic para editar'].filter(Boolean).join('\n'))}">${esc(t.titulo)}</span>`;
 }
 
 // ---------- Disponible desde ----------
@@ -408,27 +408,57 @@ function chipObjetivo(t, idx = L.indexar(datos.tareas)) {
   return `<button type="button" class="chip-raiz chip-dia-obj" data-a="irAObjetivo" data-id="${anc[anc.length - 1].id}" data-tarea="${t.id}" title="${esc(completo)} · abrir en Objetivos">${ICONO.objetivo}${esc(anc[0].titulo)}${anc.length > 1 ? `<span class="chip-sub">› ${esc(anc[anc.length - 1].titulo)}</span>` : ''}</button>`;
 }
 
-function item(t, { check = true, referencia = '', conChip = false } = {}) {
+// ---------- Fila de tarea de dos líneas ----------
+// Línea 1: título (una línea) · chips (imágenes, ☀) y acciones al pasar el mouse.
+// Línea 2: objetivo / "suelta" / "nueva hoy" · fechas en columnas fijas desde la derecha: ⚑ vence, 📅 día, ⏳ desde.
+function fechasFila(t, { conDia = false, conDesde = true } = {}) {
+  const desde = diferida(t) ? `<button class="chip-desde" data-a="diferir" data-id="${t.id}" title="Diferida: disponible desde el ${fechaCorta(t.desde)}. Tocá para cambiarla.">${ICONO.reloj_arena}${fechaDesde(t.desde)}</button>` : '';
+  const dia = t.compromiso && t.compromiso >= L.hoyISO() ? `<button class="chip-plan" data-a="plan" data-id="${t.id}" title="Planificada para ${esc(paraDia(t.compromiso))}">${ICONO.calendario}${fechaDesde(t.compromiso)}</button>` : '';
+  return `<span class="f2-fechas">${conDesde ? `<span class="f2-col">${desde}</span>` : ''}${conDia ? `<span class="f2-col">${dia}</span>` : ''}<span class="f2-col f2-vence">${chipVence(t)}</span></span>`;
+}
+
+function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '' }) {
+  const hoy = t.estado === 'activa' && t.compromiso === L.hoyISO();
+  const botonHoy = `<button class="ico compromiso ${hoy ? 'on' : ''}" data-a="compromiso" data-id="${t.id}" title="${hoy ? 'Planificada para hoy: tocá para cambiarla' : 'Me comprometo a hacerla hoy'}" aria-pressed="${hoy}">${ICONO.sol}</button>`;
+  const n = datos.imagenes?.[t.id];
+  const nueva = nuevaHoy(t) ? '<span class="chip-nueva" title="Se activó hoy">nueva hoy</span>' : '';
+  return `<div class="item fila2 ${hoy ? 'comprometida' : ''} ${diferida(t) ? 'diferida' : ''} ${state.destello === t.id ? 'destello' : ''} ${clases}" data-drag-id="${t.id}" ${atributos}>
+      <button class="caja" data-a="toggle" data-id="${t.id}" aria-label="Completar"></button>
+      <span class="f2-cuerpo">
+        <span class="f2-l1">
+          ${titulo(t, 'item-texto')}
+          <span class="f2-chips">
+            ${n ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes" aria-label="Ver ${n} imagen${n === 1 ? '' : 'es'}">${ICONO.imagen}${n}</button>` : ''}
+            ${hoy ? botonHoy : ''}
+            <span class="acciones-item">${hoy ? '' : botonHoy}${botonDiferir(t)}${botonVence(t)}${botonPosible(t)}${botonesEdicion(t, false)}</span>
+          </span>
+        </span>
+        <span class="f2-l2"><span class="f2-izq">${izquierda}${nueva}</span>${fechas}</span>
+      </span>
+      ${asa}
+    </div>`;
+}
+
+// Fila compacta de una línea: A clasificar y completadas.
+function itemCompacto(t, { check = true } = {}) {
   const hecha = t.estado === 'completada';
-  const hoy = !hecha && t.estado === 'activa' && t.compromiso === L.hoyISO();
-  const botonHoy = hecha || t.estado !== 'activa'
-    ? ''
-    : `<button class="ico compromiso ${hoy ? 'on' : ''}" data-a="compromiso" data-id="${t.id}" title="${hoy ? 'Quitar el compromiso de hoy' : 'Me comprometo a hacerla hoy'}" aria-pressed="${hoy}">${ICONO.sol}</button>`;
-  const vence = hecha ? '' : chipVence(t);
-  return `<div class="item ${hecha ? 'hecha' : ''} ${hoy ? 'comprometida' : ''} ${diferida(t) && !hecha ? 'diferida' : ''} ${referencia ? 'con-camino' : ''} ${state.destello === t.id ? 'destello' : ''}" data-drag-id="${t.id}">
+  return `<div class="item ${hecha ? 'hecha' : ''} ${state.destello === t.id ? 'destello' : ''}" data-drag-id="${t.id}">
       ${check ? `<button class="caja ${hecha ? 'marcada' : ''}" data-a="toggle" data-id="${t.id}" aria-label="${hecha ? 'Marcar como pendiente' : 'Completar'}">${hecha ? ICONO.check : ''}</button>` : ''}
-      ${referencia
-        ? `<span class="item-texto-con-camino"><span class="ref-camino">${referencia} ›</span>${titulo(t, 'item-texto')}</span>`
-        : titulo(t, 'item-texto')}
-      ${conChip ? chipObjetivo(t) : ''}
-      ${datos.imagenes?.[t.id] ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes" aria-label="Ver ${datos.imagenes[t.id]} imagen${datos.imagenes[t.id] === 1 ? '' : 'es'}">${ICONO.imagen}${datos.imagenes[t.id]}</button>` : ''}
-      ${marcasDisponibilidad(t, true)}
-      ${!hecha && t.estado === 'activa' && t.compromiso > L.hoyISO() && !(conChip && t.compromiso === diaVista()) ? `<button class="chip-plan" data-a="plan" data-id="${t.id}" title="Planificada para ${esc(paraDia(t.compromiso))}">${ICONO.calendario}${fechaDesde(t.compromiso)}</button>` : ''}
-      ${vence}
-      ${hoy ? botonHoy : ''}
-      <span class="acciones-item">${hoy ? '' : botonHoy}${botonDiferir(t)}${botonVence(t)}${botonPosible(t)}${botonesEdicion(t, false)}</span>
+      ${titulo(t, 'item-texto')}
+      ${datos.imagenes?.[t.id] ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes">${ICONO.imagen}${datos.imagenes[t.id]}</button>` : ''}
+      <span class="acciones-item">${botonesEdicion(t, false)}</span>
       ${hecha ? '' : asa}
     </div>`;
+}
+
+// conChip: columna del día (objetivo como chip, sin el día). Si no, dentro de un objetivo (solo fechas).
+function item(t, { check = true, conChip = false } = {}) {
+  if (t.estado !== 'activa' || !check) return itemCompacto(t, { check });
+  if (conChip) {
+    const ch = chipObjetivo(t);
+    return fila2({ t, izquierda: ch || '<span class="chip-suelta">suelta</span>', fechas: fechasFila(t, { conDia: false, conDesde: false }) });
+  }
+  return fila2({ t, fechas: fechasFila(t, { conDia: false }) });
 }
 
 function cuandoTexto(t) {
@@ -801,8 +831,6 @@ function colorDe(id) {
 }
 
 function filaTarea(t, idx, continua, colorClave) {
-  const hecha = t.estado === 'completada';
-  const hoy = t.compromiso === L.hoyISO();
   const anc = L.ancestros(t, idx); // de la raíz a su objetivo inmediato
   const raiz = anc[0];
   const intermedios = anc.slice(1).reverse(); // del más cercano hacia arriba
@@ -810,7 +838,6 @@ function filaTarea(t, idx, continua, colorClave) {
   const tipDe = (a) => esc(tipResultado(a) ? `${tipResultado(a)}\n${ayuda}` : ayuda);
   const seg = (a) => `<button type="button" class="ruta-link" data-a="filtrarObj" data-id="${a.id}" data-tarea="${t.id}" title="${tipDe(a)}">${esc(a.titulo)}</button>`;
   const flecha = '<span class="flecha">→</span>';
-  // Segunda línea: camino en una sola línea (el más cercano, "…" si hay más, y el chip de la raíz).
   let medio = '';
   if (intermedios.length === 1) medio = `${seg(intermedios[0])}${flecha}`;
   else if (intermedios.length > 1) medio = `${seg(intermedios[0])}${flecha}<span class="puntos">…</span>${flecha}`;
@@ -819,28 +846,14 @@ function filaTarea(t, idx, continua, colorClave) {
     : raiz
       ? `<button type="button" class="chip-raiz" data-a="filtrarObj" data-id="${raiz.id}" data-tarea="${t.id}" title="${tipDe(raiz)}">${ICONO.objetivo}<span class="chip-txt">${esc(raiz.titulo)}</span></button>`
       : '';
-  const completo = anc.map((a) => a.titulo).reverse().join(' → ') + '\n' + ayuda;
-  const botonHoy = `<button class="ico compromiso ${hoy ? 'on' : ''}" data-a="compromiso" data-id="${t.id}" title="${hoy ? 'Planificada para hoy: tocá para cambiarla' : 'Me comprometo a hacerla hoy'}" aria-pressed="${hoy}">${ICONO.sol}</button>`;
-  const n = datos.imagenes?.[t.id];
-  const marcas = [
-    n ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes">${ICONO.imagen}${n}</button>` : '',
-    marcasDisponibilidad(t, true),
-    t.compromiso > L.hoyISO() ? `<button class="chip-plan" data-a="plan" data-id="${t.id}" title="Planificada para ${esc(paraDia(t.compromiso))}">${ICONO.calendario}${fechaDesde(t.compromiso)}</button>` : '',
-    chipVence(t),
-  ].join('');
-  return `<div class="item fila-tarea ${continua ? 'continua' : ''} ${hoy ? 'comprometida' : ''} ${diferida(t) ? 'diferida' : ''}" data-drag-id="${t.id}" data-raiz="${raiz?.id || ''}" style="--c-raiz: ${colorClave ? colorDe(colorClave) : raiz ? colorDe(raiz.id) : 'var(--borde)'}">
-      <button class="caja ${hecha ? 'marcada' : ''}" data-a="toggle" data-id="${t.id}" aria-label="Completar">${hecha ? ICONO.check : ''}</button>
-      <span class="fila-cuerpo">
-        ${titulo(t, 'item-texto')}
-        <span class="fila-meta">
-          <span class="camino-inverso" title="${esc(completo)}">${medio}${chip}</span>
-          ${marcas ? `<span class="fila-marcas">${marcas}</span>` : ''}
-        </span>
-      </span>
-      ${hoy ? botonHoy : ''}
-      <span class="acciones-item">${hoy ? '' : botonHoy}${botonDiferir(t)}${botonVence(t)}${botonesEdicion(t, false)}</span>
-      ${asa}
-    </div>`;
+  const completo = anc.map((a) => a.titulo).reverse().join(' → ');
+  return fila2({
+    t,
+    clases: `fila-tarea ${continua ? 'continua' : ''}`,
+    atributos: `data-raiz="${raiz?.id || ''}" style="--c-raiz: ${colorClave ? colorDe(colorClave) : raiz ? colorDe(raiz.id) : 'var(--borde)'}"`,
+    izquierda: `<span class="camino-inverso" title="${esc(completo)}">${medio}${chip}</span>`,
+    fechas: fechasFila(t, { conDia: true }),
+  });
 }
 
 // Filtro activo (si el objetivo ya no está activo, se quita solo).
