@@ -436,7 +436,7 @@ label.check { flex-direction: row !important; align-items: center; gap: 8px; col
 .cita .cuenta.pronto, .cita .cuenta.ahora { background: var(--cita); }
 .info .cuenta.pronto, .info .cuenta.ahora { background: var(--info); }
 .cuenta.todo { border: none; padding: 0; font-size: 0.72rem; opacity: 0.75; }
-.cuenta.termino { color: var(--suave) !important; border-color: var(--borde); }
+.cuenta.termino { display: none; } /* al terminar solo queda la tarjeta atenuada */
 
 /* Terminó: atenuada */
 .item.evento.terminada { opacity: 0.5; filter: saturate(0.2); }

@@ -8,7 +8,7 @@ import{M as cn,c as ir,e as Ee,a as or,p as Fs,b as Dt,f as zs,S as Ns,d as qs,g
     ${zs('<button type="button" data-a="recopiarPrueba">Volver a copiar mis datos</button>')}
     <header class="top">
       <div class="barra-sup">
-        <h1>Tareas y objetivos <span class="version" title="Versión (año_mes_día_hora_minuto)">v2026_12_19_20_18</span></h1>
+        <h1>Tareas y objetivos <span class="version" title="Versión (año_mes_día_hora_minuto)">v2026_12_19_22_10</span></h1>
         ${j.vista==="inicio"?`<div class="herramientas">
               <label class="buscador">${ee.buscar}<input id="busqueda" type="search" placeholder="Buscar" value="${U(j.busqueda)}" aria-label="Buscar" /></label>
               ${qi()}
