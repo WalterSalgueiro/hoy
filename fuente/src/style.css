@@ -1024,3 +1024,5 @@ input[type="time"] { cursor: text; }
 .marca-choque { display: inline-grid; place-items: center; width: 20px; height: 20px; margin: 0; border-radius: 50%; flex-shrink: 0; background: rgb(245 165 36 / 0.14); border: 1px solid rgb(245 165 36 / 0.45); color: #f5a524; font-size: 0.66rem; line-height: 1; align-self: center; }
 .f2-chips .marca-choque, .f2-l1 .marca-choque { margin-right: 2px; }
 .columna-hoy .item.evento.cita:not(.mini) .item-texto { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sd-orden { width: 28px; height: 28px; padding: 0; border-radius: 8px; border: 1px solid var(--borde); background: transparent; color: var(--suave); font-size: 0.95rem; line-height: 1; cursor: pointer; flex-shrink: 0; }
+.sd-orden:hover { color: inherit; border-color: var(--violeta); }

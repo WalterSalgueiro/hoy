@@ -162,3 +162,15 @@ export function superposiciones(franjas) {
   return choques;
 }
 export const textoChoque = (otros) => `Se superpone con ${otros.map((o) => `${o.titulo} (${o.hora}${o.horaFin ? `–${o.horaFin}` : ''})`).join(', ')}`;
+
+// ---------- Orden rápido por hora ----------
+// Recibe los elementos del día en su orden actual. Lo que tiene hora de inicio sube, ordenado por hora
+// (a igual hora, primero lo que dura más); lo que no tiene hora queda debajo en el mismo orden relativo.
+export function ordenPorHora(items, esEvento) {
+  const ini = (t) => (esEvento(t) ? t.inicio : t.hora) || null;
+  const fin = (t) => (esEvento(t) ? t.fin : t.horaFin) || null;
+  const dur = (t) => (fin(t) ? aMin(fin(t)) - aMin(ini(t)) : 0);
+  const con = items.map((t, i) => ({ t, i })).filter((x) => ini(x.t));
+  con.sort((a, b) => aMin(ini(a.t)) - aMin(ini(b.t)) || dur(b.t) - dur(a.t) || a.i - b.i);
+  return [...con.map((x) => x.t), ...items.filter((t) => !ini(t))];
+}

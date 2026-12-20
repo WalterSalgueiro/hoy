@@ -1616,6 +1616,7 @@ function selectorDia(idx) {
       <div class="sd-cab">
         <button type="button" class="sd-flecha" data-a="diaMas" data-n="-1" ${dia === hoy ? 'disabled' : ''} aria-label="Día anterior">‹</button>
         <h2 class="titulo-dia">${dia === hoy ? ICONO.sol : ICONO.calendario}<span>${nombreDia(dia, true)}</span></h2>
+        <button type="button" class="sd-orden" data-a="ordenarPorHora" title="Ordenar por hora: lo que tiene hora arriba, el resto queda como estaba" aria-label="Ordenar por hora">⇅</button>
         <button type="button" class="sd-flecha" data-a="diaMas" data-n="1" aria-label="Día siguiente">›</button>
       </div>
       <div class="tira-dias">${tira.map(pastilla).join('')}
@@ -2650,6 +2651,17 @@ const acciones = {
   },
   tipoNuevo: ({ v }) => { state.tipoNuevo = v; render().then(() => document.getElementById('ingreso-objetivo')?.focus()); },
   verLogros: () => { state.verLogros = !state.verLogros; render(); },
+  ordenarPorHora: async () => {
+    const dia = diaVista();
+    const idx = L.indexar(datos.tareas);
+    const actual = ordenManual([...tareasDelDia(dia, idx), ...eventosDelDia(dia), ...A.ocurrencias(datos.tareas, dia)], (x) => x.ordenHoy);
+    const nuevo = A.ordenPorHora(actual, E.esEvento);
+    if (nuevo.every((t, i) => t === actual[i])) return aviso('Ya está ordenado por hora');
+    await registrar(`ordenar ${paraDia(dia)} por hora`);
+    await db.guardarOrden(nuevo.map((x) => (x.virtual ? x.rutinaId : x.id)), 'ordenHoy');
+    await render();
+    avisoDeshacer('Ordenado por hora');
+  },
   abrirBanco: ({ obj }, el) => abrirBanco(el, obj || null),
   guardarFrecuente: ({ id }) => guardarFrecuente(id),
   abrirPanorama: () => { state.panorama = true; render().then(() => document.getElementById('pan-busca')?.focus()); },

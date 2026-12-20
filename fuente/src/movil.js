@@ -156,7 +156,7 @@ function render() {
   };
   const pastillaHora = (t) => {
     const e = t.hora && A.estadoHora(t);
-    return e && e.texto ? `<span class="cuenta ${e.estado === 'curso' ? 'ahora' : e.estado}" data-cuenta-hora="${t.id}">${e.texto.replace('atrasada ', '+').replace('quedan ', '')}</span>` : '';
+    return e && e.texto ? `<span class="cuenta ${e.estado === 'curso' ? 'ahora' : e.estado}" data-cuenta-hora="${t.id}">${e.texto.replace('atrasada ', '+').replace('quedan ', '').replace(/^en /, '')}</span>` : '';
   };
   const asaHtml = '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>';
   const filaRutina = (o, hecha) => {
@@ -230,6 +230,7 @@ function render() {
       <h1>Hoy</h1>
       <span class="fecha">${fechaCorta()}</span>
       ${pendientes.filter((t) => !E.esEvento(t)).length ? `<span class="contador">${pendientes.filter((t) => !E.esEvento(t)).length}</span>` : ''}
+      ${conectadoAhora && pendientes.length > 1 ? '<button class="orden-hora" data-a="ordenarPorHora" aria-label="Ordenar por hora" title="Ordenar por hora">⇅</button>' : ''}
       <button class="estado ${estado}" data-a="${conectadoAhora ? 'refrescar' : 'conectar'}" title="${esc(textoEstado)}" aria-label="${esc(textoEstado)}">
         <span class="punto"></span>${esc(estadoCorto)}
       </button>
@@ -358,6 +359,19 @@ function detenerTimer() {
   timer = null;
 }
 
+// Aviso breve con un botón (por ejemplo, Deshacer). Vive fuera de la app para que no lo borre el redibujado.
+function avisoMovil(texto, accion, etiqueta = 'Deshacer') {
+  let el = document.getElementById('aviso-movil');
+  if (!el) { el = document.createElement('div'); el.id = 'aviso-movil'; el.className = 'aviso-movil'; document.body.appendChild(el); }
+  el.innerHTML = '<span></span><button type="button"></button>';
+  el.querySelector('span').textContent = texto;
+  el.querySelector('button').textContent = etiqueta;
+  el.querySelector('button').onclick = () => { el.classList.remove('visible'); accion(); };
+  el.classList.add('visible');
+  clearTimeout(avisoMovil.t);
+  avisoMovil.t = setTimeout(() => el.classList.remove('visible'), 6000);
+}
+
 const acciones = {
   conectar: async () => {
     try {
@@ -369,6 +383,26 @@ const acciones = {
     }
   },
   refrescar: () => sincronizar(),
+  // Orden rápido: lo que tiene hora arriba por hora de inicio; el resto queda como estaba. Con "Deshacer".
+  ordenarPorHora: () => {
+    const hoy = hoyISO();
+    const conHijas = new Set(datos.tareas.filter((t) => t.padreId && (t.estado === 'activa' || t.estado === 'completada')).map((t) => t.padreId));
+    const delDia = [
+      ...datos.tareas.filter((t) => t.compromiso === hoy && !E.esEvento(t) && !t.objetivo && !conHijas.has(t.id) && t.estado === 'activa'),
+      ...datos.tareas.filter((t) => t.estado === 'activa' && E.esEvento(t) && t.fecha === hoy),
+      ...A.ocurrencias(datos.tareas, hoy),
+    ].sort((a, b) => {
+      const sa = a.ordenHoy == null, sb = b.ordenHoy == null;
+      if (sa && sb) return b.creada - a.creada;
+      if (sa !== sb) return sa ? -1 : 1;
+      return a.ordenHoy - b.ordenHoy;
+    });
+    const ids = A.ordenPorHora(delDia, E.esEvento).map((x) => (x.virtual ? x.rutinaId : x.id));
+    const antes = new Map(datos.tareas.map((t) => [t.id, t.ordenHoy]));
+    const aplicar = (f) => { datos.tareas = datos.tareas.map((t) => { const v = f(t); return v !== undefined && t.ordenHoy !== v ? { ...t, ordenHoy: v, actualizada: Date.now() } : t; }); guardarLocal(); render(); sincronizar(); };
+    aplicar((t) => { const i = ids.indexOf(t.id); return i >= 0 ? i : undefined; });
+    avisoMovil('Ordenado por hora', () => aplicar((t) => (ids.includes(t.id) ? antes.get(t.id) ?? null : undefined)));
+  },
   verImagenes: ({ id }) => abrirVisor(id),
   tildar: ({ id }) => {
     const t = tarea(id);
