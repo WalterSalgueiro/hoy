@@ -89,7 +89,7 @@ async function render() {
   const scroll = window.scrollY;
   document.getElementById('sug-frec')?.remove();
   app.innerHTML = layout();
-  if (state.selTarea) marcarSeleccion();
+  marcarSeleccion();
   for (const p of previos) {
     const el = document.getElementById(p.id);
     if (el) el.value = p.valor;
@@ -314,6 +314,7 @@ setInterval(() => { if (!document.hidden && sync.conectado()) sincronizar(true);
 
 const ICONO_HUECOS = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="3" width="16" height="5" rx="1.5"/><path d="M4 12h2M9 12h2M14 12h2M19 12h1"/><rect x="4" y="16" width="16" height="5" rx="1.5"/></svg>';
 const ICONO = {
+  nota: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>',
   personas: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.9.3 5 2.6 5 5.8"/></svg>',
   bandeja: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg>',
   lista: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>',
@@ -470,7 +471,8 @@ function botonesEdicion(t, envolver = true) {
   const reloj = t.estado === 'activa' && !t.hora && !t.objetivo && !t.sistema && !E.esEvento(t)
     ? `<button class="ico ico-horario" data-a="horario" data-id="${t.id}" title="Ponerle horario" aria-label="Ponerle horario">${ICONO.reloj}</button>`
     : '';
-  const botones = `${reloj}${frec}<button class="ico" data-a="editarT" data-id="${t.id}" title="Editar" aria-label="Editar">${ICONO.lapiz}</button>
+  const nota = !t.objetivo && !t.sistema ? `<button class="ico ico-nota" data-a="ficha" data-id="${t.id}" title="Notas e imágenes" aria-label="Notas e imágenes">${ICONO.nota}</button>` : '';
+  const botones = `${reloj}${frec}${nota}<button class="ico" data-a="editarT" data-id="${t.id}" title="Editar" aria-label="Editar">${ICONO.lapiz}</button>
       <button class="ico peligro" data-a="eliminar" data-id="${t.id}" title="Eliminar" aria-label="Eliminar">${ICONO.tacho}</button>`;
   return envolver ? `<span class="acciones-item">${botones}</span>` : botones;
 }
@@ -528,6 +530,7 @@ function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '', co
           ${titulo(t, 'item-texto')}
           <span class="f2-chips">
             ${conHora ? marcaChoque(t.id) + pastillaHora(t) : ''}
+            ${t.notas?.trim() ? `<button class="chip-nota" data-a="ficha" data-id="${t.id}" title="${esc(t.notas.trim().split('\n').slice(0, 3).join(' · ').slice(0, 160))}" aria-label="Ver notas">📝</button>` : ''}
             ${n ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes" aria-label="Ver ${n} imagen${n === 1 ? '' : 'es'}">${ICONO.imagen}${n}</button>` : ''}
             <span class="acciones-item">${botonDiferir(t)}${botonVence(t)}${botonPosible(t)}${botonesEdicion(t, false)}</span>
             ${botonHoy}
@@ -659,6 +662,7 @@ function itemCompacto(t, { check = true } = {}) {
   return `<div class="item ${hecha ? 'hecha' : ''} ${state.destello === t.id ? 'destello' : ''}" data-drag-id="${t.id}">
       ${check ? `<button class="caja ${hecha ? 'marcada' : ''}" data-a="toggle" data-id="${t.id}" aria-label="${hecha ? 'Marcar como pendiente' : 'Completar'}">${hecha ? ICONO.check : ''}</button>` : ''}
       ${titulo(t, 'item-texto')}
+      ${t.notas?.trim() ? `<button class="chip-nota" data-a="ficha" data-id="${t.id}" title="${esc(t.notas.trim().split('\n').slice(0, 3).join(' · ').slice(0, 160))}" aria-label="Ver notas">📝</button>` : ''}
       ${datos.imagenes?.[t.id] ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes">${ICONO.imagen}${datos.imagenes[t.id]}</button>` : ''}
       <span class="acciones-item">${botonesEdicion(t, false)}</span>
       ${hecha ? '' : asa}
@@ -1356,39 +1360,267 @@ document.addEventListener('keydown', (e) => {
 }, true);
 document.addEventListener('focusout', (e) => { if (e.target.id === 'ingreso-objetivo') setTimeout(() => document.getElementById('sug-num')?.remove(), 150); });
 
-// ---------- Teclado en la vista Tareas ----------
-// ↑↓ se mueve entre las tareas · Espacio tilda · H hoy · M mañana · Supr elimina (todo con Deshacer).
-const filasTareas = () => [...document.querySelectorAll('[data-lista="tareas"] > .item[data-drag-id]')];
+// ---------- Teclado: paneles y listas ----------
+// 1 2 3 saltan de panel · ↑↓ moverse · Espacio tildar · Enter editar · Supr eliminar · H hoy · M mañana · T horario
+// Alt+↑↓ reordenar · ← → plegar en Objetivos · ? ayuda. Las letras solo fuera de los campos; todo con Deshacer.
+const PANELES = { obj: '.columna-obj', hoy: '.columna-hoy', der: '.columna-bandeja' };
+const FILAS = {
+  obj: '[data-lista="tareas"] > .item[data-drag-id], .lista-objetivos article.objetivo, .lista-objetivos .item[data-drag-id]',
+  hoy: '[data-lista="hoy"] > [data-drag-id]',
+  der: '[data-lista="bandeja"] > .item[data-drag-id]',
+};
+const idDeFila = (el) => el?.dataset.dragId || el?.dataset.id || null;
+const filasPanel = (p) => { const c = document.querySelector(PANELES[p]); return c ? [...c.querySelectorAll(FILAS[p])].filter((x) => x.offsetParent !== null && !x.closest('.plegada')) : []; };
+const filasTareas = () => filasPanel('obj');
 function marcarSeleccion() {
-  document.querySelectorAll('.item.seleccionada').forEach((x) => x.classList.remove('seleccionada'));
-  if (!state.selTarea) return;
-  const fila = document.querySelector(`[data-lista="tareas"] > .item[data-drag-id="${CSS.escape(state.selTarea)}"]`);
-  fila?.classList.add('seleccionada');
-  return fila;
+  document.querySelectorAll('.seleccionada').forEach((x) => x.classList.remove('seleccionada'));
+  document.querySelectorAll('.panel-activo').forEach((x) => x.classList.remove('panel-activo'));
+  if (!state.panelTeclado) return null;
+  document.querySelector(PANELES[state.panelTeclado])?.classList.add('panel-activo');
+  if (!state.selTarea) return null;
+  const fila = filasPanel(state.panelTeclado).find((x) => idDeFila(x) === state.selTarea);
+  if (fila) (fila.matches('article') ? fila.querySelector('.obj-cab') || fila : fila).classList.add('seleccionada');
+  return fila || null;
+}
+function ayudaTeclado() {
+  document.getElementById('ayuda-teclado')?.remove();
+  const el = document.createElement('div');
+  el.id = 'ayuda-teclado';
+  el.className = 'panorama-fondo ayuda-fondo';
+  const k = (t) => `<kbd>${t}</kbd>`;
+  const fila = (teclas, que) => `<div class="at-fila"><span>${teclas}</span><span>${que}</span></div>`;
+  el.innerHTML = `<div class="ayuda-teclado" role="dialog" aria-label="Atajos de teclado">
+      <h2>Atajos de teclado</h2>
+      <div class="at-grupos">
+        <section><h3>Paneles</h3>${fila(k('1'), 'Objetivos / Tareas')}${fila(k('2'), 'Hoy')}${fila(k('3'), 'A clasificar')}${fila(k('N'), 'Anotar una idea')}${fila(k('?'), 'Esta ayuda')}</section>
+        <section><h3>En una lista</h3>${fila(k('↑') + k('↓'), 'Moverse')}${fila(k('Espacio'), 'Tildar')}${fila(k('Enter'), 'Editar')}${fila(k('Supr'), 'Eliminar')}${fila(k('H') + ' ' + k('M'), 'Planificar para hoy / mañana')}${fila(k('T'), 'Horario')}${fila(k('Alt') + '+' + k('↑') + k('↓'), 'Subir / bajar en la lista')}${fila(k('←') + ' ' + k('→'), 'Plegar / desplegar (Objetivos)')}${fila(k('Esc'), 'Quitar la selección')}</section>
+        <section><h3>Siempre</h3>${fila(k('Ctrl') + '+' + k('Z'), 'Deshacer')}${fila(k('Ctrl') + '+' + k('Y'), 'Rehacer')}${fila(k('Ctrl') + '+' + k('V'), 'Pegar imagen o texto en la tarea señalada')}${fila(k('#'), 'Elegir objetivo al escribir una tarea')}${fila(k('Tab'), 'Aceptar una sugerencia')}</section>
+      </div>
+      <p class="at-pie">Las letras solas funcionan cuando no estás escribiendo en un campo. Todo lo que cambia algo tiene Deshacer.</p>
+    </div>`;
+  el.addEventListener('click', (e) => { if (e.target === el) el.remove(); });
+  document.body.appendChild(el);
+}
+async function moverFila(fila, dir) {
+  const lista = fila.parentElement;
+  let otro = dir < 0 ? fila.previousElementSibling : fila.nextElementSibling;
+  while (otro && !otro.matches('[data-drag-id], article.objetivo')) otro = dir < 0 ? otro.previousElementSibling : otro.nextElementSibling;
+  if (!otro || !lista?.dataset.lista) return;
+  const items = [...lista.children].filter((x) => x.matches('[data-drag-id], article.objetivo'));
+  const oldIndex = items.indexOf(fila);
+  if (dir < 0) lista.insertBefore(fila, otro); else lista.insertBefore(fila, otro.nextSibling);
+  await alSoltar({ item: fila, from: lista, to: lista, oldIndex, newIndex: oldIndex + dir });
 }
 document.addEventListener('keydown', async (e) => {
-  if (state.vista !== 'inicio' || state.vistaObj !== 'tareas') return;
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.target.closest?.('input, textarea, select, [contenteditable]') || document.getElementById('selector-desde') || state.panorama) return;
-  const filas = filasTareas();
-  if (!filas.length) return;
-  const i = filas.findIndex((x) => x.dataset.dragId === state.selTarea);
-  const id = i >= 0 ? state.selTarea : null;
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+  if (state.vista !== 'inicio' || e.ctrlKey || e.metaKey) return;
+  if (e.target.closest?.('input, textarea, select, [contenteditable]') || document.getElementById('selector-desde') || state.panorama || document.querySelector('.visor')) return;
+  if (document.getElementById('ayuda-teclado')) { if (e.key === 'Escape' || e.key === '?') { e.preventDefault(); document.getElementById('ayuda-teclado').remove(); } return; }
+  if (e.key === '?') { e.preventDefault(); return ayudaTeclado(); }
+  if (!e.altKey && ['1', '2', '3'].includes(e.key)) {
     e.preventDefault();
-    const j = i < 0 ? 0 : Math.max(0, Math.min(filas.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
-    state.selTarea = filas[j].dataset.dragId;
+    state.panelTeclado = { 1: 'obj', 2: 'hoy', 3: 'der' }[e.key];
+    const filas = filasPanel(state.panelTeclado);
+    if (!filas.some((x) => idDeFila(x) === state.selTarea)) state.selTarea = idDeFila(filas[0]);
     marcarSeleccion()?.scrollIntoView({ block: 'nearest' });
     return;
   }
+  if (!state.panelTeclado && !['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+  const panel = state.panelTeclado || (state.vistaObj === 'tareas' && document.activeElement?.closest?.('.columna-obj') ? 'obj' : 'hoy');
+  const filas = filasPanel(panel);
+  if (!filas.length) return;
+  const i = filas.findIndex((x) => idDeFila(x) === state.selTarea);
+  const fila = i >= 0 ? filas[i] : null;
+  const id = fila ? state.selTarea : null;
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.altKey) { if (fila) { e.preventDefault(); await moverFila(fila, e.key === 'ArrowDown' ? 1 : -1); marcarSeleccion()?.scrollIntoView({ block: 'nearest' }); } return; }
+  if (e.altKey) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    state.panelTeclado = panel;
+    const j = i < 0 ? 0 : Math.max(0, Math.min(filas.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
+    state.selTarea = idDeFila(filas[j]);
+    marcarSeleccion()?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  if (e.key === 'Escape') { state.selTarea = null; state.panelTeclado = null; marcarSeleccion(); return; }
   if (!id) return;
-  const siguiente = () => { const f = filasTareas(); return (f[i + 1] || f[i - 1])?.dataset.dragId || null; };
+  const t = porId(id.startsWith('r:') ? id.split(':')[1] : id);
+  if (!t) return;
+  const esTarea = !id.startsWith('r:') && !E.esEvento(t) && !fila.matches('article');
+  const siguiente = () => idDeFila(filas[i + 1] || filas[i - 1]);
   const k = e.key.toLowerCase();
-  if (e.key === ' ') { e.preventDefault(); const sig = siguiente(); await acciones.toggle({ id }); state.selTarea = sig; marcarSeleccion(); }
-  else if (k === 'h') { e.preventDefault(); await planificarEn(id, L.hoyISO()); marcarSeleccion(); }
-  else if (k === 'm') { e.preventDefault(); await planificarEn(id, isoMasDe(L.hoyISO(), 1)); marcarSeleccion(); }
-  else if (e.key === 'Delete' || e.key === 'Supr') { e.preventDefault(); const sig = siguiente(); await acciones.eliminar({ id }); state.selTarea = sig; marcarSeleccion(); }
-  else if (e.key === 'Escape') { state.selTarea = null; marcarSeleccion(); }
+  if (e.key === ' ') {
+    e.preventDefault();
+    if (id.startsWith('r:')) { const [, rid, dia] = id.split(':'); return acciones.tildarRutina({ id: rid, dia }); }
+    if (!esTarea) return;
+    const sig = siguiente(); await acciones.toggle({ id }); state.selTarea = sig; marcarSeleccion();
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (!id.startsWith('r:')) acciones.editarT({ id });
+  } else if (e.key === 'Delete' || e.key === 'Supr') {
+    e.preventDefault();
+    if (id.startsWith('r:') || t.sistema) return;
+    const sig = siguiente(); await acciones.eliminar({ id }); state.selTarea = sig; marcarSeleccion();
+  } else if (k === 'h' && esTarea) { e.preventDefault(); await planificarEn(id, L.hoyISO()); marcarSeleccion(); }
+  else if (k === 'm' && esTarea) { e.preventDefault(); await planificarEn(id, isoMasDe(L.hoyISO(), 1)); marcarSeleccion(); }
+  else if (k === 't' && !fila.matches('article')) { e.preventDefault(); abrirHorario(id, fila); }
+  else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && fila.matches('article')) {
+    const b = fila.querySelector(':scope > .obj-cab .plegar, .obj-cab .plegar');
+    const abierto = b?.getAttribute('aria-expanded') === 'true';
+    if (b && (e.key === 'ArrowRight') !== abierto) { e.preventDefault(); b.click(); }
+  }
+});
+
+// ---------- Chip de objetivo (vista Tareas) ----------
+function abrirChipObjetivo(ancla) {
+  cerrarSelectorDesde();
+  const idx = L.indexar(datos.tareas);
+  const f = filtroActivo();
+  const opciones = [];
+  const agregar = (o, nivel) => {
+    opciones.push({ o, nivel });
+    datos.tareas.filter((h) => h.padreId === o.id && h.estado === 'activa' && esObjetivo(h, idx) && !h.sistema)
+      .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0)).forEach((h) => agregar(h, nivel + 1));
+  };
+  objetivosDelPanel(idx).forEach((o) => agregar(o, 0));
+  const padre = f && L.ancestros(f, idx).filter((a) => !a.sistema).at(-1);
+  const el = document.createElement('div');
+  el.id = 'selector-desde';
+  el.className = 'selector-desde chip-obj-lista';
+  el.setAttribute('role', 'dialog');
+  const pintar = (q = '') => {
+    const nq = normal(q);
+    const vis = opciones.filter((x) => !nq || normal(x.o.id === db.SUELTAS ? 'sin ambito' : x.o.titulo).includes(nq));
+    el.querySelector('.co-lista').innerHTML =
+      (padre && !nq ? `<button type="button" class="co-op co-padre" data-id="${padre.id}">↑ ${esc(padre.titulo)}</button>` : '') +
+      vis.map((x) => `<button type="button" class="co-op ${f?.id === x.o.id ? 'on' : ''}" data-id="${x.o.id}" style="padding-left:${10 + (nq ? 0 : x.nivel * 14)}px">${x.o.id === db.SUELTAS ? 'Sin ámbito' : `${x.o.ambito ? '◇' : '◎'} ${esc(x.o.titulo)}`}</button>`).join('') ||
+      '<p class="sd-ayuda chica">Nada coincide.</p>';
+  };
+  el.innerHTML = `<input class="co-busca" placeholder="Buscar objetivo…" aria-label="Buscar objetivo" /><div class="co-lista"></div>`;
+  pintar();
+  document.body.appendChild(el);
+  const r = ancla.getBoundingClientRect();
+  el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`;
+  el.style.top = `${r.bottom + 6}px`;
+  const busca = el.querySelector('.co-busca');
+  busca.addEventListener('input', () => pintar(busca.value));
+  busca.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const b = el.querySelector('.co-op:not(.co-padre)') || el.querySelector('.co-op'); if (b) { e.preventDefault(); b.click(); } } });
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-id]');
+    if (!b) return;
+    cerrarSelectorDesde();
+    state.filtroTareas = b.dataset.id;
+    render();
+  });
+  busca.focus();
+}
+
+// ---------- Ficha de la tarea: notas e imágenes ----------
+let urlsFicha = [];
+async function abrirFicha(id, ancla) {
+  cerrarSelectorDesde();
+  const t = porId(id);
+  if (!t) return;
+  const el = document.createElement('div');
+  el.id = 'selector-desde';
+  el.className = 'selector-desde ficha';
+  el.dataset.tarea = id;
+  el.setAttribute('role', 'dialog');
+  el.innerHTML = `
+    <p class="sd-titulo">${ICONO.nota}<span class="fi-tit"></span></p>
+    <textarea class="fi-notas" placeholder="Notas… (podés pegar texto o imágenes con Ctrl+V)" aria-label="Notas"></textarea>
+    <div class="fi-links"></div>
+    <div class="fi-imgs"></div>
+    <p class="sd-ayuda chica">Se guarda solo. Ctrl+V con una imagen la agrega a la tarea.</p>`;
+  el.querySelector('.fi-tit').textContent = t.titulo;
+  const ta = el.querySelector('.fi-notas');
+  ta.value = t.notas || '';
+  document.body.appendChild(el);
+  const r = ancla.getBoundingClientRect();
+  el.style.left = `${Math.max(8, Math.min(r.right - el.offsetWidth, innerWidth - el.offsetWidth - 8))}px`;
+  el.style.top = `${Math.min(r.bottom + 6, innerHeight - el.offsetHeight - 8)}px`;
+  let registrado = false, temporizador = null;
+  const guardar = async () => {
+    if (!registrado) { await registrar(`notas de "${t.titulo}"`); registrado = true; }
+    await db.guardarTarea(id, { notas: ta.value });
+    await render();
+  };
+  const links = el.querySelector('.fi-links');
+  const pintarLinks = () => { const us = [...new Set(ta.value.match(/https?:\/\/[^\s)]+/g) || [])]; links.innerHTML = us.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//, '').slice(0, 48))}</a>`).join(''); };
+  ta.addEventListener('input', pintarLinks);
+  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = `${Math.min(320, ta.scrollHeight + 2)}px`; clearTimeout(temporizador); temporizador = setTimeout(guardar, 500); });
+  ta.addEventListener('blur', () => { if (temporizador) { clearTimeout(temporizador); temporizador = null; guardar(); } });
+  ta.dispatchEvent(new Event('input'));
+  clearTimeout(temporizador); temporizador = null;
+  await pintarImagenesFicha(id);
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+async function pintarImagenesFicha(id) {
+  const caja = document.querySelector(`.ficha[data-tarea="${CSS.escape(id)}"] .fi-imgs`);
+  if (!caja) return;
+  urlsFicha.forEach((u) => URL.revokeObjectURL(u)); urlsFicha = [];
+  const imgs = await db.imagenesDe(id);
+  caja.innerHTML = imgs.map((im, i) => `<span class="fi-img" data-i="${i}"><span class="fi-espera"></span><button type="button" class="fi-quitar" data-img="${im.id}" aria-label="Quitar imagen">×</button></span>`).join('');
+  imgs.forEach(async (im, i) => {
+    const blob = await blobDe(im);
+    const sp = caja.querySelector(`[data-i="${i}"] .fi-espera`);
+    if (blob && sp) { const u = URL.createObjectURL(blob); urlsFicha.push(u); sp.outerHTML = `<img src="${u}" alt="Imagen ${i + 1}" data-ver="${i}" />`; }
+  });
+  caja.onclick = async (e) => {
+    const q = e.target.closest('[data-img]');
+    if (q) { await db.borrarImagen(q.dataset.img); await render(); programarSubida(); return pintarImagenesFicha(id); }
+    const v = e.target.closest('[data-ver]');
+    if (v) abrirVisor(id, Number(v.dataset.ver));
+  };
+}
+async function agregarImagenesPegadas(id, archivos) {
+  const nuevas = await db.agregarImagenes(id, archivos);
+  await render();
+  programarSubida();
+  pintarImagenesFicha(id);
+  avisoDeshacer(`${archivos.length === 1 ? 'Imagen agregada' : `${archivos.length} imágenes agregadas`} a "${porId(id)?.titulo || 'la tarea'}"`, async () => {
+    await db.borrarImagenes(nuevas); render(); programarSubida(); pintarImagenesFicha(id);
+  });
+}
+
+// ---------- Pegar con Ctrl+V ----------
+// En la ficha: imagen → a la tarea; texto → a las notas (lo hace el campo). Con una tarea señalada (teclado o mouse encima):
+// imagen → se adjunta; texto → al final de sus notas. Imagen sin tarea señalada → idea nueva en A clasificar.
+let filaBajoMouse = null;
+app.addEventListener('mouseover', (e) => { filaBajoMouse = e.target.closest?.('.item[data-drag-id]:not(.evento), article.objetivo') || null; });
+app.addEventListener('mouseleave', () => { filaBajoMouse = null; });
+document.addEventListener('paste', async (e) => {
+  if (state.vista !== 'inicio') return;
+  const archivos = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+  const ficha = e.target.closest?.('.ficha');
+  if (ficha) { if (archivos.length) { e.preventDefault(); agregarImagenesPegadas(ficha.dataset.tarea, archivos); } return; }
+  if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  const sel = state.selTarea && !state.selTarea.startsWith('r:') ? state.selTarea : null;
+  const id = sel || idDeFila(filaBajoMouse);
+  const t = id && porId(id);
+  if (t && !E.esEvento(t)) {
+    if (archivos.length) { e.preventDefault(); return agregarImagenesPegadas(id, archivos); }
+    const texto = e.clipboardData?.getData('text/plain')?.trim();
+    if (texto) {
+      e.preventDefault();
+      await registrar(`pegar en las notas de "${t.titulo}"`);
+      await db.guardarTarea(id, { notas: [t.notas?.trim(), texto].filter(Boolean).join('\n') });
+      await render();
+      return avisoDeshacer(`Texto agregado a las notas de "${t.titulo}"`);
+    }
+    return;
+  }
+  if (archivos.length) {
+    e.preventDefault();
+    const d = new Date();
+    const titulo = `Imagen pegada ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    await registrar(`pegar "${titulo}"`);
+    const nueva = await db.capturar(titulo);
+    await db.agregarImagenes(nueva.id, archivos);
+    await render();
+    programarSubida();
+    avisoDeshacer(`${titulo}: quedó en A clasificar`);
+  }
 });
 
 // ---------- Completadas: marco "Hecho hoy" y vista panorámica ----------
@@ -1768,24 +2000,18 @@ function vistaTareas(idx, coincide) {
     anterior = k;
     return html;
   });
-  const barra = f
-    ? `<div class="barra-filtro">
-        ${ICONO.objetivo}
-        <span class="filtro-ruta">${[...L.ancestros(f, idx), f].map((a, i, arr) => i === arr.length - 1
-            ? `<b ${globo(a)}>${esc(a.titulo)}</b>`
-            : `<button type="button" class="ruta-link" data-a="filtrarObj" data-id="${a.id}" title="Ampliar a ${esc(a.titulo)}">${esc(a.titulo)}</button><span class="ruta-sep">›</span>`).join('')}</span>
-        <span class="filtro-cuenta">${lista.length} tarea${lista.length === 1 ? '' : 's'}</span>
-        <button type="button" class="quitar-filtro" data-a="quitarFiltro" title="Quitar el filtro (Esc)" aria-label="Quitar el filtro">×</button>
-      </div>`
-    : '';
+  const barra = '';
+  const chipObj = f
+    ? `<span class="chip-obj on" title="${lista.length} tarea${lista.length === 1 ? '' : 's'}"><button type="button" class="chip-obj-nombre" data-a="chipObjetivo">${f.ambito ? '◇' : '◎'} ${esc(f.titulo)}</button><button type="button" class="chip-obj-quitar" data-a="quitarFiltro" aria-label="Quitar el filtro (Esc)" title="Quitar el filtro (Esc)">×</button></span>`
+    : '<button type="button" class="chip-obj" data-a="chipObjetivo">◎ Objetivo ▾</button>';
   const nDiferidas = tareasDiferidasVisibles(idx, coincide);
   const filtrosDispo = nDiferidas
     ? `<button type="button" class="boton-diferidas ${state.verDiferidas ? 'on' : ''}" data-a="verDiferidas" aria-pressed="${state.verDiferidas}">${ICONO.reloj_arena}${state.verDiferidas ? 'Ocultar diferidas' : 'Mostrar diferidas'} <span class="seg-n">${nDiferidas}</span></button>`
     : '';
   const vacio = (state.busqueda || '').trim() ? 'Nada coincide.' : fr !== 'todas' ? 'Ninguna tarea en este filtro.' : f ? `No hay tareas pendientes en ${esc(f.titulo)}.` : 'No hay tareas pendientes en los objetivos.';
   const chipFr = (k, txt) => `<button type="button" class="fr-chip ${fr === k ? 'on' : ''}" data-a="filtroRapido" data-v="${k}" aria-pressed="${fr === k}">${txt} <span class="seg-n">${todas.filter(filtrosRapidos[k]).length}</span></button>`;
-  const ayudaTareas = `<span class="ayuda-tareas" tabindex="0" aria-label="Ayuda">?<span class="ayuda-texto">Clic en el camino: ver solo ese objetivo · <kbd>Ctrl</kbd>+clic: abrirlo en Objetivos · Arrastrar con <kbd>Alt</kbd> o <kbd>Shift</kbd>: mover juntas las del mismo objetivo.<br>Teclado: <kbd>↑</kbd><kbd>↓</kbd> moverse · <kbd>Espacio</kbd> tildar · <kbd>H</kbd> hoy · <kbd>M</kbd> mañana · <kbd>Supr</kbd> eliminar.<br>Al escribir una tarea nueva: <kbd>#</kbd> para elegir su objetivo.</span></span>`;
-  return `${barra}<div class="fila-filtros"><div class="fr-chips">${chipFr('todas', 'Todas')}${chipFr('sin', 'Sin planificar')}${chipFr('hoy', 'Hoy')}${chipFr('vencen', 'Vencen')}</div>${filtrosDispo}${ayudaTareas}</div><div class="items lista-plana lista-arrastre" data-lista="tareas" data-vacio="${vacio}">${filas.join('')}</div>`;
+  const ayudaTareas = '<button type="button" class="ayuda-tareas" data-a="ayudaTeclado" title="Atajos y ayuda (?)" aria-label="Atajos y ayuda">?</button>';
+  return `${barra}<div class="fila-filtros">${chipObj}<div class="fr-chips">${chipFr('todas', 'Todas')}${chipFr('sin', 'Sin planificar')}${chipFr('hoy', 'Hoy')}${chipFr('vencen', 'Vencen')}</div>${filtrosDispo}${ayudaTareas}</div><div class="items lista-plana lista-arrastre" data-lista="tareas" data-vacio="${vacio}">${filas.join('')}</div>`;
 }
 
 // Juntar: cada objetivo queda donde está su primera tarea, y lo mismo en cada nivel hacia abajo
@@ -2079,7 +2305,7 @@ function vistaInicio() {
     <div class="columnas">
 
 
-      <section class="columna">
+      <section class="columna columna-obj">
         <div class="cab-objetivos">
           <div class="pestanas" role="tablist">
             <button role="tab" class="pestana ${state.vistaObj === 'objetivos' ? 'on' : ''}" data-a="vistaObj" data-v="objetivos" aria-selected="${state.vistaObj === 'objetivos'}">Objetivos</button>
@@ -2895,6 +3121,9 @@ const acciones = {
     const form = el.closest('form');
     formularios.agregarAObjetivo({ titulo: form.titulo.value, destino: 'posible' }, form);
   },
+  chipObjetivo: (_, el) => abrirChipObjetivo(el),
+  ayudaTeclado: () => ayudaTeclado(),
+  ficha: ({ id }, el) => abrirFicha(id, el),
   filtroRapido: ({ v }) => { state.filtroRapido = v; render(); },
   tipoNuevo: ({ v }) => { state.tipoNuevo = v; render().then(() => document.getElementById('ingreso-objetivo')?.focus()); },
   verLogros: () => { state.verLogros = !state.verLogros; render(); },

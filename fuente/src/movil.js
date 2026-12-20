@@ -200,6 +200,7 @@ function render() {
           ${camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : ''}
         </div>
         ${hecha ? '' : marcaChoque(t.id) + pastillaHora(t)}
+        ${t.notas?.trim() ? `<button class="chip-nota" data-a="verNotas" data-id="${t.id}" aria-label="Ver notas">📝</button>` : ''}
         ${fotos(t.id).length ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" aria-label="Ver imágenes">${ICONO_IMG}${fotos(t.id).length}</button>` : ''}
         ${hecha
           ? (tiempo ? `<span class="tiempo-fijo">${duracion(tiempo)}</span>` : '')
@@ -420,6 +421,29 @@ function detenerTimer() {
   timer = null;
 }
 
+// ---------- Notas (solo lectura en el celular) ----------
+function verNotas(id) {
+  const t = datos.tareas.find((x) => x.id === id);
+  if (!t) return;
+  document.getElementById('hoja-notas')?.remove();
+  const conLinks = esc(t.notas || '').replace(/https?:\/\/[^\s)<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+  const n = fotos(id).length;
+  const el = document.createElement('div');
+  el.id = 'hoja-notas';
+  el.className = 'hoja-fondo';
+  el.innerHTML = `<div class="hoja">
+      <p class="hoja-titulo"></p>
+      <div class="notas-texto">${conLinks}</div>
+      <div class="hoja-pie">${n ? `<button type="button" data-ver>Ver ${n} imagen${n === 1 ? '' : 'es'}</button>` : ''}<button type="button" class="primario" data-cerrar>Cerrar</button></div>
+    </div>`;
+  el.querySelector('.hoja-titulo').textContent = t.titulo;
+  el.addEventListener('click', (e) => {
+    if (e.target === el || e.target.closest('[data-cerrar]')) el.remove();
+    if (e.target.closest('[data-ver]')) { el.remove(); abrirVisor(id); }
+  });
+  document.body.appendChild(el);
+}
+
 // ---------- Agregar (botón +) ----------
 // Tarea para hoy (en Tareas sueltas), cita o información de hoy. Con sugerencia de frecuentes.
 const normal = (x) => (x || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
@@ -601,6 +625,7 @@ const acciones = {
     avisoMovil('Ordenado por hora', () => aplicar((t) => (ids.includes(t.id) ? antes.get(t.id) ?? null : undefined)));
   },
   verImagenes: ({ id }) => abrirVisor(id),
+  verNotas: ({ id }) => verNotas(id),
   tildar: ({ id }) => {
     const t = tarea(id);
     if (!t) return;

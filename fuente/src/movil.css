@@ -266,3 +266,6 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 .sf-movil { display: flex; align-items: center; gap: 8px; text-align: left; padding: 9px 12px; border-radius: 10px; border: 1px solid #f5c451; background: transparent; color: inherit; font: inherit; font-size: 0.9rem; }
 .sf-movil span { color: #e0a800; } .sf-movil small { color: var(--suave); margin-left: auto; font-size: 0.75rem; }
 .horas-ag[hidden] { display: none; }
+.chip-nota { border: 0; background: transparent; padding: 2px; font-size: 0.9rem; }
+.notas-texto { white-space: pre-wrap; font-size: 0.95rem; line-height: 1.5; max-height: 55vh; overflow-y: auto; overflow-wrap: anywhere; }
+.notas-texto a { color: var(--acento); }
