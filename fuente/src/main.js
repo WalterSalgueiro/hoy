@@ -5,9 +5,11 @@ import * as L from './logic.js';
 import Sortable from 'sortablejs';
 import * as sync from './sync.js';
 import * as E from './eventos.js';
+import * as A from './agenda.js';
 
 const app = document.getElementById('app');
 
+let firmaDiaVista = ''; // ver firmaDia()
 const state = {
   vista: 'inicio', // inicio | ahora | bandeja | arbol | sesion | ajustes
   busqueda: '',
@@ -19,7 +21,8 @@ const state = {
   posiblesAbiertos: new Set(),
   tipoNuevo: 'objetivo', // qué crea el campo de la columna Objetivos: objetivo | ambito
   verLogros: false,
-  confirmarCierre: null, // objetivo con tareas pendientes: segundo toque para cerrarlo igual // objetivos con la lista de posibles desplegada
+  confirmarCierre: null,
+  arrastrandoAlgo: false, // objetivo con tareas pendientes: segundo toque para cerrarlo igual // objetivos con la lista de posibles desplegada
   filtroTareas: null, // objetivo por el que se filtra la vista Tareas
   destello: null, // tarea a remarcar un momento al llegar desde la vista Tareas
   revelado: null, // { fijo, ancestro }: objetivo superior abierto en el lugar de un subobjetivo fijado
@@ -97,6 +100,7 @@ async function render() {
   if (campoEdicion) { campoEdicion.focus(); campoEdicion.select(); }
   activarArrastre();
   programarSubida();
+  firmaDiaVista = firmaDia();
 }
 
 // ---------- Estructura general ----------
@@ -306,6 +310,8 @@ const ICONO = {
   buscar: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
   ambito: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 9-9 9-9-9z"/></svg>',
   logro: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.6 2.6L16 9.5"/></svg>',
+  rutina: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>',
+  saltear: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4l10 8-10 8z"/><path d="M19 5v14"/></svg>',
   bandera: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
   historial: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
   reloj_arena: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/></svg>',
@@ -455,21 +461,35 @@ function chipObjetivo(t, idx = L.indexar(datos.tareas)) {
 // Línea 2: objetivo / "suelta" / "nueva hoy" · fechas en columnas fijas desde la derecha: ⚑ vence, 📅 día, ⏳ desde.
 function fechasFila(t, { conDia = false, conDesde = true } = {}) {
   const desde = diferida(t) ? `<button class="chip-desde" data-a="diferir" data-id="${t.id}" title="Diferida: disponible desde el ${fechaCorta(t.desde)}. Tocá para cambiarla.">${ICONO.reloj_arena}${fechaDesde(t.desde)}</button>` : '';
-  const dia = t.compromiso && t.compromiso >= L.hoyISO() ? `<button class="chip-plan" data-a="plan" data-id="${t.id}" title="Planificada para ${esc(paraDia(t.compromiso))}">${ICONO.calendario}${fechaDesde(t.compromiso)}</button>` : '';
+  const dia = t.compromiso && t.compromiso >= L.hoyISO() ? `<button class="chip-plan" data-a="plan" data-id="${t.id}" title="Planificada para ${esc(paraDia(t.compromiso))}${t.hora ? ` a las ${t.hora}` : ''}">${ICONO.calendario}${fechaDesde(t.compromiso)}${t.hora ? ` ${t.hora}` : ''}</button>` : '';
   return `<span class="f2-fechas">${conDesde ? `<span class="f2-col">${desde}</span>` : ''}${conDia ? `<span class="f2-col">${dia}</span>` : ''}<span class="f2-col f2-vence">${chipVence(t)}</span></span>`;
 }
 
-function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '' }) {
+// Bloque de hora a la izquierda de una tarea con hora (o una rutina), con su cuenta y su avance.
+function bloqueHora(t) {
+  if (!t.hora) return '';
+  const e = A.estadoHora(t);
+  return `<span class="f2-hora ${e ? e.estado : ''}" data-hora-de="${t.id}"><b>${t.hora}</b>${t.horaFin ? `<small>${A.duracion(t.hora, t.horaFin)}</small>` : ''}</span>`;
+}
+function pastillaHora(t) {
+  const e = t.hora && A.estadoHora(t);
+  if (!e || !e.texto) return '';
+  return `<span class="cuenta-hora ${e.estado}" data-cuenta-hora="${t.id}">${e.texto}</span>`;
+}
+
+function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '', conHora = false }) {
   const hoy = t.estado === 'activa' && t.compromiso === L.hoyISO();
   const botonHoy = `<button class="ico compromiso ${hoy ? 'on' : ''}" data-a="compromiso" data-id="${t.id}" title="${hoy ? 'Planificada para hoy: tocá para cambiarla' : 'Me comprometo a hacerla hoy'}" aria-pressed="${hoy}">${ICONO.sol}</button>`;
   const n = datos.imagenes?.[t.id];
   const nueva = nuevaHoy(t) ? '<span class="chip-nueva" title="Se activó hoy">nueva hoy</span>' : '';
   return `<div class="item fila2 ${hoy ? 'comprometida' : ''} ${diferida(t) ? 'diferida' : ''} ${state.destello === t.id ? 'destello' : ''} ${clases}" data-drag-id="${t.id}" ${atributos}>
       <button class="caja" data-a="toggle" data-id="${t.id}" aria-label="Completar"></button>
+      ${conHora ? bloqueHora(t) : ''}
       <span class="f2-cuerpo">
         <span class="f2-l1">
           ${titulo(t, 'item-texto')}
           <span class="f2-chips">
+            ${conHora ? pastillaHora(t) : ''}
             ${n ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes" aria-label="Ver ${n} imagen${n === 1 ? '' : 'es'}">${ICONO.imagen}${n}</button>` : ''}
             ${hoy ? botonHoy : ''}
             <span class="acciones-item">${hoy ? '' : botonHoy}${botonDiferir(t)}${botonVence(t)}${botonPosible(t)}${botonesEdicion(t, false)}</span>
@@ -480,6 +500,120 @@ function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '' }) 
       ${asa}
     </div>`;
 }
+
+// Ocurrencia de una rutina en la columna del día. Con tilde: casilla. Solo bloque: franja.
+function filaRutina(o) {
+  const r = porId(o.rutinaId);
+  const ch = chipObjetivo({ ...o, id: o.rutinaId });
+  const acciones = `<span class="acciones-item">
+      <button class="ico" data-a="saltearRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" title="Saltear este día" aria-label="Saltear este día">${ICONO.saltear}</button>
+      <label class="ico mover-rutina" title="Mover a otro día">${ICONO.calendario}<input type="date" data-mover-rutina="${o.rutinaId}" data-dia="${o.fecha}" min="${L.hoyISO()}" aria-label="Mover a otro día" /></label>
+    </span>`;
+  const e = o.hora ? A.estadoHora(o) : null;
+  if (o.clase === 'bloque') {
+    return `<div class="item ocurrencia rutina-bloque ${e ? e.estado : ''}" data-drag-id="${o.id}">
+        ${bloqueHora(o)}
+        <span class="rb-ico">${ICONO.rutina}</span>
+        <span class="rb-texto"><span class="item-texto" title="${esc(r ? A.resumenRegla(r) : '')}">${esc(o.titulo)}</span>${ch ? `<span class="rb-obj">${ch}</span>` : ''}</span>
+        ${pastillaHora(o)}
+        ${acciones}
+        ${asa}
+      </div>`;
+  }
+  return `<div class="item fila2 ocurrencia rutina-tilde ${o.hora ? `con-hora ${e?.estado || ''}` : ''}" data-drag-id="${o.id}">
+      <button class="caja" data-a="tildarRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" aria-label="Hecha"></button>
+      ${bloqueHora(o)}
+      <span class="f2-cuerpo">
+        <span class="f2-l1">
+          <span class="item-texto" title="${esc(r ? A.resumenRegla(r) : '')}">${esc(o.titulo)}</span>
+          <span class="f2-chips">${pastillaHora(o)}<span class="chip-rutina" title="${esc(r ? A.resumenRegla(r) : '')}">${ICONO.rutina}</span>${acciones}</span>
+        </span>
+        <span class="f2-l2"><span class="f2-izq">${ch || '<span class="chip-suelta">suelta</span>'}</span></span>
+      </span>
+      ${asa}
+    </div>`;
+}
+
+// Rutinas dentro de su ámbito u objetivo.
+function bloqueRutinas(rutinas) {
+  return `<div class="rutinas">
+      ${rutinas.map((r) => `<div class="rutina" data-id="${r.id}">
+          <span class="ru-ico">${ICONO.rutina}</span>
+          <span class="ru-texto">${titulo(r, 'item-texto')}<span class="ru-regla">${esc(A.resumenRegla(r))}</span></span>
+          <span class="ru-acciones">
+            <button type="button" class="ru-regla-btn" data-a="reglaRutina" data-id="${r.id}">Cada cuánto</button>
+            ${botonesEdicion(r, false)}
+          </span>
+        </div>`).join('')}
+    </div>`;
+}
+
+// Editor de la regla de una rutina.
+function abrirReglaRutina(id, ancla) {
+  cerrarSelectorDesde();
+  const r = porId(id);
+  if (!r) return;
+  const g = r.regla || { frecuencia: 'diaria', clase: 'tilde' };
+  const el = document.createElement('div');
+  el.id = 'selector-desde';
+  el.className = 'selector-desde regla-rutina';
+  el.setAttribute('role', 'dialog');
+  const opt = (v, txt) => `<label class="rr-opc"><input type="radio" name="frecuencia" value="${v}" ${(g.frecuencia || 'diaria') === v ? 'checked' : ''} /> ${txt}</label>`;
+  el.innerHTML = `
+    <p class="sd-titulo">${ICONO.rutina}${esc(r.titulo)}</p>
+    <div class="rr-grupo">
+      ${opt('diaria', 'Todos los días')}
+      ${opt('semanal', 'Algunos días de la semana')}
+      <span class="rr-dias">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label class="rr-dia"><input type="checkbox" name="dias" value="${d}" ${(g.dias || []).includes(d) ? 'checked' : ''} /><span>${A.LETRAS[d]}</span></label>`).join('')}</span>
+      ${opt('cadaN', `Cada <input type="number" name="cada" min="1" max="60" value="${g.cada || 2}" class="rr-num" /> días`)}
+      ${opt('mensual', `El día <input type="number" name="diaMes" min="1" max="31" value="${g.diaMes || 1}" class="rr-num" /> de cada mes`)}
+    </div>
+    <div class="sd-horas"><span>Hora</span><input type="time" name="hora" value="${r.hora || ''}" /><span>a</span><input type="time" name="horaFin" value="${r.horaFin || ''}" /></div>
+    <div class="rr-clase">
+      <label><input type="radio" name="clase" value="tilde" ${(g.clase || 'tilde') === 'tilde' ? 'checked' : ''} /> Con tilde <small>(se marca hecha)</small></label>
+      <label><input type="radio" name="clase" value="bloque" ${g.clase === 'bloque' ? 'checked' : ''} /> Solo bloque <small>(reserva el horario)</small></label>
+    </div>
+    <div class="sd-pie"><button type="button" class="sd-ir" data-guardar>Guardar</button></div>`;
+  document.body.appendChild(el);
+  const rr = ancla.getBoundingClientRect();
+  const w = el.offsetWidth, h = el.offsetHeight;
+  el.style.left = `${Math.max(8, Math.min(rr.right - w, innerWidth - w - 8))}px`;
+  el.style.top = `${rr.bottom + h + 8 > innerHeight ? Math.max(8, rr.top - h - 6) : rr.bottom + 6}px`;
+  el.querySelector('[data-guardar]').addEventListener('click', async () => {
+    const v = (n) => el.querySelector(`[name="${n}"]`)?.value;
+    const frecuencia = el.querySelector('[name="frecuencia"]:checked')?.value || 'diaria';
+    const dias = [...el.querySelectorAll('[name="dias"]:checked')].map((x) => Number(x.value));
+    const hora = v('hora') || null, horaFin = (v('hora') && v('horaFin')) || null;
+    if (frecuencia === 'semanal' && !dias.length) return aviso('Elegí al menos un día');
+    if (hora && horaFin && horaFin <= hora) return aviso('La hora de fin es anterior al inicio');
+    cerrarSelectorDesde();
+    await registrar(`regla de "${r.titulo}"`);
+    await db.guardarTarea(id, { regla: { ...g, frecuencia, dias, cada: Number(v('cada')) || 2, diaMes: Number(v('diaMes')) || 1, clase: el.querySelector('[name="clase"]:checked')?.value || 'tilde', desde: g.desde || L.hoyISO() }, hora, horaFin });
+    await render();
+    avisoDeshacer('Rutina actualizada');
+  });
+  // Al tocar un día, se elige "Algunos días de la semana".
+  el.querySelectorAll('[name="dias"]').forEach((c) => c.addEventListener('change', () => { el.querySelector('[name="frecuencia"][value="semanal"]').checked = true; }));
+}
+
+async function marcarRutina(id, dia, valor) {
+  const r = porId(id);
+  if (!r) return;
+  const registro = { ...(r.registro || {}) };
+  if (valor == null) delete registro[dia];
+  else registro[dia] = valor;
+  await registrar(`rutina "${r.titulo}"`);
+  await db.guardarTarea(id, { registro });
+  await render();
+}
+document.addEventListener('change', async (e) => {
+  const el = e.target.closest?.('[data-mover-rutina]');
+  if (!el || !el.value) return;
+  const dia = el.dataset.dia;
+  if (el.value === dia) return;
+  await marcarRutina(el.dataset.moverRutina, dia, { movida: el.value });
+  avisoDeshacer(`Movida a ${paraDia(el.value)}`);
+});
 
 // Fila compacta de una línea: A clasificar y completadas.
 function itemCompacto(t, { check = true } = {}) {
@@ -498,7 +632,7 @@ function item(t, { check = true, conChip = false } = {}) {
   if (t.estado !== 'activa' || !check) return itemCompacto(t, { check });
   if (conChip) {
     const ch = chipObjetivo(t);
-    return fila2({ t, izquierda: ch || '<span class="chip-suelta">suelta</span>', fechas: fechasFila(t, { conDia: false, conDesde: false }) });
+    return fila2({ t, izquierda: ch || '<span class="chip-suelta">suelta</span>', fechas: fechasFila(t, { conDia: false, conDesde: false }), conHora: true, clases: t.hora ? `con-hora ${A.estadoHora(t)?.estado || ''}` : '' });
   }
   return fila2({ t, fechas: fechasFila(t, { conDia: false }) });
 }
@@ -516,6 +650,10 @@ function pastillaCuenta(t) {
 
 // Cita o información. compacto: dentro de un objetivo o en "Próximos días".
 function itemEvento(t, { referencia = '', compacto = false, soloHora = false } = {}) {
+  if (!compacto && t.fecha === L.hoyISO() && E.cuenta(t)?.estado === 'ahora') return itemEventoBase(t, { referencia }).replace('class="item evento', `style="--avance:${Math.round(A.progresoEvento(t, E.finDe) * 100)}%" class="en-curso item evento`);
+  return itemEventoBase(t, { referencia, compacto, soloHora });
+}
+function itemEventoBase(t, { referencia = '', compacto = false, soloHora = false } = {}) {
   const termino = E.cuenta(t)?.estado === 'termino';
   const base = `item evento ${t.tipo} ${termino ? 'terminada' : ''}`;
   if (compacto) {
@@ -563,8 +701,32 @@ setInterval(() => {
     if (ev && c.estado === 'termino' && !ev.classList.contains('terminada') && !state.verPasadas && ev.closest('[data-lista="hoy"]')) redibujar = true;
     ev?.classList.toggle('terminada', c.estado === 'termino');
   });
-  if (redibujar) render();
+  // Línea de hora y tareas con hora: se actualiza el texto; si algo cambió de lugar, se redibuja.
+  document.querySelectorAll('[data-hora-actual]').forEach((el) => { el.textContent = A.horaActual(); });
+  document.querySelectorAll('[data-cuenta-hora]').forEach((el) => {
+    const id = el.dataset.cuentaHora;
+    const t = id.startsWith('r:') ? A.ocurrencias(datos.tareas, id.split(':')[2]).find((o) => o.id === id) : porId(id);
+    const e = t && A.estadoHora(t);
+    if (!e) return;
+    if (!el.classList.contains(e.estado)) redibujar = true;
+    el.textContent = e.texto;
+  });
+  document.querySelectorAll('.evento.en-curso').forEach((el) => {
+    const t = porId(el.dataset.dragId);
+    if (t) el.style.setProperty('--avance', `${Math.round(A.progresoEvento(t, E.finDe) * 100)}%`);
+  });
+  const ocupado = state.arrastrandoAlgo || state.renombrando || document.getElementById('selector-desde') || document.getElementById('visor');
+  if (!ocupado && firmaDia() !== firmaDiaVista) redibujar = true;
+  if (redibujar && !ocupado) render();
 }, 30_000);
+
+// Qué está arriba, en curso y pendiente en Hoy: si cambia, la lista se reacomoda.
+function firmaDia() {
+  if (diaVista() !== L.hoyISO()) return '';
+  const hoy = L.hoyISO();
+  const items = [...datos.tareas.filter((t) => t.estado === 'activa' && ((E.esEvento(t) && t.fecha === hoy) || (t.compromiso === hoy && t.hora))), ...A.ocurrencias(datos.tareas, hoy)];
+  return items.map((t) => `${t.id}:${A.lugarEnElDia(t, E.cuenta)}:${t.hora ? A.estadoHora(t)?.estado : ''}`).join('|');
+}
 
 // Orden manual: lo nuevo (sin orden todavía) arriba, del más reciente al más viejo; después, el orden elegido.
 function ordenManual(lista, clave = (t) => t.orden) {
@@ -606,6 +768,7 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
     .sort((a, b) => (b.completada || 0) - (a.completada || 0))
     .filter(coincide);
   const posibles = ordenManual(hijas.filter((h) => h.estado === 'posible')).filter(coincide);
+  const rutinas = ordenManual(hijas.filter((h) => h.estado === 'rutina')).filter(coincide);
   const verPosibles = state.posiblesAbiertos.has(o.id) || buscando;
   const revelado = ctx === 'r';
   const fijoRuta = revelado ? state.revelado.fijo : o.id;
@@ -644,9 +807,11 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
             <div class="items lista-arrastre lista-mixta" data-lista="objetivo" data-id="${o.id}">${contenido}</div>
             <form data-form="agregarAObjetivo" data-id="${o.id}" data-ctx="${ctxHijos}" class="mini-form">
               <input id="agregar_${clave}" name="titulo" placeholder="+ Agregar tarea" autocomplete="off" />
+              <button type="button" data-a="crearRutina" class="mini-boton" title="Crear como rutina (se repite)">${ICONO.rutina}Rutina</button>
               ${o.ambito ? '' : '<button type="button" data-a="crearPosible" class="mini-boton" title="Crear como tarea posible (plan B: quizás nunca haga falta)">◌ Posible</button>'}
               ${o.sistema ? '' : `<button type="button" data-a="crearSub" class="mini-boton" title="Crear como objetivo anidado">${ICONO.objetivo}Objetivo</button>`}
             </form>
+            ${rutinas.length ? bloqueRutinas(rutinas) : ''}
             ${posibles.length ? bloquePosibles(o, posibles, verPosibles) : ''}
             ${completadas.length ? `<div class="items completadas">${completadas.map((h) => item(h)).join('')}</div>` : ''}
           </div>`
@@ -764,7 +929,7 @@ function abrirSelectorDesde(id, ancla) {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('selector-desde')) { e.stopPropagation(); cerrarSelectorDesde(); } }, true);
 document.addEventListener('pointerdown', (e) => {
   const sel = document.getElementById('selector-desde');
-  if (sel && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"]')) cerrarSelectorDesde();
+  if (sel && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"], [data-a="reglaRutina"]')) cerrarSelectorDesde();
 }, true);
 
 // ---------- Selector de vencimiento: solo un calendario ----------
@@ -818,7 +983,15 @@ function abrirSelectorPlan(id, ancla) {
     <p class="sd-titulo">${ICONO.calendario}Planificar para</p>
     <p class="sd-ayuda">${t.compromiso ? `Ahora: ${esc(paraDia(t.compromiso))}.` : 'Sin día planificado.'}</p>
     <div class="sd-atajos">${atajos.map(([n, f]) => `<button type="button" data-fecha="${f}" ${f === t.compromiso ? 'class="actual"' : ''}>${n}<small>${fechaCorta(f)}</small></button>`).join('')}</div>
-    <label class="sd-fecha">Otra fecha<input type="date" min="${hoy}" value="${t.compromiso && t.compromiso >= hoy ? t.compromiso : ''}" /></label>
+    <label class="sd-fecha">Otra fecha<input type="date" data-otra min="${hoy}" value="${t.compromiso && t.compromiso >= hoy ? t.compromiso : ''}" /></label>
+    <div class="sd-horas">
+      <span>Hora</span>
+      <input type="time" data-hora="ini" value="${t.hora || ''}" aria-label="Hora de inicio" />
+      <span>a</span>
+      <input type="time" data-hora="fin" value="${t.horaFin || ''}" aria-label="Hora de fin (opcional)" />
+      ${t.hora ? '<button type="button" class="sd-sin-hora" data-sinhora>Sin hora</button>' : ''}
+    </div>
+    <p class="sd-ayuda chica">Sin hora de fin es un momento (“a las 10:00”); con fin, un bloque.</p>
     <div class="sd-pie">
       ${t.compromiso ? '<button type="button" class="sd-quitar" data-fecha="">Sin fecha</button>' : ''}
       ${t.compromiso && t.compromiso > hoy ? `<button type="button" class="sd-ir" data-ir="${t.compromiso}">Ver ese día</button>` : ''}
@@ -831,11 +1004,34 @@ function abrirSelectorPlan(id, ancla) {
   el.addEventListener('click', (e) => {
     const ir = e.target.closest('[data-ir]');
     if (ir) { cerrarSelectorDesde(); return irADia(ir.dataset.ir); }
+    if (e.target.closest('[data-sinhora]')) { cerrarSelectorDesde(); return ponerHora(id, null, null); }
     const b = e.target.closest('[data-fecha]');
     if (b) { cerrarSelectorDesde(); planificarEn(id, b.dataset.fecha || null); }
   });
-  el.querySelector('input').addEventListener('change', (e) => { if (e.target.value) { cerrarSelectorDesde(); planificarEn(id, e.target.value); } });
+  el.querySelector('[data-otra]').addEventListener('change', (e) => { if (e.target.value) { cerrarSelectorDesde(); planificarEn(id, e.target.value); } });
+  // Las horas se guardan al salir de cada campo (o con Enter).
+  const ini = el.querySelector('[data-hora="ini"]'), fin = el.querySelector('[data-hora="fin"]');
+  const guardarHoras = () => ponerHora(id, ini.value || null, fin.value || null, { cerrar: false });
+  ini.addEventListener('change', guardarHoras);
+  fin.addEventListener('change', guardarHoras);
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-hora]')) { guardarHoras(); cerrarSelectorDesde(); } });
   el.querySelector('button')?.focus();
+}
+
+// Hora (y fin opcional) de una tarea planificada. Sin día, se planifica para hoy.
+async function ponerHora(id, hora, horaFin, { cerrar = true } = {}) {
+  const t = porId(id);
+  if (!t) return;
+  if (hora && horaFin && horaFin <= hora) return aviso('La hora de fin es anterior al inicio');
+  if (!hora) horaFin = null;
+  if ((t.hora || null) === hora && (t.horaFin || null) === horaFin) return;
+  await registrar(`hora de "${t.titulo}"`);
+  const cambios = { hora, horaFin };
+  if (hora && !t.compromiso) cambios.compromiso = diaVista();
+  await db.guardarTarea(id, cambios);
+  if (cerrar) cerrarSelectorDesde();
+  await render();
+  avisoDeshacer(hora ? `Reservada a las ${hora}${horaFin ? `–${horaFin}` : ''}` : 'Sin hora');
 }
 
 // Pone (o quita, con null) la fecha de compromiso. Si estaba diferida hasta después de ese día, se activa.
@@ -847,6 +1043,7 @@ async function planificarEn(id, dia) {
   const cuando = dia ? paraDia(dia) : '';
   await registrar(dia ? `planificar "${t.titulo}"` : `quitar el día de "${t.titulo}"`);
   const cambios = { compromiso: dia };
+  if (!dia) Object.assign(cambios, { hora: null, horaFin: null });
   if (t.estado === 'sin_clasificar') Object.assign(cambios, sugeridos(t.titulo), { estado: 'activa', padreId: db.SUELTAS });
   const activar = dia && t.desde && t.desde > dia;
   if (activar) cambios.desde = null;
@@ -1213,21 +1410,33 @@ function vistaInicio() {
   const esHoy = dia === L.hoyISO();
   const tareasHoy = tareasDelDia(dia, idx);
   const eventosHoy = eventosDelDia(dia);
-  const todoHoy = ordenManual([...tareasHoy, ...eventosHoy], (t) => t.ordenHoy).filter(coincide);
-  // En Hoy, las citas y franjas que ya pasaron se ocultan; un ícono las muestra.
-  const pasada = (t) => E.esEvento(t) && E.cuenta(t)?.estado === 'termino';
+  const rutinasDia = A.ocurrencias(datos.tareas, dia);
+  const todoHoy = ordenManual([...tareasHoy, ...eventosHoy, ...rutinasDia.filter((o) => !o.hecha)], (t) => t.ordenHoy).filter(coincide);
+  // Línea de hora (solo en Hoy): arriba lo que ya pasó, justo debajo lo que está en curso, después lo pendiente.
+  const lugar = (t) => (esHoy ? A.lugarEnElDia(t, E.cuenta) : 'pendiente');
+  const pasada = (t) => lugar(t) === 'pasado';
   const hayPasadas = esHoy && todoHoy.some(pasada);
   // También lo terminado: las tareas tildadas hoy (estuvieran planificadas para hoy o no).
   const hechasHoy = esHoy
     ? datos.tareas.filter((t) => t.estado === 'completada' && t.completada && isoDe(new Date(t.completada)) === dia && !E.esEvento(t) && !esObjetivo(t, idx)).filter(coincide).sort((a, b) => b.completada - a.completada)
     : [];
-  const hayTerminado = hayPasadas || hechasHoy.length > 0;
-  const hoy = hayPasadas && !state.verPasadas ? todoHoy.filter((t) => !pasada(t)) : todoHoy;
+  const rutinasHechas = esHoy ? rutinasDia.filter((o) => o.hecha) : [];
+  const hayTerminado = hayPasadas || hechasHoy.length > 0 || rutinasHechas.length > 0;
+  const pasadasHoy = todoHoy.filter(pasada);
+  const enCurso = todoHoy.filter((t) => lugar(t) === 'curso');
+  const hoy = [...enCurso, ...todoHoy.filter((t) => lugar(t) === 'pendiente')];
   const textoTerminado = state.verPasadas ? 'Ocultar lo terminado' : 'Mostrar lo terminado';
-  const iconoPasadas = hayTerminado
-    ? `<div class="sep-pasadas"><button type="button" class="boton-pasadas ${state.verPasadas ? 'on' : ''}" data-a="verPasadas" title="${textoTerminado}" aria-label="${textoTerminado}" aria-pressed="${state.verPasadas}">${ICONO.historial}</button></div>`
+  const botonTerminado = hayTerminado
+    ? `<button type="button" class="boton-pasadas ${state.verPasadas ? 'on' : ''}" data-a="verPasadas" title="${textoTerminado}" aria-label="${textoTerminado}" aria-pressed="${state.verPasadas}">${ICONO.historial}</button>`
     : '';
-  const bloqueHechasHoy = state.verPasadas && hechasHoy.length ? `<div class="items completadas hechas-hoy">${hechasHoy.map((t) => item(t)).join('')}</div>` : '';
+  const filaDia = (t) => (t.virtual ? filaRutina(t) : E.esEvento(t) ? itemEvento(t, { referencia: L.ancestros(t, idx).map((x) => esc(x.titulo)).join(' › ') }) : item(t, { conChip: true }));
+  const iconoPasadas = esHoy
+    ? `${state.verPasadas && pasadasHoy.length ? `<div class="items pasadas-hoy">${pasadasHoy.map(filaDia).join('')}</div>` : ''}
+       <div class="linea-hora" role="separator" aria-label="Hora actual"><span class="lh-hora" data-hora-actual>${A.horaActual()}</span><span class="lh-raya"></span>${botonTerminado}</div>`
+    : '';
+  const bloqueHechasHoy = state.verPasadas && (hechasHoy.length || rutinasHechas.length)
+    ? `<div class="items completadas hechas-hoy">${rutinasHechas.map((o) => `<div class="item hecha ocurrencia-hecha"><button class="caja marcada" data-a="tildarRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" aria-label="Marcar como no hecha">${ICONO.check}</button><span class="item-texto">${esc(o.titulo)}</span><span class="chip-rutina">${ICONO.rutina}</span></div>`).join('')}${hechasHoy.map((t) => item(t)).join('')}</div>`
+    : '';
   const nCitas = eventosHoy.filter((t) => t.tipo === 'cita').length;
   const nInfo = eventosHoy.length - nCitas;
   const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
@@ -1247,7 +1456,7 @@ function vistaInicio() {
         ${esHoy ? bloqueAtrasadas(idx) + bloqueVencen(idx) : ''}
         ${campoHoy()}
         ${iconoPasadas}
-        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para ${esc(paraDia(dia))}. Arrastrá una tarea acá o agregá una cita.`}">${hoy.map((t) => (E.esEvento(t) ? itemEvento(t, { referencia: camino(t) }) : item(t, { conChip: true }))).join('')}</div>
+        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para ${esc(paraDia(dia))}. Arrastrá una tarea acá o agregá una cita.`}">${hoy.map(filaDia).join('')}</div>
         ${bloqueHechasHoy}
       </section>
 
@@ -1302,13 +1511,13 @@ let teclaBloque = false;
 document.addEventListener('pointerdown', (e) => { teclaBloque = e.altKey || e.shiftKey; }, true);
 
 const acepta = {
-  bandeja: (el) => el.classList.contains('item') && !el.classList.contains('evento'),
+  bandeja: (el) => el.classList.contains('item') && !el.classList.contains('evento') && !el.classList.contains('ocurrencia'),
   hoy: (el) => el.classList.contains('item'),
   panel: (el) => el.classList.contains('objetivo'),
-  tareas: (el) => el.classList.contains('fila-tarea'),
+  tareas: (el) => el.classList.contains('fila-tarea') && !el.classList.contains('ocurrencia'),
   // En "Tareas sueltas" solo entran tareas; en los demás objetivos, tareas y objetivos.
   // Las informaciones no pertenecen a objetivos; las citas sí.
-  objetivo: (el, lista) => !el.classList.contains('info') && !el.classList.contains('ambito') && (lista.dataset.id !== db.SUELTAS || el.classList.contains('item')),
+  objetivo: (el, lista) => !el.classList.contains('info') && !el.classList.contains('ocurrencia') && !el.classList.contains('ambito') && (lista.dataset.id !== db.SUELTAS || el.classList.contains('item')),
 };
 
 function activarArrastre() {
@@ -1340,6 +1549,7 @@ function activarArrastre() {
         delay: 150,
         // Los recuadros "Soltar en…" solo aparecen al arrastrar una tarea, no un objetivo.
         onStart: (evt) => {
+          state.arrastrandoAlgo = true;
           if (!evt.item.classList.contains('objetivo')) document.body.classList.add('arrastrando-tarea');
           // Con Alt o Shift, en la vista Tareas: se lleva todo el bloque del mismo objetivo.
           bloque = null;
@@ -1351,10 +1561,12 @@ function activarArrastre() {
           }
         },
         onEnd: (evt) => {
+          state.arrastrandoAlgo = false;
           document.body.classList.remove('arrastrando-tarea');
           document.querySelectorAll('.dia-tira.recibe').forEach((x) => x.classList.remove('recibe'));
           const dia = diaSoltar;
           diaSoltar = null;
+          if (dia && evt.item.classList.contains('ocurrencia')) { aviso('Para mover una rutina de día, usá 📅 en la rutina'); return render(); }
           if (dia && evt.item.classList.contains('item') && !evt.item.classList.contains('evento')) {
             bloque = null;
             document.querySelectorAll('.en-bloque, .lider-bloque').forEach((c) => c.classList.remove('en-bloque', 'lider-bloque'));
@@ -1432,7 +1644,7 @@ async function alSoltar(evt) {
   if (destino === 'hoy') {
     // Puede haber citas pasadas ocultas o una búsqueda: lo visible cambia de lugar entre sí, el resto queda.
     const dia = diaVista();
-    const general = ordenManual([...tareasDelDia(dia, idx), ...eventosDelDia(dia)], (x) => x.ordenHoy).map((x) => x.id);
+    const general = ordenManual([...tareasDelDia(dia, idx), ...eventosDelDia(dia), ...A.ocurrencias(datos.tareas, dia)], (x) => x.ordenHoy).map((x) => x.id);
     if (!general.includes(id)) general.unshift(id);
     const visibles = new Set(ids);
     const cola = [...ids];
@@ -1446,6 +1658,7 @@ async function alSoltar(evt) {
     ids = general.map((x) => (visibles.has(x) ? cola.shift() : x));
   }
   const campo = destino === 'panel' ? 'ordenPanel' : destino === 'hoy' ? 'ordenHoy' : destino === 'tareas' ? 'ordenTareas' : 'orden';
+  if (destino === 'hoy') ids = ids.map((x) => (x.startsWith('r:') ? x.split(':')[1] : x)); // una ocurrencia guarda su orden en la rutina
   await db.guardarOrden(ids, campo);
   render();
 }
@@ -1868,6 +2081,7 @@ const acciones = {
   wDescartar: async () => { await db.descartarTarea(state.wizard.id); aviso('Descartada'); siguienteDeBandeja(); },
   wSalir: () => { state.wizard = null; state.vista = 'inicio'; render(); },
   toggle: async ({ id }) => {
+    if (id?.startsWith('r:')) { const [, rid, dia] = id.split(':'); return acciones.tildarRutina({ id: rid, dia }); }
     const t = porId(id);
     if (!t) return;
     const reabrir = t.estado === 'completada';
@@ -2021,6 +2235,18 @@ const acciones = {
     avisoDeshacer(`Eliminado: ${t.titulo}${extra ? ` (y ${extra} elemento${extra === 1 ? '' : 's'} adentro)` : ''}`);
   },
   // Botón "Objetivo" del campo de un objetivo: Enter agrega una tarea; este botón, un objetivo anidado.
+  crearRutina: (_, el) => {
+    const form = el.closest('form');
+    formularios.agregarAObjetivo({ titulo: form.titulo.value, destino: 'rutina' }, form);
+  },
+  reglaRutina: ({ id }, el) => abrirReglaRutina(id, el),
+  tildarRutina: async ({ id, dia }) => {
+    const r = porId(id);
+    const hecha = (r?.registro || {})[dia] === 'hecha';
+    await marcarRutina(id, dia, hecha ? null : 'hecha');
+    avisoDeshacer(hecha ? 'Marcada como no hecha' : 'Rutina hecha');
+  },
+  saltearRutina: async ({ id, dia }) => { await marcarRutina(id, dia, 'salteada'); avisoDeshacer(`Salteada ${paraDia(dia)}`); },
   crearPosible: (_, el) => {
     const form = el.closest('form');
     formularios.agregarAObjetivo({ titulo: form.titulo.value, destino: 'posible' }, form);
@@ -2266,6 +2492,13 @@ const formularios = {
     if (destino === 'objetivo') {
       const sub = await db.crearObjetivo(titulo);
       await db.guardarTarea(sub.id, { padreId: id });
+    } else if (destino === 'rutina') {
+      const h = await db.crearHija(id, titulo);
+      await db.guardarTarea(h.id, { estado: 'rutina', regla: { frecuencia: 'diaria', clase: 'tilde', desde: L.hoyISO() } });
+      await render();
+      const btn = document.querySelector(`.rutina[data-id="${h.id}"] [data-a="reglaRutina"]`);
+      if (btn) abrirReglaRutina(h.id, btn);
+      return avisoDeshacer('Rutina creada: elegí cada cuánto se repite');
     } else if (destino === 'posible') {
       const h = await db.crearHija(id, titulo);
       await db.guardarTarea(h.id, { estado: 'posible' });

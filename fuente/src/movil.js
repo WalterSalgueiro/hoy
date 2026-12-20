@@ -5,6 +5,7 @@ import './movil.css';
 import * as sync from './sync.js';
 import Sortable from 'sortablejs';
 import * as E from './eventos.js';
+import * as A from './agenda.js';
 
 const CLIENT_ID = window.APP_TAREAS_CONFIG?.googleClientId || '';
 const app = document.getElementById('app');
@@ -64,18 +65,23 @@ function listas() {
     while (p) { if (!p.sistema) partes.unshift(p.titulo); p = p.padreId ? porId.get(p.padreId) : null; }
     return partes.length ? `◎ ${partes[0]}${partes.length > 1 ? ` › ${partes[partes.length - 1]}` : ''}` : ''; // las sueltas no llevan nada
   };
-  const comprometidas = datos.tareas.filter((t) => t.compromiso === hoy && !E.esEvento(t) && !esObjetivo(t));
+  const comprometidas = datos.tareas.filter((t) => t.compromiso === hoy && !E.esEvento(t) && !esObjetivo(t) && (t.estado === 'activa' || t.estado === 'completada'));
   const eventos = datos.tareas.filter((t) => t.estado === 'activa' && E.esEvento(t) && t.fecha === hoy);
+  const rutinas = A.ocurrencias(datos.tareas, hoy);
   const orden = (t) => t.ordenHoy;
-  const pendientes = [...comprometidas.filter((t) => t.estado === 'activa'), ...eventos]
+  const pendientes = [...comprometidas.filter((t) => t.estado === 'activa'), ...eventos, ...rutinas.filter((o) => !o.hecha)]
     .sort((a, b) => {
       const sa = orden(a) == null, sb = orden(b) == null;
       if (sa && sb) return b.creada - a.creada;
       if (sa !== sb) return sa ? -1 : 1;
       return orden(a) - orden(b);
     });
-  const hechas = comprometidas.filter((t) => t.estado === 'completada').sort((a, b) => (b.completada || 0) - (a.completada || 0));
-  return { pendientes, hechas, camino };
+  const hechas = [...rutinas.filter((o) => o.hecha), ...comprometidas.filter((t) => t.estado === 'completada').sort((a, b) => (b.completada || 0) - (a.completada || 0))];
+  // Línea de hora: arriba lo que ya pasó, justo debajo lo que está en curso, después lo pendiente.
+  const lugar = (t) => A.lugarEnElDia(t, E.cuenta);
+  const pasadas = pendientes.filter((t) => lugar(t) === 'pasado');
+  const ordenados = [...pendientes.filter((t) => lugar(t) === 'curso'), ...pendientes.filter((t) => lugar(t) === 'pendiente')];
+  return { pendientes: ordenados, pasadas, hechas, camino };
 }
 
 function tiempoHoy(tareaId) {
@@ -101,7 +107,7 @@ let ordenable = null;
 
 function render() {
   if (arrastrando) return; // se redibuja al soltar
-  const { pendientes, hechas, camino } = listas();
+  const { pendientes, pasadas, hechas, camino } = listas();
   const conectadoAhora = sync.conectado();
   const textoEstado = {
     inicial: 'Preparando…',
@@ -118,15 +124,16 @@ function render() {
       : (t.tipo === 'info' ? '<span class="cuenta todo">todo el día</span>' : '');
     const termino = c?.estado === 'termino';
     const asa = '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>';
+    const curso = c?.estado === 'ahora' ? ` en-curso" style="--avance:${Math.round(A.progresoEvento(t, E.finDe) * 100)}%` : '';
     if (t.tipo === 'cita') {
-      return `<li class="tarea evento cita ${termino ? 'terminada' : ''}" data-id="${t.id}">
+      return `<li class="tarea evento cita ${termino ? 'terminada' : ''}${curso}" data-id="${t.id}">
           <div class="hora-cita"><b>${t.inicio || '—'}</b>${E.duracionTexto(t) ? `<small>${E.duracionTexto(t)}</small>` : ''}</div>
           <div class="texto"><span class="titulo">${esc(t.titulo)}</span>${camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : ''}</div>
           ${pastilla}
           ${asa}
         </li>`;
     }
-    return `<li class="tarea evento info ${termino ? 'terminada' : ''}" data-id="${t.id}">
+    return `<li class="tarea evento info ${termino ? 'terminada' : ''}${curso}" data-id="${t.id}">
         <svg class="ico-info" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
         <span class="titulo">${esc(t.titulo)}</span>
         ${t.inicio ? `<span class="hora-info">${t.inicio}</span>` : ''}
@@ -135,17 +142,52 @@ function render() {
       </li>`;
   };
 
+  const bloqueHora = (t) => {
+    if (!t.hora) return '';
+    const e = A.estadoHora(t);
+    return `<div class="hora-cita hora-tarea ${e ? e.estado : ''}"><b>${t.hora}</b>${t.horaFin ? `<small>${A.duracion(t.hora, t.horaFin)}</small>` : ''}</div>`;
+  };
+  const pastillaHora = (t) => {
+    const e = t.hora && A.estadoHora(t);
+    return e && e.texto ? `<span class="cuenta ${e.estado === 'curso' ? 'ahora' : e.estado}" data-cuenta-hora="${t.id}">${e.texto.replace('atrasada ', '+').replace('quedan ', '')}</span>` : '';
+  };
+  const asaHtml = '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>';
+  const filaRutina = (o, hecha) => {
+    const e = o.hora ? A.estadoHora(o) : null;
+    const curso = e?.estado === 'curso' ? ` en-curso" style="--avance:${Math.round(e.progreso * 100)}%` : '';
+    if (o.clase === 'bloque') {
+      return `<li class="tarea rutina-bloque ${e?.estado === 'termino' ? 'terminada' : ''}${curso}" data-id="${o.id}">
+          ${bloqueHora(o)}
+          <div class="texto"><span class="titulo">🔁 ${esc(o.titulo)}</span>${camino(o) ? `<span class="camino">${esc(camino(o))}</span>` : ''}</div>
+          ${pastillaHora(o)}
+          ${asaHtml}
+        </li>`;
+    }
+    return `<li class="tarea ${hecha ? 'hecha' : ''}${curso}" data-id="${o.id}">
+        ${hecha ? '' : asaHtml}
+        <button class="caja ${hecha ? 'marcada' : ''}" data-a="tildarRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" aria-label="${hecha ? 'Marcar como no hecha' : 'Hecha'}">${hecha ? '✓' : ''}</button>
+        ${hecha ? '' : bloqueHora(o)}
+        <div class="texto"><span class="titulo">${esc(o.titulo)} <span class="mini-rutina">🔁</span></span>${camino(o) ? `<span class="camino">${esc(camino(o))}</span>` : ''}</div>
+        ${hecha ? '' : pastillaHora(o)}
+      </li>`;
+  };
+
   const fila = (t, hecha) => {
+    if (t.virtual) return filaRutina(t, hecha);
     if (E.esEvento(t)) return filaEvento(t);
     const corriendo = timer && timer.tareaId === t.id;
     const tiempo = tiempoHoy(t.id);
-    return `<li class="tarea ${hecha ? 'hecha' : ''} ${corriendo ? 'corriendo' : ''}" data-id="${t.id}">
+    const eh = !hecha && t.hora ? A.estadoHora(t) : null;
+    const curso = eh?.estado === 'curso' ? ` en-curso" style="--avance:${Math.round(eh.progreso * 100)}%` : '';
+    return `<li class="tarea ${hecha ? 'hecha' : ''} ${corriendo ? 'corriendo' : ''}${curso}" data-id="${t.id}">
         ${hecha ? '' : '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>'}
         <button class="caja ${hecha ? 'marcada' : ''}" data-a="tildar" data-id="${t.id}" aria-label="${hecha ? 'Marcar como pendiente' : 'Completar'}">${hecha ? '✓' : ''}</button>
+        ${hecha ? '' : bloqueHora(t)}
         <div class="texto">
           <span class="titulo">${esc(t.titulo)}</span>
           ${camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : ''}
         </div>
+        ${hecha ? '' : pastillaHora(t)}
         ${fotos(t.id).length ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" aria-label="Ver imágenes">${ICONO_IMG}${fotos(t.id).length}</button>` : ''}
         ${hecha
           ? (tiempo ? `<span class="tiempo-fijo">${duracion(tiempo)}</span>` : '')
@@ -181,6 +223,8 @@ function render() {
       </button>
     </header>
     ${cuerpo}
+    ${pasadas.length ? `<ul class="lista pasadas">${pasadas.map((t) => fila(t, false)).join('')}</ul>` : ''}
+    ${datos.tareas.length ? `<div class="linea-hora" aria-label="Hora actual"><span class="lh-hora" data-hora-actual>${A.horaActual()}</span><span class="lh-raya"></span></div>` : ''}
     <ul class="lista pendientes">${pendientes.map((t) => fila(t, false)).join('') || vacio(hechas.length)}</ul>
     ${hechas.length ? `<h2 class="sub-titulo">Hechas · ${hechas.length}</h2><ul class="lista hechas">${hechas.map((t) => fila(t, true)).join('')}</ul>` : ''}
     <p class="version">v${__VERSION__}</p>
@@ -207,7 +251,7 @@ function activarArrastre() {
     onEnd: (evt) => {
       arrastrando = false;
       if (evt.oldIndex === evt.newIndex) return render();
-      const ids = [...lista.children].map((li) => li.dataset.id).filter(Boolean);
+      const ids = [...lista.children].map((li) => li.dataset.id).filter(Boolean).map((x) => (x.startsWith('r:') ? x.split(':')[1] : x));
       const ahora = Date.now();
       datos.tareas = datos.tareas.map((t) => {
         const i = ids.indexOf(t.id);
@@ -221,6 +265,14 @@ function activarArrastre() {
 }
 
 // La cuenta regresiva de citas e informaciones se actualiza cada 30 segundos.
+// Si algo pasó arriba de la línea de hora o entró en curso, se redibuja.
+let firmaLinea = '';
+const calcularFirma = () => { const l = listas(); return `${l.pasadas.map((t) => t.id).join(',')}|${l.pendientes.map((t) => `${t.id}:${t.hora ? A.estadoHora(t)?.estado : E.cuenta(t)?.estado || ''}`).join(',')}`; };
+setInterval(() => {
+  document.querySelectorAll('[data-hora-actual]').forEach((el) => { el.textContent = A.horaActual(); });
+  const f = calcularFirma();
+  if (f !== firmaLinea && !arrastrando && !document.getElementById('visor')) { firmaLinea = f; render(); }
+}, 30_000);
 setInterval(() => {
   document.querySelectorAll('[data-cuenta]').forEach((el) => {
     const t = datos.tareas.find((x) => x.id === el.dataset.cuenta);
@@ -309,6 +361,17 @@ const acciones = {
     const completar = t.estado !== 'completada';
     if (completar && timer?.tareaId === id) detenerTimer();
     cambiar(id, completar ? { estado: 'completada', completada: Date.now() } : { estado: 'activa', completada: null });
+    guardarLocal();
+    render();
+    sincronizar();
+  },
+  tildarRutina: ({ id, dia }) => {
+    const r = tarea(id);
+    if (!r) return;
+    const registro = { ...(r.registro || {}) };
+    if (registro[dia] === 'hecha') delete registro[dia];
+    else registro[dia] = 'hecha';
+    cambiar(id, { registro });
     guardarLocal();
     render();
     sincronizar();

@@ -803,3 +803,59 @@ body.arrastrando-tarea .dia-tira[data-v] { outline: 1px dashed var(--borde); out
 .logro-txt span { font-size: 0.76rem; color: var(--suave); }
 .logro-fecha { font-size: 0.74rem; color: #34d399; white-space: nowrap; }
 .logro-reabrir { font-size: 0.72rem; padding: 2px 8px; border-radius: 6px; }
+
+/* ---------- Hora en tareas ---------- */
+.sd-horas { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 0.8rem; color: var(--suave); }
+.sd-horas input { font: inherit; color: var(--texto); background: var(--fondo); border: 1px solid var(--borde); border-radius: 7px; padding: 3px 5px; color-scheme: dark light; }
+.sd-sin-hora { margin-left: auto; font-size: 0.72rem; padding: 2px 8px; border-radius: 6px; }
+.sd-ayuda.chica { font-size: 0.7rem; margin: 4px 0 0; }
+.f2-hora { width: 50px; flex-shrink: 0; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; border-right: 1px solid var(--borde); margin: -7px 0; padding-right: 8px; color: var(--acento); }
+.f2-hora b { font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+.f2-hora small { font-size: 0.66rem; color: var(--suave); }
+.f2-hora.atrasada { color: #f0b45a; }
+.cuenta-hora { font-size: 0.7rem; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--borde); color: var(--suave); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cuenta-hora.pronto { color: var(--acento); border-color: var(--acento); }
+.cuenta-hora.curso { color: #fff; background: var(--acento); border-color: var(--acento); }
+.cuenta-hora.atrasada { color: #f0b45a; border-color: #6b4a1c; }
+.item.fila2.con-hora.curso, .item.rutina-bloque.curso, .evento.en-curso { position: relative; overflow: hidden; }
+.item.fila2.con-hora.curso::after, .item.rutina-bloque.curso::after, .evento.en-curso::after { content: ''; position: absolute; left: 0; right: 0; top: var(--avance, 30%); height: 2px; background: #ff5a5f; box-shadow: 0 0 0 1px rgb(255 90 95 / 0.2); pointer-events: none; }
+
+/* ---------- Rutinas ---------- */
+.chip-rutina { display: inline-grid; place-items: center; color: var(--suave); }
+.chip-rutina svg { width: 12px; height: 12px; }
+.mini-boton svg { width: 13px; height: 13px; }
+.rutinas { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 2px; }
+.rutina { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--borde); border-radius: 8px; background: color-mix(in srgb, var(--acento) 5%, transparent); }
+.ru-ico { color: var(--acento); display: inline-grid; place-items: center; flex-shrink: 0; }
+.ru-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ru-regla { font-size: 0.72rem; color: var(--suave); }
+.ru-acciones { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.ru-regla-btn { font-size: 0.72rem; padding: 2px 8px; border-radius: 6px; }
+.rutina .ru-acciones .ico { opacity: 0; } .rutina:hover .ru-acciones .ico { opacity: 1; }
+.item.rutina-bloque { display: flex; align-items: center; gap: 10px; height: 56px; box-sizing: border-box; padding: 7px 8px 7px 10px; border: 1px dashed color-mix(in srgb, var(--acento) 45%, var(--borde)); background: color-mix(in srgb, var(--acento) 7%, transparent); border-radius: 10px; }
+.rb-ico { color: var(--acento); display: inline-grid; place-items: center; }
+.rb-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.rb-texto .item-texto { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.rb-obj .chip-raiz { font-size: 0.72rem; padding: 1px 7px; }
+.item.rutina-bloque.termino { opacity: 0.45; }
+.mover-rutina { position: relative; }
+.mover-rutina input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.regla-rutina { width: 300px; }
+.rr-grupo { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; font-size: 0.84rem; }
+.rr-opc { display: flex; align-items: center; gap: 6px; }
+.rr-num { width: 46px; font: inherit; color: var(--texto); background: var(--fondo); border: 1px solid var(--borde); border-radius: 6px; padding: 1px 4px; }
+.rr-dias { display: flex; gap: 4px; padding-left: 22px; }
+.rr-dia input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.rr-dia span { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--borde); font-size: 0.74rem; cursor: pointer; }
+.rr-dia input:checked + span { background: var(--acento); border-color: var(--acento); color: #fff; }
+.rr-clase { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 0.82rem; }
+.rr-clase small { color: var(--suave); }
+
+/* ---------- Línea de hora ---------- */
+.linea-hora { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; }
+.lh-hora { font-size: 0.72rem; font-weight: 700; color: #ff5a5f; font-variant-numeric: tabular-nums; }
+.lh-raya { flex: 1; height: 2px; background: #ff5a5f; border-radius: 2px; position: relative; }
+.lh-raya::before { content: ''; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: #ff5a5f; }
+.linea-hora .boton-pasadas { flex-shrink: 0; }
+.pasadas-hoy { margin-bottom: 4px; }
+.pasadas-hoy > .item { opacity: 0.55; }

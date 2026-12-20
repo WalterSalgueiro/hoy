@@ -1,0 +1,130 @@
+// Horas reservadas, rutinas y la línea de hora actual. Lo comparten el tablero y el celular.
+//
+// Tarea con hora: además de "compromiso" (el día) tiene "hora" ('HH:MM') y, opcionalmente, "horaFin".
+//   Solo inicio = un momento; inicio y fin = un bloque.
+// Rutina: un registro con estado 'rutina' y el campo "regla":
+//   { frecuencia: 'diaria' | 'semanal' | 'cadaN' | 'mensual', dias: [0..6], cada: n, diaMes: n,
+//     desde: 'AAAA-MM-DD', clase: 'tilde' | 'bloque' }
+//   más "hora" y "horaFin" opcionales, y "registro": { 'AAAA-MM-DD': 'hecha' | 'salteada' | { movida: 'AAAA-MM-DD' } }.
+//   Cada día que toca genera una ocurrencia (no se guarda como tarea). Si un día no se hace, se pierde.
+
+const aMs = (fecha, hhmm) => new Date(`${fecha}T${hhmm}:00`).getTime();
+const diaSemana = (iso) => new Date(`${iso}T12:00`).getDay(); // 0 = domingo
+const diasEntre = (a, b) => Math.round((new Date(`${b}T12:00`) - new Date(`${a}T12:00`)) / 864e5);
+
+export const LETRAS = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
+
+// ¿Le toca a la rutina el día iso, según su regla? (sin contar salteos ni movidas)
+function tocaPorRegla(r, iso) {
+  const g = r.regla || { frecuencia: 'diaria' };
+  const desde = g.desde || (r.creada ? new Date(r.creada - new Date(r.creada).getTimezoneOffset() * 60000).toISOString().slice(0, 10) : iso);
+  if (iso < desde) return false;
+  switch (g.frecuencia) {
+    case 'semanal': return (g.dias || []).includes(diaSemana(iso));
+    case 'cadaN': return diasEntre(desde, iso) % Math.max(1, Number(g.cada) || 1) === 0;
+    case 'mensual': return Number(iso.slice(8, 10)) === Number(g.diaMes || 1);
+    default: return true;
+  }
+}
+
+export function tocaRutina(r, iso) {
+  const reg = r.registro || {};
+  const propio = reg[iso];
+  const movidaAqui = Object.values(reg).some((v) => v && typeof v === 'object' && v.movida === iso);
+  if (movidaAqui) return true;
+  if (propio === 'salteada' || (propio && typeof propio === 'object' && propio.movida)) return false;
+  return tocaPorRegla(r, iso);
+}
+
+// Ocurrencias de rutinas para un día: objetos de solo lectura que se dibujan como tareas.
+export function ocurrencias(tareas, iso) {
+  return tareas
+    .filter((r) => r.estado === 'rutina' && tocaRutina(r, iso))
+    .map((r) => ({
+      id: `r:${r.id}:${iso}`,
+      rutinaId: r.id,
+      virtual: true,
+      titulo: r.titulo,
+      padreId: r.padreId,
+      fecha: iso,
+      compromiso: iso,
+      hora: r.hora || null,
+      horaFin: r.horaFin || null,
+      clase: r.regla?.clase || 'tilde',
+      hecha: (r.registro || {})[iso] === 'hecha',
+      ordenHoy: r.ordenHoy ?? null,
+      creada: r.creada || 0,
+      estado: 'activa',
+    }));
+}
+
+// Texto corto de la regla: "L-M-V · 07:00–08:00 · solo bloque".
+export function resumenRegla(r) {
+  const g = r.regla || { frecuencia: 'diaria' };
+  let cada = 'Todos los días';
+  if (g.frecuencia === 'semanal') cada = (g.dias || []).length ? [1, 2, 3, 4, 5, 6, 0].filter((d) => g.dias.includes(d)).map((d) => LETRAS[d]).join('-') : 'Sin días';
+  if (g.frecuencia === 'cadaN') cada = `Cada ${g.cada || 1} días`;
+  if (g.frecuencia === 'mensual') cada = `El ${g.diaMes || 1} de cada mes`;
+  const hora = r.hora ? ` · ${r.hora}${r.horaFin ? `–${r.horaFin}` : ''}` : '';
+  return `${cada}${hora}${g.clase === 'bloque' ? ' · solo bloque' : ''}`;
+}
+
+export function duracion(hora, horaFin) {
+  if (!hora || !horaFin) return '';
+  const min = Math.round((aMs('2000-01-01', horaFin) - aMs('2000-01-01', hora)) / 60000);
+  if (min <= 0) return '';
+  const h = Math.floor(min / 60), r = min % 60;
+  return h ? (r ? `${h} h ${r}` : `${h} h`) : `${min} min`;
+}
+
+function lapso(ms) {
+  const m = Math.max(1, Math.ceil(ms / 60000));
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? `${h} h ${r} min` : `${h} h`;
+}
+
+// Estado de una tarea u ocurrencia con hora, en su día.
+//   futuro / pronto (últimos 30 min) · curso (dentro del bloque) · atrasada (pasó sin tildarse) · termino (bloque sin tilde)
+//   progreso: 0–1 dentro del bloque.
+export function estadoHora(t, ahora = Date.now()) {
+  const dia = t.compromiso || t.fecha;
+  if (!t.hora || !dia) return null;
+  const ini = aMs(dia, t.hora);
+  const fin = t.horaFin ? aMs(dia, t.horaFin) : ini;
+  const sinTilde = t.clase === 'bloque';
+  if (ahora < ini) {
+    const falta = ini - ahora;
+    return { estado: falta <= 30 * 60000 ? 'pronto' : 'futuro', texto: `en ${lapso(falta)}`, ini, fin };
+  }
+  if (ahora < fin) return { estado: 'curso', texto: `quedan ${lapso(fin - ahora)}`, progreso: (ahora - ini) / (fin - ini), ini, fin };
+  if (sinTilde) return { estado: 'termino', texto: '', ini, fin };
+  return { estado: 'atrasada', texto: `atrasada ${lapso(ahora - fin)}`, ini, fin };
+}
+
+// Para la línea de hora: ¿ya pasó (va arriba), está en curso (justo debajo) o está pendiente?
+// Arriba solo van las citas, franjas y rutinas solo bloque que terminaron. Las tareas sin tildar siempre quedan debajo.
+export function lugarEnElDia(t, cuentaEvento, ahora = Date.now()) {
+  if (t.tipo === 'cita' || t.tipo === 'info') {
+    const c = cuentaEvento(t, ahora);
+    if (!c) return 'pendiente';
+    if (c.estado === 'termino') return 'pasado';
+    if (c.estado === 'ahora') return 'curso';
+    return 'pendiente';
+  }
+  const e = estadoHora(t, ahora);
+  if (!e) return 'pendiente';
+  if (e.estado === 'termino') return 'pasado';
+  if (e.estado === 'curso') return 'curso';
+  return 'pendiente';
+}
+
+// Progreso (0–1) de una cita o franja en curso.
+export function progresoEvento(t, finDe, ahora = Date.now()) {
+  if (!t.inicio) return 0;
+  const ini = aMs(t.fecha, t.inicio);
+  const fin = finDe(t);
+  return fin > ini ? Math.min(1, Math.max(0, (ahora - ini) / (fin - ini))) : 0;
+}
+
+export const horaActual = () => new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });

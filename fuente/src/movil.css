@@ -143,3 +143,17 @@ code { background: var(--acento-claro); padding: 1px 5px; border-radius: 4px; }
 .franja-prueba a, .franja-prueba button { color: #fff1dc; font-weight: 600; font-size: 0.8rem; padding: 4px 10px; border-radius: 7px; border: 1px solid #ffd59a66; background: transparent; text-decoration: none; cursor: pointer; }
 .franja-prueba a:hover, .franja-prueba button:hover { background: #ffd59a22; }
 .franja-prueba { margin: 8px 12px; }
+
+/* ---------- Horas, rutinas y línea de hora ---------- */
+.hora-tarea { color: var(--acento, #6b9bff); }
+.hora-tarea.atrasada { color: #f0b45a; }
+.cuenta.atrasada { color: #f0b45a; border-color: #6b4a1c; }
+.mini-rutina { font-size: 0.8em; opacity: 0.7; }
+.tarea.rutina-bloque { border-style: dashed; }
+.tarea.en-curso { position: relative; overflow: hidden; }
+.tarea.en-curso::after { content: ''; position: absolute; left: 0; right: 0; top: var(--avance, 30%); height: 2px; background: #ff5a5f; pointer-events: none; }
+.linea-hora { display: flex; align-items: center; gap: 8px; margin: 6px 14px 8px; }
+.lh-hora { font-size: 0.75rem; font-weight: 700; color: #ff5a5f; font-variant-numeric: tabular-nums; }
+.lh-raya { flex: 1; height: 2px; background: #ff5a5f; border-radius: 2px; position: relative; }
+.lh-raya::before { content: ''; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: #ff5a5f; }
+.lista.pasadas .tarea { opacity: 0.5; }
