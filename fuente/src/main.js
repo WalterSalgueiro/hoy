@@ -2970,8 +2970,9 @@ const acciones = {
     const clave = claves.at(-1);
     if (state.abiertos.has(clave)) enfocar(claves.slice(0, -1));
     else enfocar(claves);
-    // Con el foco puesto, el cursor queda listo para agregarle tareas.
-    render().then(() => state.foco && document.querySelector('.enfocado > .obj-cuerpo .mini-form input')?.focus());
+    // Desplegar no mueve el cursor al campo de nueva tarea: así se puede seguir navegando con el teclado.
+    if (document.activeElement?.matches?.('input, textarea')) document.activeElement.blur();
+    render().then(() => marcarSeleccion());
   },
   compromiso: async ({ id }, el) => {
     const t = porId(id);
