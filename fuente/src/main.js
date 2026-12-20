@@ -391,7 +391,7 @@ function item(t, { check = true, referencia = '', conChip = false } = {}) {
       ${conChip ? chipObjetivo(t) : ''}
       ${datos.imagenes?.[t.id] ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes" aria-label="Ver ${datos.imagenes[t.id]} imagen${datos.imagenes[t.id] === 1 ? '' : 'es'}">${ICONO.imagen}${datos.imagenes[t.id]}</button>` : ''}
       ${marcasDisponibilidad(t, true)}
-      ${!hecha && t.estado === 'activa' && t.compromiso > L.hoyISO() && !(referencia && t.compromiso === diaVista()) ? `<button class="chip-plan" data-a="dia" data-v="${t.compromiso}" title="Planificada para el ${esc(nombreDia(t.compromiso).toLowerCase())}">${ICONO.calendario}${fechaDesde(t.compromiso)}</button>` : ''}
+      ${!hecha && t.estado === 'activa' && t.compromiso > L.hoyISO() && !(conChip && t.compromiso === diaVista()) ? `<button class="chip-plan" data-a="dia" data-v="${t.compromiso}" title="Planificada para el ${esc(nombreDia(t.compromiso).toLowerCase())}">${ICONO.calendario}${fechaDesde(t.compromiso)}</button>` : ''}
       ${vence}
       ${hoy ? botonHoy : ''}
       <span class="acciones-item">${hoy ? '' : botonHoy}${botonDiferir(t)}${botonesEdicion(t, false)}</span>
