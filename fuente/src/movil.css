@@ -197,3 +197,4 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 /* Marca de superposición junto a la cuenta */
 .marca-choque { display: inline-grid; place-items: center; width: 20px; height: 20px; margin: 0; border-radius: 50%; flex-shrink: 0; background: rgb(245 165 36 / 0.14); border: 1px solid rgb(245 165 36 / 0.45); color: #f5a524; font-size: 0.66rem; line-height: 1; align-self: center; }
 .tarea .texto { overflow: hidden; } .tarea .titulo { overflow-wrap: anywhere; }
+.tarea:not(.evento) .cuenta.ahora { background: var(--acento, #6b9bff); }
