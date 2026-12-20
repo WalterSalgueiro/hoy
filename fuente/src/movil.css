@@ -252,3 +252,17 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 .fondo-borrar { position: absolute; left: 0; right: 0; z-index: 0; display: flex; justify-content: flex-end; align-items: stretch; border-radius: 14px; background: #dc2626; overflow: hidden; }
 .fondo-borrar button { border: 0; background: transparent; color: #fff; font: inherit; font-weight: 700; font-size: 0.9rem; padding: 0 18px; width: 96px; }
 .lista > .tarea { -webkit-user-select: none; user-select: none; }
+
+/* ---------- Agregar (+) ---------- */
+.cab .agregar { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 1px solid var(--acento); background: transparent; color: var(--acento); font-size: 1.25rem; line-height: 1; display: inline-grid; place-items: center; margin-left: 4px; }
+.chips-agregar { display: flex; gap: 6px; }
+.chip-ag { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--borde); background: transparent; color: var(--suave); font: inherit; font-size: 0.85rem; }
+.chip-ag.on { border-color: var(--acento); color: var(--acento); background: var(--acento-claro); font-weight: 600; }
+.chip-ag.on[data-tipo="cita"] { border-color: var(--cita); color: var(--cita); background: var(--cita-fondo); }
+.chip-ag.on[data-tipo="info"] { border-color: var(--info); color: var(--info); background: var(--info-fondo); }
+.hoja-input { font: inherit; font-size: 1rem; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--borde); background: var(--fondo); color: inherit; }
+.sug-frec-movil { display: flex; flex-direction: column; gap: 6px; }
+.sug-frec-movil:empty { display: none; }
+.sf-movil { display: flex; align-items: center; gap: 8px; text-align: left; padding: 9px 12px; border-radius: 10px; border: 1px solid #f5c451; background: transparent; color: inherit; font: inherit; font-size: 0.9rem; }
+.sf-movil span { color: #e0a800; } .sf-movil small { color: var(--suave); margin-left: auto; font-size: 0.75rem; }
+.horas-ag[hidden] { display: none; }

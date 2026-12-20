@@ -235,6 +235,7 @@ function render() {
     <header class="cab">
       <h1>Hoy</h1>
       <span class="fecha">${fechaCorta()}</span>
+      ${conectadoAhora ? '<button class="agregar" data-a="agregar" aria-label="Agregar" title="Agregar">+</button>' : ''}
       ${pendientes.filter((t) => !E.esEvento(t)).length ? `<span class="contador">${pendientes.filter((t) => !E.esEvento(t)).length}</span>` : ''}
       ${conectadoAhora && pendientes.length > 1 ? `<button class="ver-huecos ${verHuecos ? 'on' : ''}" data-a="verHuecos" aria-label="${verHuecos ? 'Ocultar' : 'Mostrar'} huecos libres" aria-pressed="${verHuecos}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="3" width="16" height="5" rx="1.5"/><path d="M4 12h2M9 12h2M14 12h2M19 12h1"/><rect x="4" y="16" width="16" height="5" rx="1.5"/></svg></button><button class="orden-hora ${hz?.desordenado ? 'sugerido' : ''}" data-a="ordenarPorHora" aria-label="Ordenar por hora" title="Ordenar por hora">⇅</button>` : ''}
       <button class="estado ${estado}" data-a="${conectadoAhora ? 'refrescar' : 'conectar'}" title="${esc(textoEstado)}" aria-label="${esc(textoEstado)}">
@@ -419,6 +420,86 @@ function detenerTimer() {
   timer = null;
 }
 
+// ---------- Agregar (botón +) ----------
+// Tarea para hoy (en Tareas sueltas), cita o información de hoy. Con sugerencia de frecuentes.
+const normal = (x) => (x || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+function agregarMovil(nuevos, cambios = []) {
+  const antes = datos.tareas;
+  const ahora = Date.now();
+  const porCambio = new Map(cambios.map((c) => [c.id, c]));
+  datos.tareas = [...datos.tareas.map((t) => (porCambio.has(t.id) ? { ...t, ...porCambio.get(t.id), actualizada: ahora } : t)), ...nuevos.map((n) => ({ creada: ahora, actualizada: ahora, completada: null, notas: '', ...n }))];
+  guardarLocal(); render(); sincronizar();
+  avisoMovil('Agregada', () => {
+    const ids = new Set(nuevos.map((n) => n.id));
+    // Deshacer: la nueva queda descartada (así también se borra en la compu al sincronizar) y los cambios vuelven atrás.
+    const previo = new Map(antes.map((t) => [t.id, t]));
+    datos.tareas = datos.tareas.map((t) => (ids.has(t.id) ? { ...t, estado: 'descartada', actualizada: Date.now() } : porCambio.has(t.id) ? { ...previo.get(t.id), actualizada: Date.now() } : t));
+    guardarLocal(); render(); sincronizar();
+  });
+}
+function abrirAgregar() {
+  document.getElementById('hoja-agregar')?.remove();
+  let tipo = 'tarea';
+  const hoy = hoyISO();
+  const el = document.createElement('div');
+  el.id = 'hoja-agregar';
+  el.className = 'hoja-fondo';
+  el.innerHTML = `<form class="hoja">
+      <p class="hoja-titulo">Agregar para hoy</p>
+      <div class="chips-agregar">${[['tarea', 'Tarea'], ['cita', 'Cita'], ['info', 'Información']].map(([v, t]) => `<button type="button" class="chip-ag ${v === 'tarea' ? 'on' : ''}" data-tipo="${v}">${t}</button>`).join('')}</div>
+      <input name="titulo" class="hoja-input" placeholder="¿Qué hay que hacer?" autocomplete="off" enterkeyhint="done" />
+      <div class="sug-frec-movil"></div>
+      <div class="hoja-fila horas-ag" hidden>Hora <input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="ini" aria-label="Hora de inicio" /> a <input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="fin" aria-label="Hora de fin (opcional)" /></div>
+      <div class="hoja-pie"><button type="button" data-cerrar>Cancelar</button><button type="submit" class="primario">Agregar</button></div>
+    </form>`;
+  document.body.appendChild(el);
+  const form = el.querySelector('form');
+  const sug = el.querySelector('.sug-frec-movil');
+  const cerrar = () => el.remove();
+  const frecuentes = () => datos.tareas.filter((t) => t.estado === 'frecuente').sort((a, b) => (b.usos || 0) - (a.usos || 0));
+  const nombreObj = (id) => { const o = datos.tareas.find((x) => x.id === id); return !o || o.sistema ? 'Sin ámbito' : o.titulo; };
+  form.titulo.addEventListener('input', () => {
+    const q = normal(form.titulo.value);
+    sug.innerHTML = '';
+    if (tipo !== 'tarea' || q.length < 2) return;
+    const fs = frecuentes().filter((f) => normal(f.titulo).includes(q)).sort((a, b) => normal(b.titulo).startsWith(q) - normal(a.titulo).startsWith(q)).slice(0, 3);
+    sug.innerHTML = fs.map((f) => `<button type="button" class="sf-movil" data-frec="${f.id}"><span>★</span><b>${esc(f.titulo)}</b><small>${esc(nombreObj(f.padreId))}</small></button>`).join('');
+  });
+  el.addEventListener('click', (e) => {
+    if (e.target === el || e.target.closest('[data-cerrar]')) return cerrar();
+    const ch = e.target.closest('[data-tipo]');
+    if (ch) {
+      tipo = ch.dataset.tipo;
+      el.querySelectorAll('.chip-ag').forEach((c) => c.classList.toggle('on', c === ch));
+      el.querySelector('.horas-ag').hidden = tipo === 'tarea';
+      form.titulo.placeholder = tipo === 'tarea' ? '¿Qué hay que hacer?' : tipo === 'cita' ? 'Nueva cita (por ejemplo, Dentista)' : 'Nueva información (por ejemplo, Boca – River)';
+      sug.innerHTML = '';
+      return form.titulo.focus();
+    }
+    const fb = e.target.closest('[data-frec]');
+    if (fb) {
+      const f = datos.tareas.find((x) => x.id === fb.dataset.frec);
+      const destino = datos.tareas.find((x) => x.id === f.padreId && x.estado === 'activa') ? f.padreId : 'sueltas';
+      cerrar();
+      agregarMovil([{ id: nuevoId(), titulo: f.titulo, estado: 'activa', padreId: destino, origen: f.id, compromiso: hoy }], [{ id: f.id, usos: (f.usos || 0) + 1 }]);
+    }
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const titulo = form.titulo.value.trim();
+    if (!titulo) return form.titulo.focus();
+    if (tipo === 'tarea') { cerrar(); return agregarMovil([{ id: nuevoId(), titulo, estado: 'activa', padreId: 'sueltas', compromiso: hoy }]); }
+    const ini = normHora(form.ini.value) || null, fin = normHora(form.fin.value) || null;
+    if (tipo === 'cita' && !ini) { form.ini.focus(); form.ini.classList.add('invalida'); return; }
+    if (ini && fin && fin <= ini) { form.fin.focus(); form.fin.classList.add('invalida'); return; }
+    cerrar();
+    agregarMovil([{ id: nuevoId(), titulo, tipo, estado: 'activa', padreId: null, fecha: hoy, inicio: ini, fin: ini ? fin : null }]);
+  });
+  // Enter en el título de una cita o información pasa a la hora en vez de guardar sin hora.
+  form.titulo.addEventListener('keydown', (e) => { if (e.key === 'Enter' && tipo !== 'tarea' && !form.ini.value) { e.preventDefault(); form.ini.focus(); } });
+  form.titulo.focus();
+}
+
 // ---------- Eliminar deslizando hacia la izquierda ----------
 // Tareas, citas e informaciones (no rutinas). Muestra un botón "Eliminar" detrás de la fila; con Deshacer.
 let deslizando = null;
@@ -497,6 +578,7 @@ const acciones = {
     }
   },
   refrescar: () => sincronizar(),
+  agregar: () => abrirAgregar(),
   verHuecos: () => { verHuecos = !verHuecos; try { localStorage.setItem('verHuecos', verHuecos ? '1' : '0'); } catch {} render(); },
   // Orden rápido: lo que tiene hora arriba por hora de inicio; el resto queda como estaba. Con "Deshacer".
   ordenarPorHora: () => {
