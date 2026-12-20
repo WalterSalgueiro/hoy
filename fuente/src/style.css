@@ -1149,3 +1149,30 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .hz-hueco.on { border-style: solid; border-color: #6fbf8f; background: rgb(111 191 143 / 0.08); }
 .hz-hueco b { color: #6fbf8f; font-variant-numeric: tabular-nums; }
 .selector-desde.horario { width: 320px; }
+
+/* ---------- Tarjetas de objetivos más limpias ---------- */
+.anillo-crit { display: inline-grid; place-items: center; cursor: help; }
+.anillo-crit .aro-fondo { fill: none; stroke: rgb(52 211 153 / 0.22); stroke-width: 2.4; }
+.anillo-crit .aro { fill: none; stroke: #34d399; stroke-width: 2.4; stroke-linecap: round; }
+.anillo-crit.completo .aro-fondo { fill: rgb(52 211 153 / 0.18); }
+.obj-meta { display: inline-flex; align-items: center; gap: 6px; }
+/* ✓ y 📌 solo al pasar el mouse o con la fila seleccionada (salvo sugerido / fijado) */
+.obj-cab .completar-obj:not(.sugerido):not(.confirmar), .obj-cab .fijar:not(.on) { opacity: 0; transition: opacity 0.15s; }
+.obj-cab:hover .completar-obj, .obj-cab.seleccionada .completar-obj, .obj-cab:focus-within .completar-obj,
+.obj-cab:hover .fijar, .obj-cab.seleccionada .fijar, .obj-cab:focus-within .fijar { opacity: 1; }
+/* Subobjetivos como filas sin caja, con línea de árbol */
+.obj-cuerpo .objetivo.anidado { border: 0; border-left: 1.5px solid var(--borde); border-radius: 0; background: transparent; margin: 2px 0 2px 6px; }
+.obj-cuerpo .objetivo.anidado:hover { border-left-color: var(--violeta); }
+.obj-cuerpo .objetivo.anidado > .obj-cab { padding: 5px 6px; }
+.obj-cuerpo .objetivo.anidado.abierto { border-left-color: color-mix(in srgb, var(--violeta) 55%, transparent); }
+/* Pie: "+ Agregar tarea" y un "+ ▾" con el resto */
+.mini-form { flex-wrap: wrap; }
+.mini-mas { font-weight: 600; }
+.mini-mas.on { border-color: var(--violeta); color: var(--violeta); }
+.mini-menu { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.mini-menu[hidden] { display: none; }
+/* El resultado se indica con un ◎ tenue en lugar del subrayado punteado */
+.con-resultado { text-decoration: none; }
+.obj-titulo.con-resultado::after { content: '◎'; margin-left: 6px; font-size: 0.72em; color: var(--suave); opacity: 0.7; vertical-align: 1px; }
+.mini-menu:not([hidden]) { flex-basis: 100%; order: 3; justify-content: flex-end; }
+.obj-cab .obj-meta { flex-direction: row !important; flex-wrap: nowrap; align-items: center; }

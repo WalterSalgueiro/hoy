@@ -189,18 +189,31 @@ export function huecos(items, esEvento, { desde = 360, hasta = 1439 } = {}) {
   const res = { arriba: null, despues: new Map(), desordenado };
   if (desordenado) return res; // sin bloques con hora, todo el resto de la jornada es un solo hueco
   let cursor = desde, ultimo = -1;
-  const nuevo = (a, b) => (b - a >= MIN_HUECO ? { ini: aHHMM(a), fin: aHHMM(b), min: b - a, finJornada: b === hasta } : null);
+  // Los momentos (sin fin) no restan tiempo, pero dividen la fila del hueco para respetar el orden del reloj.
+  const puntos = conHora.filter((x) => !fin(x.t)).map((x) => ({ i: x.i, m: aMin(ini(x.t)) }));
+  const poner = (x, y, despues) => {
+    if (y - x < MIN_HUECO) return;
+    const h = { ini: aHHMM(x), fin: aHHMM(y), min: y - x, finJornada: y === hasta };
+    if (despues < 0) { if (!res.arriba) res.arriba = h; } else if (!res.despues.has(despues)) res.despues.set(despues, h);
+  };
+  const colocar = (a, b, despues) => {
+    if (b <= a) return;
+    let inicio = a, tras = despues;
+    for (const p of puntos.filter((q) => q.m >= a && q.m < b && q.i > despues).sort((q, r) => q.m - r.m)) {
+      poner(inicio, p.m, tras);
+      inicio = p.m; tras = p.i;
+    }
+    poner(inicio, b, tras);
+  };
   for (const { t, i } of conHora) {
     const f = fin(t);
     if (!f) continue; // puntual: no ocupa
     const a = aMin(ini(t)), b = aMin(f);
-    const h = nuevo(cursor, Math.min(a, hasta));
-    if (h) { if (ultimo < 0) res.arriba = h; else res.despues.set(ultimo, h); }
+    colocar(cursor, Math.min(a, hasta), ultimo);
     cursor = Math.max(cursor, b);
     ultimo = i;
   }
-  const h = nuevo(cursor, hasta);
-  if (h) { if (ultimo < 0) res.arriba = h; else res.despues.set(ultimo, h); }
+  colocar(cursor, hasta, ultimo);
   return res;
 }
 export const duracionTexto = (min) => { const h = Math.floor(min / 60), m = min % 60; return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`; };

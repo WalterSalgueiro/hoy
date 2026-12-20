@@ -835,8 +835,8 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
         </div>
         <div class="obj-meta">
           ${o.hasta ? `<span class="chip-objetivo">${ICONO.objetivo}${fechaCorta(o.hasta)}</span>` : ''}
-          ${!o.ambito && criteriosDe(o).length ? `<span class="contador-crit" title="Criterios de logro cumplidos">✓ ${criteriosDe(o).filter((c) => criterioHecho(o, c.txt)).length}/${criteriosDe(o).length}</span>` : ''}
-          ${abierto || !(hechas + pendientes) ? '' : `<span class="contador-obj" title="${hechas} completada${hechas === 1 ? '' : 's'} de ${hechas + pendientes}">${hechas}/${hechas + pendientes}</span>`}
+          ${!o.ambito && crits.length ? anilloCriterios(o, crits) : ''}
+          ${!(hechas + pendientes) ? '' : `<span class="contador-obj" title="${hechas} completada${hechas === 1 ? '' : 's'} de ${hechas + pendientes}">${hechas}/${hechas + pendientes}</span>`}
         </div>
         ${revelado ? `<button class="volver-fijado" data-a="volverFijado" title="Volver al subobjetivo fijado (Esc)">← ${esc(porId(state.revelado.fijo)?.titulo || 'Volver')}</button>` : ''}
         ${botonCompletar}
@@ -851,10 +851,13 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
             <div class="items lista-arrastre lista-mixta" data-lista="objetivo" data-id="${o.id}">${contenido}</div>
             <form data-form="agregarAObjetivo" data-id="${o.id}" data-ctx="${ctxHijos}" class="mini-form">
               <input id="agregar_${clave}" name="titulo" placeholder="+ Agregar tarea" autocomplete="off" />
+              <button type="button" class="mini-boton mini-mas" data-a="masOpciones" aria-expanded="false" title="Crear como rutina, frecuente, posible u objetivo">+ ▾</button>
+              <span class="mini-menu" hidden>
               <button type="button" data-a="crearRutina" class="mini-boton" title="Crear como rutina (se repite)">${ICONO.rutina}Rutina</button>
               <button type="button" data-a="abrirBanco" data-obj="${o.id}" class="mini-boton" title="Tareas frecuentes de ${esc(o.sistema ? 'Sin ámbito' : o.titulo)}">★ Frecuente</button>
               ${o.ambito ? '' : '<button type="button" data-a="crearPosible" class="mini-boton" title="Crear como tarea posible (plan B: quizás nunca haga falta)">◌ Posible</button>'}
               ${o.sistema ? '' : `<button type="button" data-a="crearSub" class="mini-boton" title="Crear como objetivo anidado">${ICONO.objetivo}Objetivo</button>`}
+              </span>
             </form>
             ${rutinas.length ? bloqueRutinas(rutinas) : ''}
             ${posibles.length ? bloquePosibles(o, posibles, verPosibles) : ''}
@@ -864,6 +867,14 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
 }
 
 // Tareas posibles: plan B dentro de su objetivo. Plegadas; no aparecen en Tareas, Hoy ni el celular.
+// Criterios del resultado: anillo chico que se llena a medida que se cumplen (el detalle va en el globo).
+function anilloCriterios(o, crits) {
+  const n = crits.filter((c) => criterioHecho(o, c.txt)).length;
+  const r = 7, l = 2 * Math.PI * r;
+  const detalle = crits.map((c) => `${criterioHecho(o, c.txt) ? '✓' : '○'} ${c.txt}`).join('\n');
+  return `<span class="anillo-crit ${n === crits.length ? 'completo' : ''}" title="Criterios cumplidos: ${n}/${crits.length}\n${esc(detalle)}" aria-label="Criterios cumplidos: ${n} de ${crits.length}"><svg viewBox="0 0 18 18" width="18" height="18"><circle cx="9" cy="9" r="${r}" class="aro-fondo"/><circle cx="9" cy="9" r="${r}" class="aro" stroke-dasharray="${(l * n) / crits.length} ${l}" transform="rotate(-90 9 9)"/></svg></span>`;
+}
+
 function bloquePosibles(o, posibles, abierto) {
   return `<div class="posibles ${abierto ? 'abierto' : ''}">
       <button type="button" class="pos-cab" data-a="verPosibles" data-id="${o.id}" aria-expanded="${abierto}">◌ ${posibles.length} posible${posibles.length === 1 ? '' : 's'}</button>
@@ -3216,6 +3227,7 @@ const acciones = {
     formularios.agregarAObjetivo({ titulo: form.titulo.value, destino: 'posible' }, form);
   },
   chipObjetivo: (_, el) => abrirChipObjetivo(el),
+  masOpciones: (_, el) => { const m = el.nextElementSibling; m.hidden = !m.hidden; el.setAttribute('aria-expanded', String(!m.hidden)); el.classList.toggle('on', !m.hidden); },
   ayudaTeclado: () => ayudaTeclado(),
   ficha: ({ id }, el) => abrirFicha(id, el),
   filtroRapido: ({ v }) => { state.filtroRapido = v; render(); },
