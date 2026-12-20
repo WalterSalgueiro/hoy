@@ -1030,3 +1030,13 @@ input[type="time"] { cursor: text; }
 /* ---------- Relleno reservado para las citas ---------- */
 .info .cuenta.pronto, .info .cuenta.ahora { background: transparent !important; color: var(--info) !important; border: 2px solid var(--info); font-weight: 700; }
 .cuenta-hora.pronto, .cuenta-hora.curso { background: transparent; color: var(--acento); border: 2px solid var(--acento); font-weight: 700; }
+
+/* ---------- Cuadro "Horario" y reprogramar ---------- */
+[data-a="horario"].f2-hora, [data-a="horario"].hora-cita { cursor: pointer; }
+[data-a="horario"].f2-hora:hover b, [data-a="horario"].hora-cita:hover b { text-decoration: underline dotted; text-underline-offset: 3px; }
+button.ico-evento.ico-horario { border: 0; background: transparent; color: inherit; padding: 0; cursor: pointer; display: inline-grid; }
+.selector-desde.horario .hz-de { font-weight: 600; color: var(--texto); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.selector-desde.horario .sd-pie { display: flex; gap: 6px; justify-content: flex-end; margin-top: 10px; }
+.selector-desde.horario .sd-pie button { padding: 5px 10px; font-size: 0.82rem; }
+.selector-desde.reprogramar { width: auto; display: flex; gap: 8px; padding: 8px; }
+.selector-desde.reprogramar button { padding: 6px 12px; border-radius: 999px; font-size: 0.85rem; white-space: nowrap; }

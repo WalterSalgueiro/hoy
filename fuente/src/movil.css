@@ -217,3 +217,20 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 /* ---------- Relleno reservado para las citas ---------- */
 .info .cuenta.pronto, .info .cuenta.ahora { background: transparent !important; color: var(--info) !important; border: 2px solid var(--info); font-weight: 700; }
 .tarea:not(.evento) .cuenta.ahora, .tarea:not(.evento) .cuenta.pronto { background: transparent !important; color: var(--acento) !important; border: 2px solid var(--acento); font-weight: 700; }
+
+/* ---------- Hoja "Horario" ---------- */
+.hora-cita[data-a="horario"] { cursor: pointer; }
+.hoja-fondo { position: fixed; inset: 0; z-index: 150; background: rgb(0 0 0 / 0.45); display: flex; align-items: flex-end; justify-content: center; }
+.hoja { width: 100%; max-width: 520px; box-sizing: border-box; background: var(--panel); border-radius: 18px 18px 0 0; padding: 16px 18px 22px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 -10px 30px rgb(0 0 0 / 0.3); }
+.hoja-titulo { margin: 0; font-weight: 700; font-size: 1.05rem; }
+.hoja-de { margin: 0; color: var(--suave); font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hoja-ayuda { margin: 0; color: var(--suave); font-size: 0.78rem; }
+.hoja-fila { display: flex; align-items: center; gap: 8px; font-size: 0.92rem; }
+.hoja-fila input { font: inherit; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--borde); background: var(--fondo); color: inherit; }
+.campo-hora { width: 5.2em; text-align: center; font-variant-numeric: tabular-nums; }
+.campo-hora.invalida { border-color: #ef4444 !important; color: #ef4444; }
+.hoja-pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.hoja-pie button { padding: 9px 14px; border-radius: 10px; border: 1px solid var(--borde); background: transparent; color: inherit; font: inherit; font-size: 0.9rem; }
+.hoja-pie .primario, .aviso-movil .primario { background: var(--acento); border-color: var(--acento); color: #fff; }
+.aviso-movil.reprogramar { gap: 8px; padding: 8px; }
+.aviso-movil.reprogramar button { white-space: nowrap; }

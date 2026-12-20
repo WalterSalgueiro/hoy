@@ -6,6 +6,7 @@ import * as sync from './sync.js';
 import Sortable from 'sortablejs';
 import * as E from './eventos.js';
 import * as A from './agenda.js';
+import { normHora } from './horas.js';
 
 const CLIENT_ID = window.APP_TAREAS_CONFIG?.googleClientId || '';
 const app = document.getElementById('app');
@@ -135,7 +136,7 @@ function render() {
     if (t.tipo === 'cita') {
       const pronto = c?.estado === 'pronto' || c?.estado === 'ahora';
       return `<li class="tarea evento cita ${termino ? 'terminada' : ''} ${pronto ? 'cita-pronto' : ''}${curso}" data-id="${t.id}">
-          <div class="hora-cita"><b>${t.inicio || '—'}</b>${E.duracionTexto(t) ? `<small>${E.duracionTexto(t)}</small>` : ''}</div>
+          <div class="hora-cita" data-a="horario" data-id="${t.id}"><b>${t.inicio || '—'}</b>${E.duracionTexto(t) ? `<small>${E.duracionTexto(t)}</small>` : ''}</div>
           <span class="ico-personas" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.9.3 5 2.6 5 5.8"/></svg></span>
           <div class="texto"><span class="titulo">${esc(t.titulo)}</span>${camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : ''}</div>
           ${marcaChoque(t.id)}${pastilla}
@@ -143,7 +144,7 @@ function render() {
         </li>`;
     }
     return `<li class="tarea evento info ${termino ? 'terminada' : ''} ${t.inicio ? 'con-hora-col' : ''}${curso}" data-id="${t.id}">
-        ${t.inicio ? `<div class="hora-cita hora-info-col"><b>${t.inicio}</b><small>${E.duracionTexto(t) || 'momento'}</small></div>` : '<svg class="ico-info" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>'}
+        ${t.inicio ? `<div class="hora-cita hora-info-col" data-a="horario" data-id="${t.id}"><b>${t.inicio}</b><small>${E.duracionTexto(t) || 'momento'}</small></div>` : '<svg class="ico-info" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>'}
         <span class="titulo">${esc(t.titulo)}</span>
         ${marcaChoque(t.id)}${pastilla}
         ${asa}
@@ -153,7 +154,7 @@ function render() {
   const bloqueHora = (t) => {
     if (!t.hora) return '';
     const e = A.estadoHora(t);
-    return `<div class="hora-cita hora-tarea ${e ? e.estado : ''}"><b>${t.hora}</b>${t.horaFin ? `<small>${A.duracion(t.hora, t.horaFin)}</small>` : ''}</div>`;
+    return `<div class="hora-cita hora-tarea ${e ? e.estado : ''}" data-a="horario" data-id="${t.id}"><b>${t.hora}</b>${t.horaFin ? `<small>${A.duracion(t.hora, t.horaFin)}</small>` : ''}</div>`;
   };
   const pastillaHora = (t) => {
     const e = t.hora && A.estadoHora(t);
@@ -275,8 +276,91 @@ function activarArrastre() {
       guardarLocal();
       render();
       sincronizar();
+      ofrecerReprogramar(evt.item.dataset.id);
     },
   });
+}
+
+// ---------- Horario (tocar la hora) y reprogramar al arrastrar ----------
+const sumarMin = (hhmm, min) => { const [h, m] = hhmm.split(':').map(Number); const x = h * 60 + m + min; return x >= 1440 || x < 0 ? null : `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
+const minEntre = (a, b) => { const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number); return h2 * 60 + m2 - (h1 * 60 + m1); };
+function horarioDe(id) {
+  if (id?.startsWith('r:')) {
+    const [, rid, iso] = id.split(':');
+    const r = datos.tareas.find((x) => x.id === rid);
+    return r && { tipo: 'rutina', id: rid, titulo: r.titulo, fecha: iso, ini: r.hora || null, fin: r.horaFin || null };
+  }
+  const t = datos.tareas.find((x) => x.id === id);
+  if (!t) return null;
+  if (E.esEvento(t)) return { tipo: t.tipo, id, titulo: t.titulo, fecha: t.fecha, ini: t.inicio || null, fin: t.fin || null };
+  return { tipo: 'tarea', id, titulo: t.titulo, fecha: t.compromiso || null, ini: t.hora || null, fin: t.horaFin || null };
+}
+function guardarHorario(h, { fecha, ini, fin }) {
+  if (ini && fin && fin <= ini) { alert('La hora de fin es anterior al inicio'); return false; }
+  if (!ini) fin = null;
+  if (h.tipo === 'cita' && !ini) { alert('Una cita necesita hora de inicio'); return false; }
+  const antes = datos.tareas.find((x) => x.id === h.id);
+  const cambios = h.tipo === 'rutina' ? { hora: ini, horaFin: fin }
+    : h.tipo === 'tarea' ? { hora: ini, horaFin: fin, compromiso: fecha || h.fecha }
+    : { fecha: fecha || h.fecha, inicio: ini, fin };
+  const reemplazar = (obj) => { datos.tareas = datos.tareas.map((x) => (x.id === h.id ? { ...obj, actualizada: Date.now() } : x)); guardarLocal(); render(); sincronizar(); };
+  reemplazar({ ...antes, ...cambios });
+  avisoMovil(ini ? `Horario: ${ini}${fin ? `–${fin}` : ''}` : 'Sin hora', () => reemplazar(antes));
+  return true;
+}
+function abrirHorario(id) {
+  const h = horarioDe(id);
+  if (!h) return;
+  document.getElementById('hoja-horario')?.remove();
+  const campo = (n, v, etq) => `<input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="${n}" value="${v || ''}" aria-label="${etq}" />`;
+  const el = document.createElement('div');
+  el.id = 'hoja-horario';
+  el.className = 'hoja-fondo';
+  el.innerHTML = `<form class="hoja">
+      <p class="hoja-titulo">Horario</p>
+      <p class="hoja-de">${esc(h.titulo)}</p>
+      ${h.tipo === 'rutina' ? '<p class="hoja-ayuda">🔁 Cambia la hora de todos los días.</p>' : `<label class="hoja-fila">Fecha<input type="date" name="fecha" value="${h.fecha || hoyISO()}" /></label>`}
+      <div class="hoja-fila">Hora ${campo('ini', h.ini, 'Hora de inicio')} a ${campo('fin', h.fin, 'Hora de fin (opcional)')}</div>
+      <p class="hoja-ayuda">Sin hora de fin es un momento; con fin, un bloque.</p>
+      <div class="hoja-pie">
+        ${h.tipo !== 'cita' && h.ini ? '<button type="button" data-sinhora>Sin hora</button>' : ''}
+        <button type="button" data-cerrar>Cancelar</button>
+        <button type="submit" class="primario">Guardar</button>
+      </div>
+    </form>`;
+  document.body.appendChild(el);
+  const form = el.querySelector('form');
+  const cerrar = () => el.remove();
+  el.addEventListener('click', (e) => {
+    if (e.target === el || e.target.closest('[data-cerrar]')) return cerrar();
+    if (e.target.closest('[data-sinhora]')) { cerrar(); guardarHorario(h, { fecha: form.fecha?.value || h.fecha, ini: null, fin: null }); }
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (guardarHorario(h, { fecha: form.fecha?.value || null, ini: normHora(form.ini.value) || null, fin: normHora(form.fin.value) || null })) cerrar();
+  });
+  form.ini.focus();
+}
+function ofrecerReprogramar(id) {
+  const li = app.querySelector(`.lista.pendientes > [data-id="${CSS.escape(id || '')}"]`);
+  const prev = li?.previousElementSibling?.dataset?.id;
+  if (!li || !prev) return;
+  const a = horarioDe(id), b = horarioDe(prev);
+  if (!a || a.tipo === 'cita' || a.tipo === 'rutina' || !a.ini || !b?.ini || !b.fin) return;
+  const choca = A.superposiciones([{ id: 'a', titulo: '', hora: a.ini, horaFin: a.fin }, { id: 'b', titulo: '', hora: b.ini, horaFin: b.fin }]).has('a');
+  if (!choca) return;
+  const nuevoIni = b.fin;
+  const nuevoFin = a.fin ? sumarMin(nuevoIni, minEntre(a.ini, a.fin)) : null;
+  if (a.fin && !nuevoFin) return;
+  let el = document.getElementById('aviso-movil');
+  if (!el) { el = document.createElement('div'); el.id = 'aviso-movil'; el.className = 'aviso-movil'; document.body.appendChild(el); }
+  el.innerHTML = `<button type="button" class="primario" data-si>Nuevo horario ${nuevoIni} hs</button><button type="button" data-no>Dejar como está</button>`;
+  el.classList.add('visible', 'reprogramar');
+  clearTimeout(avisoMovil.t);
+  const fin = () => el.classList.remove('visible', 'reprogramar');
+  el.querySelector('[data-si]').onclick = () => { fin(); guardarHorario(a, { fecha: a.fecha, ini: nuevoIni, fin: nuevoFin }); };
+  el.querySelector('[data-no]').onclick = fin;
+  avisoMovil.t = setTimeout(fin, 10000);
 }
 
 // La cuenta regresiva de citas e informaciones se actualiza cada 30 segundos.
@@ -384,6 +468,7 @@ const acciones = {
     }
   },
   refrescar: () => sincronizar(),
+  horario: ({ id }) => abrirHorario(id),
   // Orden rápido: lo que tiene hora arriba por hora de inicio; el resto queda como estaba. Con "Deshacer".
   ordenarPorHora: () => {
     const hoy = hoyISO();
