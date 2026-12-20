@@ -987,3 +987,10 @@ form.renombrar > input[name="titulo"] { width: 100%; }
 .sug-frec kbd { font: inherit; font-size: 0.7rem; padding: 1px 6px; border: 1px solid var(--borde); border-radius: 5px; color: var(--suave); }
 .sugerir-frec { position: fixed; left: 50%; bottom: 84px; translate: -50% 0; z-index: 121; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; border: 1px solid #f5c451; background: var(--panel); box-shadow: 0 14px 36px rgb(0 0 0 / 0.4); font-size: 0.88rem; max-width: min(640px, 92vw); }
 .sugerir-frec button { padding: 5px 12px; border-radius: 999px; font-size: 0.82rem; white-space: nowrap; }
+
+/* ---------- Horas: sin selector desplegable · marca de superposición ---------- */
+input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
+input[type="time"] { cursor: text; }
+.marca-choque { display: inline-block; margin: 0 3px; color: #f5a524; font-size: 0.8em; font-weight: 700; cursor: help; }
+.campo-hora { width: 5.2em; font-variant-numeric: tabular-nums; text-align: center; }
+.campo-hora.invalida { border-color: #ef4444 !important; color: #ef4444; }

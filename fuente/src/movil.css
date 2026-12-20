@@ -171,3 +171,6 @@ code { background: var(--acento-claro); padding: 1px 5px; border-radius: 4px; }
 .hora-sobre-bloque { margin: 6px 14px 4px; }
 .hora-sobre-bloque .lh-hora { font-size: 0.75rem; font-weight: 700; color: #ff5a5f; }
 .lista.atrasadas { margin-bottom: 0; }
+
+.marca-choque { display: inline-block; margin: 0 3px; color: #f5a524; font-size: 0.8em; font-weight: 700; }
+input[type="time"]::-webkit-calendar-picker-indicator { display: none; }

@@ -129,3 +129,36 @@ export function progresoEvento(t, finDe, ahora = Date.now()) {
 }
 
 export const horaActual = () => new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+// ---------- Superposiciones de horario ----------
+// Franjas del día: tareas con hora, citas e informaciones con hora y rutinas con hora.
+// Sin hora de fin es un momento puntual: solo choca si cae dentro de un bloque.
+const aMin = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+export function franjasDelDia(tareas, iso, esEvento) {
+  const fr = [];
+  for (const t of tareas) {
+    if (t.estado !== 'activa') continue;
+    if (esEvento(t)) { if (t.fecha === iso && t.inicio) fr.push({ id: t.id, titulo: t.titulo, hora: t.inicio, horaFin: t.fin || null }); }
+    else if (t.compromiso === iso && t.hora) fr.push({ id: t.id, titulo: t.titulo, hora: t.hora, horaFin: t.horaFin || null });
+  }
+  for (const o of ocurrencias(tareas, iso)) if (o.hora) fr.push({ id: o.id, titulo: o.titulo, hora: o.hora, horaFin: o.horaFin });
+  return fr;
+}
+export function superposiciones(franjas) {
+  const choques = new Map();
+  const ini = (f) => aMin(f.hora), fin = (f) => (f.horaFin ? aMin(f.horaFin) : null);
+  const anotar = (a, b) => { if (!choques.has(a.id)) choques.set(a.id, []); choques.get(a.id).push(b); };
+  for (let i = 0; i < franjas.length; i++) {
+    for (let j = i + 1; j < franjas.length; j++) {
+      const a = franjas[i], b = franjas[j];
+      const fa = fin(a), fb = fin(b);
+      let cruce = false;
+      if (fa != null && fb != null) cruce = ini(a) < fb && ini(b) < fa;
+      else if (fa != null) cruce = ini(a) <= ini(b) && ini(b) < fa;
+      else if (fb != null) cruce = ini(b) <= ini(a) && ini(a) < fb;
+      if (cruce) { anotar(a, b); anotar(b, a); }
+    }
+  }
+  return choques;
+}
+export const textoChoque = (otros) => `Se superpone con ${otros.map((o) => `${o.titulo} (${o.hora}${o.horaFin ? `–${o.horaFin}` : ''})`).join(', ')}`;

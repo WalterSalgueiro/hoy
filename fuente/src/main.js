@@ -418,8 +418,8 @@ function titulo(t, clase) {
     const horas = E.esEvento(t)
       ? `<span class="renombrar-horas">
           <input type="date" name="fecha" value="${t.fecha || ''}" aria-label="Fecha" />
-          <input type="time" name="inicio" value="${t.inicio || ''}" aria-label="Hora de inicio" />
-          <input type="time" name="fin" value="${t.fin || ''}" aria-label="Hora de fin" />
+          <input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="inicio" value="${t.inicio || ''}" aria-label="Hora de inicio" />
+          <input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="fin" value="${t.fin || ''}" aria-label="Hora de fin" />
         </span>`
       : '';
     return `<form data-form="renombrar" data-id="${t.id}" class="renombrar ${clase} ${horas ? 'con-horas' : ''}">
@@ -496,8 +496,14 @@ function fechasFila(t, { conDia = false, conDesde = true } = {}) {
 function bloqueHora(t) {
   if (!t.hora) return '';
   const e = A.estadoHora(t);
-  return `<span class="f2-hora ${e ? e.estado : ''}" data-hora-de="${t.id}"><b>${t.hora}</b>${t.horaFin ? `<small>${A.duracion(t.hora, t.horaFin)}</small>` : ''}</span>`;
+  return `<span class="f2-hora ${e ? e.estado : ''}" data-hora-de="${t.id}"><b>${t.hora}${marcaChoque(t.id)}</b>${t.horaFin ? `<small>${A.duracion(t.hora, t.horaFin)}</small>` : ''}</span>`;
 }
+// Superposiciones del día que se está mirando (se calculan al dibujar la columna del día).
+let choquesDia = new Map();
+const marcaChoque = (id) => { const o = choquesDia.get(id); return o ? `<span class="marca-choque" title="${esc(A.textoChoque(o))}" aria-label="${esc(A.textoChoque(o))}">⚠</span>` : ''; };
+// Texto para el aviso al reservar: vacío si no choca con nada.
+const choqueDe = (id, dia) => { if (!dia) return ''; const o = A.superposiciones(A.franjasDelDia(datos.tareas, dia, E.esEvento)).get(id); return o ? ` · ⚠ ${A.textoChoque(o)}` : ''; };
+
 function pastillaHora(t) {
   const e = t.hora && A.estadoHora(t);
   if (!e || !e.texto) return '';
@@ -595,7 +601,7 @@ function abrirReglaRutina(id, ancla) {
       ${opt('cadaN', `Cada <input type="number" name="cada" min="1" max="60" value="${g.cada || 2}" class="rr-num" /> días`)}
       ${opt('mensual', `El día <input type="number" name="diaMes" min="1" max="31" value="${g.diaMes || 1}" class="rr-num" /> de cada mes`)}
     </div>
-    <div class="sd-horas"><span>Hora</span><input type="time" name="hora" value="${r.hora || ''}" /><span>a</span><input type="time" name="horaFin" value="${r.horaFin || ''}" /></div>
+    <div class="sd-horas"><span>Hora</span><input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="hora" value="${r.hora || ''}" /><span>a</span><input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="horaFin" value="${r.horaFin || ''}" /></div>
     <div class="rr-clase">
       <label><input type="radio" name="clase" value="tilde" ${(g.clase || 'tilde') === 'tilde' ? 'checked' : ''} /> Con tilde <small>(se marca hecha)</small></label>
       <label><input type="radio" name="clase" value="bloque" ${g.clase === 'bloque' ? 'checked' : ''} /> Solo bloque <small>(reserva el horario)</small></label>
@@ -694,7 +700,7 @@ function itemEventoBase(t, { referencia = '', compacto = false, soloHora = false
   const camino = referencia ? `<span class="ref-camino">${referencia} ›</span>` : '';
   if (t.tipo === 'cita') {
     return `<div class="${base}" data-drag-id="${t.id}">
-        <div class="hora-cita"><b>${t.inicio || '—'}</b>${E.duracionTexto(t) ? `<small>${E.duracionTexto(t)}</small>` : ''}</div>
+        <div class="hora-cita"><b>${t.inicio || '—'}${t.inicio ? marcaChoque(t.id) : ''}</b>${E.duracionTexto(t) ? `<small>${E.duracionTexto(t)}</small>` : ''}</div>
         <span class="item-texto-con-camino">${camino}${titulo(t, 'item-texto')}</span>
         ${pastillaCuenta(t)}
         ${botonesEdicion(t)}
@@ -704,7 +710,7 @@ function itemEventoBase(t, { referencia = '', compacto = false, soloHora = false
   return `<div class="${base}" data-drag-id="${t.id}">
       <span class="ico-evento">${ICONO.info}</span>
       ${titulo(t, 'item-texto')}
-      ${t.inicio ? `<span class="hora-info">${t.inicio}</span>` : ''}
+      ${t.inicio ? `<span class="hora-info">${marcaChoque(t.id)}${t.inicio}</span>` : ''}
       ${pastillaCuenta(t)}
       ${botonesEdicion(t)}
       ${asa}
@@ -909,6 +915,55 @@ function bloqueLogros(idx) {
         </li>`).join('')}</ul>` : ''}
     </div>`;
 }
+
+// ---------- Campos de hora (se escriben con el teclado, sin selector) ----------
+// Se tipean los dígitos: "1230" → 12:30. Al completar los minutos del inicio, el cursor salta a la hora de fin.
+function normHora(v) {
+  const d = String(v || '').replace(/\D/g, '');
+  if (!d) return '';
+  let h, m;
+  if (d.length <= 2) { h = d; m = '00'; }
+  else if (d.length === 3) { h = d.slice(0, 1); m = d.slice(1); }
+  else { h = d.slice(0, 2); m = d.slice(2, 4); }
+  if (Number(h) > 23 || Number(m) > 59) return '';
+  return `${h.padStart(2, '0')}:${m}`;
+}
+const siguienteHora = (input) => {
+  const caja = input.closest('form, .selector-desde, [role="dialog"], .horas-entrada, .sd-horas') || document;
+  const todos = [...caja.querySelectorAll('.campo-hora')];
+  return todos[todos.indexOf(input) + 1] || null;
+};
+document.addEventListener('keydown', (e) => {
+  const input = e.target;
+  if (!input.matches?.('.campo-hora')) return;
+  if (e.key === 'Backspace' && input.value.endsWith(':') && input.selectionStart === input.value.length) {
+    e.preventDefault();
+    input.value = input.value.slice(0, -2);
+  }
+  if (e.key === 'Enter') input.value = normHora(input.value);
+}, true);
+document.addEventListener('input', (e) => {
+  const input = e.target;
+  if (!input.matches?.('.campo-hora')) return;
+  let d = input.value.replace(/\D/g, '');
+  if (d.length === 1 && Number(d) > 2) d = `0${d}`; // "9" es 09
+  if (d.length === 3 && Number(d[2]) > 5) d = `${d.slice(0, 2)}0${d[2]}`; // "125" queda en 12:05
+  d = d.slice(0, 4);
+  input.value = d.length >= 2 ? `${d.slice(0, 2)}:${d.slice(2)}` : d;
+  if (d.length === 4) {
+    if (!normHora(d)) { input.classList.add('invalida'); return; }
+    input.classList.remove('invalida');
+    const sig = siguienteHora(input);
+    if (sig) { sig.focus(); sig.select?.(); }
+  } else input.classList.remove('invalida');
+}, true);
+// Al entrar a un campo con hora, queda seleccionada para escribir encima.
+let horaRecienEnfocada = null;
+document.addEventListener('focusin', (e) => { if (e.target.matches?.('.campo-hora')) { horaRecienEnfocada = e.target; e.target.select(); } });
+document.addEventListener('mouseup', (e) => { if (e.target === horaRecienEnfocada) { e.preventDefault(); e.target.select(); } horaRecienEnfocada = null; });
+// Antes de que se use el valor (cambio o envío), queda en formato HH:MM o vacío.
+document.addEventListener('change', (e) => { if (e.target.matches?.('.campo-hora')) e.target.value = normHora(e.target.value); }, true);
+document.addEventListener('submit', (e) => { e.target.querySelectorAll?.('.campo-hora').forEach((i) => { i.value = normHora(i.value); }); }, true);
 
 // ---------- Banco de tareas frecuentes ----------
 // Una frecuente es una plantilla (estado 'frecuente'): título, objetivo de destino, veces usada y último uso.
@@ -1301,7 +1356,6 @@ function abrirSelectorPlan(id, ancla) {
   const t = porId(id);
   if (!t) return;
   const hoy = L.hoyISO();
-  const atajos = atajosDia();
   const el = document.createElement('div');
   el.id = 'selector-desde';
   el.className = 'selector-desde';
@@ -1309,13 +1363,12 @@ function abrirSelectorPlan(id, ancla) {
   el.innerHTML = `
     <p class="sd-titulo">${ICONO.calendario}Planificar para</p>
     <p class="sd-ayuda">${t.compromiso ? `Ahora: ${esc(paraDia(t.compromiso))}.` : 'Sin día planificado.'}</p>
-    <div class="sd-atajos">${atajos.map(([n, f]) => `<button type="button" data-fecha="${f}" ${f === t.compromiso ? 'class="actual"' : ''}>${n}<small>${fechaCorta(f)}</small></button>`).join('')}</div>
     <label class="sd-fecha">Otra fecha<input type="date" data-otra min="${hoy}" value="${t.compromiso && t.compromiso >= hoy ? t.compromiso : ''}" /></label>
     <div class="sd-horas">
       <span>Hora</span>
-      <input type="time" data-hora="ini" value="${t.hora || ''}" aria-label="Hora de inicio" />
+      <input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" data-hora="ini" value="${t.hora || ''}" aria-label="Hora de inicio" />
       <span>a</span>
-      <input type="time" data-hora="fin" value="${t.horaFin || ''}" aria-label="Hora de fin (opcional)" />
+      <input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" data-hora="fin" value="${t.horaFin || ''}" aria-label="Hora de fin (opcional)" />
       ${t.hora ? '<button type="button" class="sd-sin-hora" data-sinhora>Sin hora</button>' : ''}
     </div>
     <p class="sd-ayuda chica">Sin hora de fin es un momento (“a las 10:00”); con fin, un bloque.</p>
@@ -1358,7 +1411,7 @@ async function ponerHora(id, hora, horaFin, { cerrar = true } = {}) {
   await db.guardarTarea(id, cambios);
   if (cerrar) cerrarSelectorDesde();
   await render();
-  avisoDeshacer(hora ? `Reservada a las ${hora}${horaFin ? `–${horaFin}` : ''}` : 'Sin hora');
+  avisoDeshacer(hora ? `Reservada a las ${hora}${horaFin ? `–${horaFin}` : ''}${choqueDe(id, cambios.compromiso || t.compromiso)}` : 'Sin hora');
 }
 
 // Pone (o quita, con null) la fecha de compromiso. Si estaba diferida hasta después de ese día, se activa.
@@ -1376,7 +1429,7 @@ async function planificarEn(id, dia) {
   if (activar) cambios.desde = null;
   await db.guardarTarea(id, cambios);
   await render();
-  avisoDeshacer(!dia ? 'Sin día: sigue en su objetivo' : activar ? `Disponible desde el ${fechaDesde(t.desde)}: la activé y la planifiqué para ${cuando}` : `Planificada para ${cuando}`);
+  avisoDeshacer((!dia ? 'Sin día: sigue en su objetivo' : activar ? `Disponible desde el ${fechaDesde(t.desde)}: la activé y la planifiqué para ${cuando}` : `Planificada para ${cuando}`) + (t.hora ? choqueDe(id, dia) : ''));
 }
 
 async function ponerDesde(id, fecha) {
@@ -1703,9 +1756,9 @@ function campoHoy() {
     ? ''
     : `<span class="horas-entrada">
         <input type="hidden" name="fecha" value="${diaVista()}" />
-        <input type="time" name="inicio" aria-label="Hora de inicio" ${tipo === 'cita' ? 'required' : ''} />
+        <input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="inicio" aria-label="Hora de inicio" ${tipo === 'cita' ? 'required' : ''} />
         <span class="sep">–</span>
-        <input type="time" name="fin" aria-label="Hora de fin (opcional)" />
+        <input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="fin" aria-label="Hora de fin (opcional)" />
       </span>`;
   return `<form data-form="ingresarHoy" class="entrada-hoy tipo-${tipo}">
       <input id="ingreso-hoy" name="titulo" placeholder="${placeholder}" autocomplete="off" enterkeyhint="done" />
@@ -1734,6 +1787,7 @@ function vistaInicio() {
   const panel = objetivosDelPanel(idx).filter((o) => coincideArbol(o, idx, coincide));
   // Columna del día: lo planificado para el día elegido (hoy, salvo que se cambie con el selector).
   const dia = diaVista();
+  choquesDia = A.superposiciones(A.franjasDelDia(datos.tareas, dia, E.esEvento));
   const esHoy = dia === L.hoyISO();
   const tareasHoy = tareasDelDia(dia, idx);
   const eventosHoy = eventosDelDia(dia);
@@ -2356,7 +2410,7 @@ function vistaAjustes() {
     <section class="panel">
       <h3>Hora fija para procesar la bandeja</h3>
       <p class="ayuda">Desde esta hora, si quedan tareas sin clasificar, la app te lo recuerda. Lo que proceses en los huecos ya no queda para esta cita.</p>
-      <form data-form="horaFija" class="en-linea"><input type="time" name="hora" value="${datos.horaFija || ''}" /><button type="submit">Guardar</button></form>
+      <form data-form="horaFija" class="en-linea"><input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="hora" value="${datos.horaFija || ''}" /><button type="submit">Guardar</button></form>
     </section>
     <section class="panel">
       <h3>Costos fijos del día</h3>
@@ -2724,7 +2778,7 @@ function avisoDeshacer(texto, accion = deshacer, etiqueta = 'Deshacer') {
   el.querySelector('button').onclick = () => { el.classList.remove('visible'); accion(); };
   el.classList.add('visible');
   clearTimeout(avisoDeshacer.t);
-  avisoDeshacer.t = setTimeout(() => el.classList.remove('visible'), 7000);
+  avisoDeshacer.t = setTimeout(() => el.classList.remove('visible'), texto.includes('⚠') ? 12000 : 7000);
 }
 
 const formularios = {
@@ -2771,7 +2825,8 @@ const formularios = {
       if (seguir) state.renombrando = id;
       await render();
       if (seguir) document.querySelector(`form[data-form="renombrar"][data-id="${id}"] input[name="titulo"]`)?.focus();
-      return avisoDeshacer(cambios.ambito === true ? 'Ahora es un ámbito: elegí su color' : cambios.ambito === false ? 'Ahora es un objetivo' : 'Cambios guardados');
+      const choque = t && E.esEvento(t) && (cambios.fecha || cambios.inicio || 'fin' in cambios) ? choqueDe(id, cambios.fecha || t.fecha) : '';
+      return avisoDeshacer(cambios.ambito === true ? 'Ahora es un ámbito: elegí su color' : cambios.ambito === false ? 'Ahora es un objetivo' : `Cambios guardados${choque}`);
     }
     if (seguir) state.renombrando = id;
     render();
@@ -2834,7 +2889,7 @@ const formularios = {
     await render();
     document.getElementById('ingreso-hoy')?.focus();
     const nombre = tipo === 'cita' ? 'Cita' : 'Información';
-    avisoDeshacer(dia === diaVista() ? `${nombre} agregada` : `${nombre} para ${paraDia(dia)} (se ve en ese día)`);
+    avisoDeshacer((dia === diaVista() ? `${nombre} agregada` : `${nombre} para ${paraDia(dia)} (se ve en ese día)`) + (inicio ? choqueDe(t.id, dia) : ''));
   },
   agregarAObjetivo: async ({ titulo, destino }, form) => {
     if (!titulo.trim()) return;

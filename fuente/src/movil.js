@@ -54,8 +54,13 @@ function duracion(ms) {
 
 // ---------- Datos de HOY ----------
 
+// Superposiciones de hoy (se recalculan en cada dibujo).
+let choques = new Map();
+const marcaChoque = (id) => { const o = choques.get(id); return o ? `<span class="marca-choque" title="${esc(A.textoChoque(o))}">⚠</span>` : ''; };
+
 function listas() {
   const hoy = hoyISO();
+  choques = A.superposiciones(A.franjasDelDia(datos.tareas, hoy, E.esEvento));
   const porId = new Map(datos.tareas.map((t) => [t.id, t]));
   const conHijas = new Set(datos.tareas.filter((t) => t.padreId && (t.estado === 'activa' || t.estado === 'completada')).map((t) => t.padreId));
   const esObjetivo = (t) => t.objetivo || conHijas.has(t.id);
@@ -128,7 +133,7 @@ function render() {
     const curso = c?.estado === 'ahora' ? ` en-curso" style="--avance:${Math.round(A.progresoEvento(t, E.finDe) * 100)}%` : '';
     if (t.tipo === 'cita') {
       return `<li class="tarea evento cita ${termino ? 'terminada' : ''}${curso}" data-id="${t.id}">
-          <div class="hora-cita"><b>${t.inicio || '—'}</b>${E.duracionTexto(t) ? `<small>${E.duracionTexto(t)}</small>` : ''}</div>
+          <div class="hora-cita"><b>${t.inicio || '—'}${t.inicio ? marcaChoque(t.id) : ''}</b>${E.duracionTexto(t) ? `<small>${E.duracionTexto(t)}</small>` : ''}</div>
           <div class="texto"><span class="titulo">${esc(t.titulo)}</span>${camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : ''}</div>
           ${pastilla}
           ${asa}
@@ -137,7 +142,7 @@ function render() {
     return `<li class="tarea evento info ${termino ? 'terminada' : ''}${curso}" data-id="${t.id}">
         <svg class="ico-info" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
         <span class="titulo">${esc(t.titulo)}</span>
-        ${t.inicio ? `<span class="hora-info">${t.inicio}</span>` : ''}
+        ${t.inicio ? `<span class="hora-info">${marcaChoque(t.id)}${t.inicio}</span>` : ''}
         ${pastilla}
         ${asa}
       </li>`;
@@ -146,7 +151,7 @@ function render() {
   const bloqueHora = (t) => {
     if (!t.hora) return '';
     const e = A.estadoHora(t);
-    return `<div class="hora-cita hora-tarea ${e ? e.estado : ''}"><b>${t.hora}</b>${t.horaFin ? `<small>${A.duracion(t.hora, t.horaFin)}</small>` : ''}</div>`;
+    return `<div class="hora-cita hora-tarea ${e ? e.estado : ''}"><b>${t.hora}${marcaChoque(t.id)}</b>${t.horaFin ? `<small>${A.duracion(t.hora, t.horaFin)}</small>` : ''}</div>`;
   };
   const pastillaHora = (t) => {
     const e = t.hora && A.estadoHora(t);
