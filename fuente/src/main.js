@@ -21,6 +21,10 @@ const state = {
   posiblesAbiertos: new Set(),
   tipoNuevo: 'objetivo', // qué crea el campo de la columna Objetivos: objetivo | ambito
   verLogros: false,
+  panorama: false, // vista ampliada de lo completado
+  panFiltro: '',
+  panBusca: '',
+  panRango: 'semana',
   confirmarCierre: null,
   arrastrandoAlgo: false, // objetivo con tareas pendientes: segundo toque para cerrarlo igual // objetivos con la lista de posibles desplegada
   filtroTareas: null, // objetivo por el que se filtra la vista Tareas
@@ -130,6 +134,7 @@ function layout() {
       ${captura}
     </header>
     <main class="${state.vista === 'inicio' ? 'ancho' : 'angosto'}">${vista()}</main>
+    ${state.vista === 'inicio' ? vistaPanorama() : ''}
     <div id="aviso" class="aviso" role="status"></div>`;
 }
 
@@ -831,7 +836,6 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
             </form>
             ${rutinas.length ? bloqueRutinas(rutinas) : ''}
             ${posibles.length ? bloquePosibles(o, posibles, verPosibles) : ''}
-            ${completadas.length ? `<div class="items completadas">${completadas.map((h) => item(h)).join('')}</div>` : ''}
           </div>`
         : `<div class="items lista-arrastre lista-mixta plegada" data-lista="objetivo" data-id="${o.id}" data-vacio="Soltar en ${esc(o.titulo)}"></div>`}
     </article>`;
@@ -898,6 +902,126 @@ function bloqueLogros(idx) {
           <span class="logro-fecha">${o.completada ? fechaCorta(isoDe(new Date(o.completada))) : ''}</span>
           <button type="button" class="logro-reabrir" data-a="reabrirObjetivo" data-id="${o.id}" title="Volver a abrirlo">Reabrir</button>
         </li>`).join('')}</ul>` : ''}
+    </div>`;
+}
+
+// ---------- Completadas: marco "Hecho hoy" y vista panorámica ----------
+
+const ICONO_AMPLIAR = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>';
+const horaDe = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
+// Todo lo completado: tareas, objetivos logrados y rutinas hechas, de lo más nuevo a lo más viejo.
+function hechasEntradas(idx) {
+  const out = [];
+  for (const t of datos.tareas) {
+    if (t.estado === 'completada' && t.completada && !E.esEvento(t) && !t.sistema) {
+      out.push({ tipo: esObjetivo(t, idx) ? 'logro' : 'tarea', t, cuando: t.completada, dia: isoDe(new Date(t.completada)) });
+    }
+    if (t.estado === 'rutina') {
+      for (const [iso, v] of Object.entries(t.registro || {})) if (v === 'hecha') out.push({ tipo: 'rutina', t, cuando: 0, dia: iso });
+    }
+  }
+  return out.sort((a, b) => b.dia.localeCompare(a.dia) || (b.tipo === 'logro') - (a.tipo === 'logro') || b.cuando - a.cuando);
+}
+
+function colorHecha(t, idx) {
+  const anc = L.ancestros(t, idx).filter((a) => !a.sistema);
+  const raiz = anc[0] || (esObjetivo(t, idx) && !t.sistema ? t : null);
+  return raiz?.ambito ? colorAmbito(raiz) : raiz ? 'var(--violeta)' : 'var(--suave)';
+}
+
+function filaHecha(e, idx, { panorama = false } = {}) {
+  const { t } = e;
+  const hora = e.cuando ? horaDe(e.cuando) : '';
+  const caja = e.tipo === 'logro'
+    ? `<span class="hecha-logro" title="Objetivo logrado">${ICONO.logro}</span>`
+    : e.tipo === 'rutina'
+      ? `<button class="caja marcada" data-a="tildarRutina" data-id="${t.id}" data-dia="${e.dia}" aria-label="Marcar como no hecha">${ICONO.check}</button>`
+      : `<button class="caja marcada" data-a="toggle" data-id="${t.id}" aria-label="Marcar como pendiente">${ICONO.check}</button>`;
+  const anc = L.ancestros(t, idx).filter((a) => !a.sistema);
+  const origen = panorama
+    ? (e.tipo === 'tarea' ? chipObjetivo(t, idx) || '<span class="chip-suelta">suelta</span>' : e.tipo === 'logro' && anc.length ? `<span class="hecha-de">en ${esc(anc.map((a) => a.titulo).join(' › '))}</span>` : e.tipo === 'rutina' ? `<span class="chip-rutina">${ICONO.rutina}</span>` : '')
+    : `<span class="punto-obj" style="background:${colorHecha(t, idx)}" title="${esc(anc.map((a) => a.titulo).join(' › ') || 'Suelta')}"></span>`;
+  return `<div class="item hecha fila-hecha ${e.tipo}">
+      ${caja}
+      <span class="item-texto">${esc(t.titulo)}</span>
+      ${panorama ? `<span class="hecha-origen">${origen}</span>` : origen}
+      ${e.tipo === 'logro' && panorama ? `<button type="button" class="logro-reabrir" data-a="reabrirObjetivo" data-id="${t.id}" title="Volver a abrirlo">Reabrir</button>` : ''}
+      <span class="hecha-hora">${hora}</span>
+    </div>`;
+}
+
+function marcoHecho(idx) {
+  const hoy = hechasEntradas(idx).filter((e) => e.dia === L.hoyISO());
+  return `<section class="columna columna-hecho">
+      <div class="hecho-cab">
+        <h2 class="titulo-zona">${ICONO.check} Hecho hoy${hoy.length ? ` <span class="contador">${hoy.length}</span>` : ''}</h2>
+        <button type="button" class="boton-panorama" data-a="abrirPanorama" title="Ver todo lo completado" aria-label="Ver todo lo completado">${ICONO_AMPLIAR}</button>
+      </div>
+      <div class="items hecho-lista" data-vacio="Todavía nada hoy.">${hoy.map((e) => filaHecha(e, idx)).join('')}</div>
+    </section>`;
+}
+
+function grupoDe(iso, hoyIso) {
+  const d = (a) => new Date(`${a}T12:00:00`);
+  const dias = Math.round((d(hoyIso) - d(iso)) / 86400000);
+  if (dias === 0) return ['0', 'Hoy'];
+  if (dias === 1) return ['1', 'Ayer'];
+  if (dias < 7) return [iso, d(iso).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'short' }).replace(',', '')];
+  const x = d(iso); x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  return [`s${isoDe(x)}`, `Semana del ${x.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}`];
+}
+
+function vistaPanorama() {
+  if (!state.panorama) return '';
+  const idx = L.indexar(datos.tareas);
+  const hoyIso = L.hoyISO();
+  const hace = (n) => { const x = new Date(`${hoyIso}T12:00:00`); x.setDate(x.getDate() - n); return isoDe(x); };
+  const desde = state.panRango === 'semana' ? hace(6) : state.panRango === 'mes' ? hace(29) : '';
+  const sinTilde = (x) => (x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const q = sinTilde(state.panBusca.trim());
+  const f = state.panFiltro;
+  const es = hechasEntradas(idx)
+    .filter((e) => !desde || e.dia >= desde)
+    .filter((e) => !f || e.t.id === f || (e.t.padreId || null) === f || L.ancestros(e.t, idx).some((a) => a.id === f))
+    .filter((e) => !q || sinTilde(e.t.titulo).includes(q));
+  const grupos = [];
+  for (const e of es) {
+    const [k, etq] = grupoDe(e.dia, hoyIso);
+    let g = grupos.at(-1);
+    if (!g || g.k !== k) grupos.push((g = { k, etq, es: [] }));
+    g.es.push(e);
+  }
+  const resumenDe = (g) => {
+    const n = g.es.filter((e) => e.tipo !== 'logro').length;
+    const objs = new Set(g.es.filter((e) => e.tipo !== 'logro').map((e) => L.ancestros(e.t, idx).find((a) => !a.sistema)?.id).filter(Boolean)).size;
+    const logr = g.es.filter((e) => e.tipo === 'logro').length;
+    return [n && `${n} hecha${n === 1 ? '' : 's'}`, objs && `${objs} objetivo${objs === 1 ? '' : 's'}`, logr && `${logr} logrado${logr === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+  };
+  const opciones = datos.tareas
+    .filter((t) => !t.padreId && (t.estado === 'activa' || t.estado === 'completada') && (esObjetivo(t, idx) || t.id === db.SUELTAS))
+    .sort((a, b) => (a.id === db.SUELTAS) - (b.id === db.SUELTAS) || a.titulo.localeCompare(b.titulo));
+  const rango = (v, txt) => `<button type="button" class="pan-rango ${state.panRango === v ? 'on' : ''}" data-a="panRango" data-v="${v}" aria-pressed="${state.panRango === v}">${txt}</button>`;
+  return `<div class="panorama-fondo" data-a="cerrarPanorama"></div>
+    <div class="panorama" role="dialog" aria-label="Completadas">
+      <div class="pan-cab">
+        <h2>${ICONO.check} Completadas</h2>
+        <div class="pan-filtros">
+          <label class="buscador">${ICONO.buscar}<input id="pan-busca" type="search" placeholder="Buscar" value="${esc(state.panBusca)}" aria-label="Buscar en completadas" /></label>
+          <select data-cambio="panFiltro" aria-label="Filtrar por objetivo o ámbito">
+            <option value="">Todos los objetivos</option>
+            ${opciones.map((o) => `<option value="${o.id}" ${f === o.id ? 'selected' : ''}>${o.ambito ? '◇ ' : o.id === db.SUELTAS ? '' : '◎ '}${esc(o.id === db.SUELTAS ? 'Tareas sueltas' : o.titulo)}</option>`).join('')}
+          </select>
+          <div class="pan-rangos">${rango('semana', 'Semana')}${rango('mes', 'Mes')}${rango('todo', 'Todo')}</div>
+        </div>
+        <button type="button" class="pan-cerrar" data-a="cerrarPanorama" aria-label="Cerrar (Esc)" title="Cerrar (Esc)">✕</button>
+      </div>
+      <div class="pan-cuerpo">
+        ${grupos.length ? grupos.map((g) => `<section class="pan-grupo">
+            <h3><span class="pan-dia">${esc(g.etq)}</span><span class="pan-resumen">${resumenDe(g)}</span></h3>
+            <div class="items">${g.es.map((e) => filaHecha(e, idx, { panorama: true })).join('')}</div>
+          </section>`).join('') : `<p class="pan-vacio">${q || f ? 'Nada coincide.' : 'Nada completado en este período.'}</p>`}
+      </div>
     </div>`;
 }
 
@@ -1439,7 +1563,7 @@ function vistaInicio() {
     ? datos.tareas.filter((t) => t.estado === 'completada' && t.completada && isoDe(new Date(t.completada)) === dia && !E.esEvento(t) && !esObjetivo(t, idx)).filter(coincide).sort((a, b) => b.completada - a.completada)
     : [];
   const rutinasHechas = esHoy ? rutinasDia.filter((o) => o.hecha) : [];
-  const hayTerminado = hayPasadas || hechasHoy.length > 0 || rutinasHechas.length > 0;
+  const hayTerminado = hayPasadas;
   const pasadasHoy = todoHoy.filter(pasada);
   const enCurso = todoHoy.filter((t) => lugar(t) === 'curso');
   const atrasadasHoy = todoHoy.filter((t) => lugar(t) === 'atrasada');
@@ -1472,11 +1596,14 @@ function vistaInicio() {
 
   return `
     <div class="columnas">
+      <div class="col-izq">
       <section class="columna">
         <h2 class="titulo-zona">A clasificar${enBandeja().length ? ` <span class="contador">${enBandeja().length}</span>` : ''}</h2>
         ${campoColumna('ingreso', 'bandeja', 'Anotá una idea…  (atajo: N)')}
         <div class="items lista-arrastre" data-lista="bandeja" data-vacio="${q ? 'Nada coincide.' : 'Nada sin clasificar.'}">${bandeja.map((t) => item(t, { check: false })).join('')}</div>
       </section>
+      ${marcoHecho(idx)}
+      </div>
 
       <section class="columna columna-hoy">
         ${selectorDia(idx)}
@@ -1484,7 +1611,6 @@ function vistaInicio() {
         ${campoHoy()}
         ${iconoPasadas}
         <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para ${esc(paraDia(dia))}. Arrastrá una tarea acá o agregá una cita.`}">${hoy.map((t, i) => (esHoy && i === 0 && enCurso.length ? conLinea(filaDia(t), t) : filaDia(t))).join('')}</div>
-        ${bloqueHechasHoy}
       </section>
 
       <section class="columna">
@@ -1509,7 +1635,7 @@ function vistaInicio() {
             if (anc) return tarjetaObjetivo(anc, idx, 'r', coincide, !!anc.padreId);
             return o.padreId ? tarjetaObjetivo(o, idx, 'f', coincide, true) : tarjetaObjetivo(o, idx, 'p', coincide);
           })
-          .join('')}</div>${bloqueLogros(idx)}`}
+          .join('')}</div>`}
       </section>
     </div>`;
 }
@@ -2280,6 +2406,9 @@ const acciones = {
   },
   tipoNuevo: ({ v }) => { state.tipoNuevo = v; render().then(() => document.getElementById('ingreso-objetivo')?.focus()); },
   verLogros: () => { state.verLogros = !state.verLogros; render(); },
+  abrirPanorama: () => { state.panorama = true; render().then(() => document.getElementById('pan-busca')?.focus()); },
+  cerrarPanorama: () => { state.panorama = false; render(); },
+  panRango: ({ v }) => { state.panRango = v; render(); },
   completarObjetivo: async ({ id }) => {
     const o = porId(id);
     if (!o) return;
@@ -2596,6 +2725,7 @@ const formularios = {
 };
 
 const cambios = {
+  panFiltro: (el) => { state.panFiltro = el.value; render(); },
   verCompletadas: (el) => { state.verCompletadas = el.checked; render(); },
   importar: async (el) => {
     const archivo = el.files[0];
@@ -2664,6 +2794,7 @@ app.addEventListener('change', (e) => {
 
 app.addEventListener('input', (e) => {
   if (e.target.id === 'busqueda') { state.busqueda = e.target.value; render(); }
+  if (e.target.id === 'pan-busca') { state.panBusca = e.target.value; render(); }
 });
 
 document.addEventListener('keydown', (e) => {
@@ -2710,7 +2841,8 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key !== 'Escape') return;
-  if (state.renombrando) { state.renombrando = null; render(); }
+  if (state.panorama) { state.panorama = false; render(); }
+  else if (state.renombrando) { state.renombrando = null; render(); }
   else if (state.vistaObj === 'tareas' && state.filtroTareas) { state.filtroTareas = null; render(); }
   else if (state.foco) { enfocar([]); render(); }
 });
