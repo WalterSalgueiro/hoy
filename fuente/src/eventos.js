@@ -30,7 +30,7 @@ function lapso(ms, corto) {
   return r ? `${h} h ${r} ${corto ? 'm' : 'min'}` : `${h} h`;
 }
 
-// Cuenta regresiva hasta el inicio. Estados: futuro, pronto (últimos 30 min), ahora (en curso), termino.
+// Cuenta regresiva hasta el inicio. Estados: futuro, pronto (última hora en las citas, últimos 30 min en el resto), ahora (en curso), termino.
 // Sin hora de inicio (todo el día) no hay cuenta.
 export function cuenta(t, ahora = Date.now()) {
   if (!t.inicio || !t.fecha) return null;
@@ -39,5 +39,7 @@ export function cuenta(t, ahora = Date.now()) {
   if (ahora >= fin) return { estado: 'termino', texto: 'terminó', corto: 'terminó' };
   if (ahora >= ini) return { estado: 'ahora', texto: t.fin ? `ahora · quedan ${lapso(fin - ahora)}` : 'ahora', corto: 'ahora' };
   const falta = ini - ahora;
-  return { estado: falta <= 30 * 60000 ? 'pronto' : 'futuro', texto: `en ${lapso(falta)}`, corto: lapso(falta, true) };
+  // Las citas (compromisos con terceros) se resaltan desde una hora antes; el resto, desde 30 minutos.
+  const pronto = t.tipo === 'cita' ? falta < 60 * 60000 : falta <= 30 * 60000;
+  return { estado: pronto ? 'pronto' : 'futuro', texto: `en ${lapso(falta)}`, corto: lapso(falta, true) };
 }

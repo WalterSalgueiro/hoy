@@ -310,6 +310,7 @@ setInterval(() => { if (!document.hidden && sync.conectado()) sincronizar(true);
 // ---------- Inicio: tablero ----------
 
 const ICONO = {
+  personas: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.9.3 5 2.6 5 5.8"/></svg>',
   bandeja: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg>',
   lista: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>',
   objetivo: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>',
@@ -496,7 +497,7 @@ function fechasFila(t, { conDia = false, conDesde = true } = {}) {
 function bloqueHora(t) {
   if (!t.hora) return '';
   const e = A.estadoHora(t);
-  return `<span class="f2-hora ${e ? e.estado : ''}" data-hora-de="${t.id}"><b>${t.hora}${marcaChoque(t.id)}</b>${t.horaFin ? `<small>${A.duracion(t.hora, t.horaFin)}</small>` : ''}</span>`;
+  return `<span class="f2-hora ${e ? e.estado : ''}" data-hora-de="${t.id}"><b>${t.hora}</b>${t.horaFin ? `<small>${A.duracion(t.hora, t.horaFin)}</small>` : ''}</span>`;
 }
 // Superposiciones del día que se está mirando (se calculan al dibujar la columna del día).
 let choquesDia = new Map();
@@ -522,7 +523,7 @@ function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '', co
         <span class="f2-l1">
           ${titulo(t, 'item-texto')}
           <span class="f2-chips">
-            ${conHora ? pastillaHora(t) : ''}
+            ${conHora ? marcaChoque(t.id) + pastillaHora(t) : ''}
             ${n ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes" aria-label="Ver ${n} imagen${n === 1 ? '' : 'es'}">${ICONO.imagen}${n}</button>` : ''}
             <span class="acciones-item">${botonDiferir(t)}${botonVence(t)}${botonPosible(t)}${botonesEdicion(t, false)}</span>
             ${botonHoy}
@@ -548,7 +549,7 @@ function filaRutina(o) {
         ${bloqueHora(o)}
         <span class="rb-ico">${ICONO.rutina}</span>
         <span class="rb-texto"><span class="item-texto" title="${esc(r ? A.resumenRegla(r) : '')}">${esc(o.titulo)}</span>${ch ? `<span class="rb-obj">${ch}</span>` : ''}</span>
-        ${pastillaHora(o)}
+        ${marcaChoque(o.id)}${pastillaHora(o)}
         ${acciones}
         ${asa}
       </div>`;
@@ -559,7 +560,7 @@ function filaRutina(o) {
       <span class="f2-cuerpo">
         <span class="f2-l1">
           <span class="item-texto" title="${esc(r ? A.resumenRegla(r) : '')}">${esc(o.titulo)}</span>
-          <span class="f2-chips">${pastillaHora(o)}<span class="chip-rutina" title="${esc(r ? A.resumenRegla(r) : '')}">${ICONO.rutina}</span>${acciones}</span>
+          <span class="f2-chips">${marcaChoque(o.id)}${pastillaHora(o)}<span class="chip-rutina" title="${esc(r ? A.resumenRegla(r) : '')}">${ICONO.rutina}</span>${acciones}</span>
         </span>
         <span class="f2-l2"><span class="f2-izq">${ch || '<span class="chip-suelta">suelta</span>'}</span></span>
       </span>
@@ -678,7 +679,7 @@ function cuandoTexto(t) {
 function pastillaCuenta(t) {
   const c = E.cuenta(t);
   if (!c) return t.tipo === 'info' ? '<span class="cuenta todo">todo el día</span>' : '';
-  return `<span class="cuenta ${c.estado}" data-cuenta="${t.id}">${c.estado === 'pronto' ? ICONO.reloj : ''}${c.texto}</span>`;
+  return `<span class="cuenta ${c.estado}" data-cuenta="${t.id}">${c.estado === 'pronto' && t.tipo !== 'cita' ? ICONO.reloj : ''}${c.texto}</span>`;
 }
 
 // Cita o información. compacto: dentro de un objetivo o en "Próximos días".
@@ -699,19 +700,20 @@ function itemEventoBase(t, { referencia = '', compacto = false, soloHora = false
   }
   const camino = referencia ? `<span class="ref-camino">${referencia} ›</span>` : '';
   if (t.tipo === 'cita') {
-    return `<div class="${base}" data-drag-id="${t.id}">
-        <div class="hora-cita"><b>${t.inicio || '—'}${t.inicio ? marcaChoque(t.id) : ''}</b>${E.duracionTexto(t) ? `<small>${E.duracionTexto(t)}</small>` : ''}</div>
+    const pronto = ['pronto', 'ahora'].includes(E.cuenta(t)?.estado);
+    return `<div class="${base} ${pronto ? 'cita-pronto' : ''}" data-drag-id="${t.id}">
+        <div class="hora-cita"><b>${t.inicio || '—'}</b>${E.duracionTexto(t) ? `<small>${E.duracionTexto(t)}</small>` : ''}</div>
+        <span class="ico-personas" aria-hidden="true">${ICONO.personas}</span>
         <span class="item-texto-con-camino">${camino}${titulo(t, 'item-texto')}</span>
-        ${pastillaCuenta(t)}
+        ${marcaChoque(t.id)}${pastillaCuenta(t)}
         ${botonesEdicion(t)}
         ${asa}
       </div>`;
   }
-  return `<div class="${base}" data-drag-id="${t.id}">
-      <span class="ico-evento">${ICONO.info}</span>
+  return `<div class="${base} ${t.inicio ? 'con-hora-col' : ''}" data-drag-id="${t.id}">
+      ${t.inicio ? `<div class="hora-cita hora-info-col"><b>${t.inicio}</b><small>${E.duracionTexto(t) || 'momento'}</small></div>` : `<span class="ico-evento">${ICONO.info}</span>`}
       ${titulo(t, 'item-texto')}
-      ${t.inicio ? `<span class="hora-info">${marcaChoque(t.id)}${t.inicio}</span>` : ''}
-      ${pastillaCuenta(t)}
+      ${marcaChoque(t.id)}${pastillaCuenta(t)}
       ${botonesEdicion(t)}
       ${asa}
     </div>`;
@@ -728,8 +730,9 @@ setInterval(() => {
     const c = t && E.cuenta(t);
     if (!c) return;
     el.className = `cuenta ${c.estado}`;
-    el.innerHTML = `${c.estado === 'pronto' ? ICONO.reloj : ''}${c.texto}`;
+    el.innerHTML = `${c.estado === 'pronto' && t.tipo !== 'cita' ? ICONO.reloj : ''}${c.texto}`;
     const ev = el.closest('.evento');
+    if (ev && t.tipo === 'cita') ev.classList.toggle('cita-pronto', c.estado === 'pronto' || c.estado === 'ahora');
     if (ev && c.estado === 'termino' && !ev.classList.contains('terminada') && !state.verPasadas && ev.closest('[data-lista="hoy"]')) redibujar = true;
     ev?.classList.toggle('terminada', c.estado === 'termino');
   });

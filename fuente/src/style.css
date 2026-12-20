@@ -994,3 +994,33 @@ input[type="time"] { cursor: text; }
 .marca-choque { display: inline-block; margin: 0 3px; color: #f5a524; font-size: 0.8em; font-weight: 700; cursor: help; }
 .campo-hora { width: 5.2em; font-variant-numeric: tabular-nums; text-align: center; }
 .campo-hora.invalida { border-color: #ef4444 !important; color: #ef4444; }
+
+/* ---------- Citas destacadas (coral) ---------- */
+:root { --cita: #e0533f; --cita-fondo: #fdecea; --cita-borde: #f3b3aa; }
+@media (prefers-color-scheme: dark) { :root { --cita: #ff7a6b; --cita-fondo: #2a1715; --cita-borde: #6b3029; } }
+.columna-hoy .item.evento.cita:not(.mini) { border: 1.5px solid color-mix(in srgb, var(--cita) 55%, transparent); border-left: 5px solid var(--cita); background: linear-gradient(90deg, color-mix(in srgb, var(--cita) 14%, transparent), color-mix(in srgb, var(--cita) 5%, transparent)); min-height: 62px; }
+.columna-hoy .item.evento.cita:not(.mini) .hora-cita { border-right-color: color-mix(in srgb, var(--cita) 35%, transparent); }
+.columna-hoy .item.evento.cita:not(.mini) .hora-cita b { font-size: 1.13rem; }
+.columna-hoy .item.evento.cita:not(.mini) .item-texto { font-weight: 700; font-size: 1rem; }
+.ico-personas { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0; color: var(--cita); background: color-mix(in srgb, var(--cita) 15%, transparent); }
+.columna-hoy .cita .cuenta { opacity: 1; border-color: color-mix(in srgb, var(--cita) 60%, transparent); }
+.item.evento.cita.cita-pronto:not(.terminada) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--cita) 35%, transparent), 0 8px 24px color-mix(in srgb, var(--cita) 18%, transparent); }
+.cita .cuenta.pronto, .cita .cuenta.ahora { animation: latido-cita 1.8s ease-in-out infinite; }
+@keyframes latido-cita { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--cita) 28%, transparent), 0 0 16px 4px color-mix(in srgb, var(--cita) 35%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .cita .cuenta.pronto, .cita .cuenta.ahora { animation: none; } }
+
+/* El resto de la columna del día, más liviano: las citas son lo único en negrita */
+.columna-hoy .item:not(.cita) .item-texto { font-weight: 450; font-size: 0.84rem; }
+.columna-hoy .item:not(.cita) .f2-hora b, .columna-hoy .item.evento.info .hora-cita b { font-weight: 500; font-size: 0.82rem; }
+.columna-hoy .item:not(.cita) .cuenta-hora, .columna-hoy .item.evento.info .cuenta { font-size: 0.68rem; }
+.columna-hoy .item:not(.cita) .chip-dia-obj, .columna-hoy .item:not(.cita) .chip-suelta { font-size: 0.68rem; }
+
+/* Información con hora: la hora va en la columna de la izquierda, como las citas */
+.item.evento.info.con-hora-col { padding: 0 10px 0 0; gap: 12px; align-items: stretch; }
+.item.evento.info.con-hora-col > * { align-self: center; }
+.hora-info-col { color: var(--info); border-right-color: var(--info-borde); }
+
+/* Marca de superposición: siempre a la izquierda de la cuenta */
+.marca-choque { display: inline-grid; place-items: center; width: 20px; height: 20px; margin: 0; border-radius: 50%; flex-shrink: 0; background: rgb(245 165 36 / 0.14); border: 1px solid rgb(245 165 36 / 0.45); color: #f5a524; font-size: 0.66rem; line-height: 1; align-self: center; }
+.f2-chips .marca-choque, .f2-l1 .marca-choque { margin-right: 2px; }
+.columna-hoy .item.evento.cita:not(.mini) .item-texto { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
