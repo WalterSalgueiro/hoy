@@ -993,7 +993,9 @@ function abrirHorario(id, ancla, { focoFin = false } = {}) {
     <p class="sd-ayuda hz-de">${esc(h.titulo)}</p>
     <form class="hz-form">
       ${h.tipo === 'rutina' ? '<p class="sd-ayuda chica hz-rutina">🔁 Cambia la hora de todos los días.</p>' : `<label class="sd-fecha">Fecha<input type="date" name="fecha" value="${h.fecha || diaVista()}" /></label>`}
-      <div class="sd-horas"><span>Hora</span>${campo('ini', h.ini, 'Hora de inicio')}<span>a</span>${campo('fin', h.fin, 'Hora de fin (opcional)')}</div>
+      <div class="sd-horas"><span>Hora</span>${campo('ini', h.ini, 'Hora de inicio')}<span>a</span>${campo('fin', h.fin, 'Hora de fin (opcional)')}<button type="button" class="hz-ahora" data-ahora>Ahora</button></div>
+      <div class="hz-durs"><span>Duración</span>${[15, 30, 60, 120].map((m) => `<button type="button" class="hz-dur" data-dur="${m}">${m < 60 ? `${m} min` : `${m / 60} h`}</button>`).join('')}</div>
+      <button type="button" class="hz-hueco" data-hueco><span>⤓ Próximo hueco</span><small>ubica la duración en el primer espacio libre</small></button>
       <p class="sd-ayuda chica">Sin hora de fin es un momento (“a las 10:00”); con fin, un bloque.</p>
       <div class="sd-pie">
         ${h.tipo !== 'cita' && h.ini ? '<button type="button" data-sinhora>Sin hora</button>' : ''}
@@ -1007,6 +1009,36 @@ function abrirHorario(id, ancla, { focoFin = false } = {}) {
   el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
   el.style.top = `${r.bottom + hh + 8 > innerHeight ? Math.max(8, r.top - hh - 6) : r.bottom + 6}px`;
   const form = el.querySelector('form');
+  // Horario rápido: duración elegida (el fin se calcula y se corre si cambia el inicio), Ahora y Próximo hueco.
+  let dur = null;
+  const marcarDur = () => el.querySelectorAll('.hz-dur').forEach((b) => b.classList.toggle('on', Number(b.dataset.dur) === dur));
+  const aplicarDur = () => {
+    const ini = normHora(form.ini.value);
+    if (!dur || !ini) return;
+    const fin = sumarMin(ini, dur);
+    if (fin) { form.fin.value = fin; form.fin.classList.add('auto'); }
+  };
+  form.ini.addEventListener('input', () => { if (dur && /^\d{2}:\d{2}$/.test(form.ini.value)) aplicarDur(); });
+  form.ini.addEventListener('change', aplicarDur);
+  form.fin.addEventListener('input', () => { dur = null; marcarDur(); form.fin.classList.remove('auto'); });
+  el.querySelectorAll('.hz-dur').forEach((b) => b.addEventListener('click', () => { dur = Number(b.dataset.dur); marcarDur(); if (!normHora(form.ini.value)) form.ini.focus(); else aplicarDur(); }));
+  el.querySelector('[data-ahora]').addEventListener('click', () => {
+    const d = new Date(); const m = Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5;
+    form.ini.value = sumarMin('00:00', Math.min(m, 1435)); aplicarDur();
+    if (!dur) form.fin.focus();
+  });
+  el.querySelector('[data-hueco]').addEventListener('click', (ev) => {
+    const btn = ev.currentTarget;
+    const largo = dur || (normHora(form.ini.value) && normHora(form.fin.value) ? minEntre(normHora(form.ini.value), normHora(form.fin.value)) : 0);
+    const dia = form.fecha?.value || h.fecha || diaVista();
+    const ini = proximoHueco({ ...h, ini: '00:00', fin: largo ? sumarMin('00:00', largo) : null }, dia);
+    if (!ini) { btn.querySelector('small').textContent = 'No hay un espacio libre para esa duración'; return; }
+    const fin = largo ? sumarMin(ini, largo) : null;
+    form.ini.value = ini; form.fin.value = fin || '';
+    form.fin.classList.toggle('auto', !!fin);
+    btn.classList.add('on');
+    btn.querySelector('small').outerHTML = `<b>→ ${ini}${fin ? `–${fin}` : ''}</b>`;
+  });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const ini = normHora(form.ini.value) || null, fin = normHora(form.fin.value) || null;
@@ -1463,11 +1495,72 @@ document.addEventListener('keydown', async (e) => {
   } else if (k === 'h' && esTarea) { e.preventDefault(); await planificarEn(id, L.hoyISO()); marcarSeleccion(); }
   else if (k === 'm' && esTarea) { e.preventDefault(); await planificarEn(id, isoMasDe(L.hoyISO(), 1)); marcarSeleccion(); }
   else if (k === 't' && !fila.matches('article')) { e.preventDefault(); abrirHorario(id, fila); }
-  else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && fila.matches('article')) {
-    const b = fila.querySelector(':scope > .obj-cab .plegar, .obj-cab .plegar');
-    const abierto = b?.getAttribute('aria-expanded') === 'true';
-    if (b && (e.key === 'ArrowRight') !== abierto) { e.preventDefault(); b.click(); }
+});
+
+// ← → : en el árbol de Objetivos primero pliegan/despliegan; si no hay nada que hacer, cambian de panel.
+const ORDEN_PANELES = ['obj', 'hoy', 'der'];
+state.selPorPanel = state.selPorPanel || {};
+function cambiarPanel(dir, desde) {
+  const actual = state.panelTeclado || 'hoy';
+  const destino = ORDEN_PANELES[ORDEN_PANELES.indexOf(actual) + dir];
+  if (!destino) return false;
+  const filas = filasPanel(destino);
+  if (!filas.length) return false; // panel vecino vacío: la selección se queda donde está
+  if (state.selTarea) state.selPorPanel[actual] = state.selTarea;
+  let elegida = filas.find((x) => idDeFila(x) === state.selPorPanel[destino]);
+  if (!elegida) {
+    const y = desde ? desde.getBoundingClientRect().top + desde.getBoundingClientRect().height / 2 : 0;
+    elegida = filas.reduce((mejor, x) => { const r = x.getBoundingClientRect(); const d = Math.abs(r.top + Math.min(r.height, 60) / 2 - y); return !mejor || d < mejor.d ? { x, d } : mejor; }, null).x;
   }
+  state.panelTeclado = destino;
+  state.selTarea = idDeFila(elegida);
+  marcarSeleccion()?.scrollIntoView({ block: 'nearest' });
+  return true;
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  if (state.vista !== 'inicio' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  if (e.target.closest?.('input, textarea, select, [contenteditable]') || document.getElementById('selector-desde') || state.panorama || document.querySelector('.visor') || document.getElementById('ayuda-teclado')) return;
+  if (!state.panelTeclado) return;
+  const filas = filasPanel(state.panelTeclado);
+  const fila = filas.find((x) => idDeFila(x) === state.selTarea) || null;
+  const der = e.key === 'ArrowRight';
+  e.preventDefault();
+  if (fila && state.panelTeclado === 'obj' && fila.closest('.lista-objetivos')) {
+    const art = fila.matches('article') ? fila : null;
+    const b = art?.querySelector('.obj-cab .plegar');
+    const abierto = b?.getAttribute('aria-expanded') === 'true';
+    if (art && b && der && !abierto) return b.click();
+    if (art && b && !der && abierto) return b.click();
+    if (!der) {
+      const padre = (art || fila).parentElement?.closest('article.objetivo');
+      if (padre) { state.selTarea = idDeFila(padre); marcarSeleccion()?.scrollIntoView({ block: 'nearest' }); }
+      return;
+    }
+  }
+  cambiarPanel(der ? 1 : -1, fila);
+});
+
+// Clic en una fila (fuera de botones, casilla y chips) la selecciona; clic en un espacio vacío quita la selección.
+document.addEventListener('click', (e) => {
+  if (state.vista !== 'inicio') return;
+  if (e.target.closest('#selector-desde, .panorama, .panorama-fondo, .visor, #deshacer, #aviso, #ayuda-teclado, .sug-frec, .sug-num, .sugerir-frec')) return;
+  for (const p of ORDEN_PANELES) {
+    const cont = e.target.closest(PANELES[p]);
+    if (!cont) continue;
+    const fila = e.target.closest(FILAS[p]);
+    if (fila && cont.contains(fila)) {
+      if (e.target.closest('button, input, a, textarea, select, label, [data-a]') && !e.target.closest('.obj-cab') ) return;
+      if (e.target.closest('.obj-cab button, .obj-cab input, .obj-cab [data-a]')) return;
+      state.panelTeclado = p;
+      state.selTarea = idDeFila(fila);
+      state.selPorPanel[p] = state.selTarea;
+      marcarSeleccion();
+      return;
+    }
+  }
+  if (e.target.closest('button, input, a, textarea, select, label, [data-a], .item, article.objetivo')) return;
+  if (state.selTarea || state.panelTeclado) { state.selTarea = null; state.panelTeclado = null; marcarSeleccion(); }
 });
 
 // ---------- Chip de objetivo (vista Tareas) ----------
