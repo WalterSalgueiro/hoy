@@ -85,6 +85,7 @@ async function render() {
   const previos = ['captura', 'ingreso', 'ingreso-hoy', 'ingreso-objetivo'].map((id) => ({ id, valor: document.getElementById(id)?.value || '' }));
   const enfocado = document.activeElement?.id || null;
   const scroll = window.scrollY;
+  document.getElementById('sug-frec')?.remove();
   app.innerHTML = layout();
   for (const p of previos) {
     const el = document.getElementById(p.id);
@@ -464,7 +465,10 @@ const botonDiferir = (t) => t.estado === 'activa'
   : '';
 
 function botonesEdicion(t, envolver = true) {
-  const botones = `<button class="ico" data-a="editarT" data-id="${t.id}" title="Editar" aria-label="Editar">${ICONO.lapiz}</button>
+  const frec = t.estado === 'activa' && !t.objetivo && !t.sistema && !E.esEvento(t) && !t.origen
+    ? `<button class="ico ico-frec" data-a="guardarFrecuente" data-id="${t.id}" title="Guardar como frecuente (banco de tareas que se repiten sin fecha fija)" aria-label="Guardar como frecuente">★</button>`
+    : '';
+  const botones = `${frec}<button class="ico" data-a="editarT" data-id="${t.id}" title="Editar" aria-label="Editar">${ICONO.lapiz}</button>
       <button class="ico peligro" data-a="eliminar" data-id="${t.id}" title="Eliminar" aria-label="Eliminar">${ICONO.tacho}</button>`;
   return envolver ? `<span class="acciones-item">${botones}</span>` : botones;
 }
@@ -831,6 +835,7 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
             <form data-form="agregarAObjetivo" data-id="${o.id}" data-ctx="${ctxHijos}" class="mini-form">
               <input id="agregar_${clave}" name="titulo" placeholder="+ Agregar tarea" autocomplete="off" />
               <button type="button" data-a="crearRutina" class="mini-boton" title="Crear como rutina (se repite)">${ICONO.rutina}Rutina</button>
+              <button type="button" data-a="abrirBanco" data-obj="${o.id}" class="mini-boton" title="Tareas frecuentes de ${esc(o.sistema ? 'Sin ámbito' : o.titulo)}">★ Frecuente</button>
               ${o.ambito ? '' : '<button type="button" data-a="crearPosible" class="mini-boton" title="Crear como tarea posible (plan B: quizás nunca haga falta)">◌ Posible</button>'}
               ${o.sistema ? '' : `<button type="button" data-a="crearSub" class="mini-boton" title="Crear como objetivo anidado">${ICONO.objetivo}Objetivo</button>`}
             </form>
@@ -904,6 +909,187 @@ function bloqueLogros(idx) {
         </li>`).join('')}</ul>` : ''}
     </div>`;
 }
+
+// ---------- Banco de tareas frecuentes ----------
+// Una frecuente es una plantilla (estado 'frecuente'): título, objetivo de destino, veces usada y último uso.
+// Al usarla se crea una tarea normal que recuerda su origen; la plantilla queda en el banco.
+
+const normal = (x) => (x || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+const frecuentes = () => datos.tareas.filter((t) => t.estado === 'frecuente')
+  .sort((a, b) => (b.usos || 0) - (a.usos || 0) || (b.ultimoUso || 0) - (a.ultimoUso || 0) || a.titulo.localeCompare(b.titulo));
+const nombreObj = (id) => { const o = porId(id); return !o ? 'Sin ámbito' : o.sistema ? 'Sin ámbito' : o.titulo; };
+const destinoValido = (id) => { const o = porId(id); return o && o.estado === 'activa' ? id : db.SUELTAS; };
+
+async function usarFrecuente(fid, dia) {
+  const f = porId(fid);
+  if (!f) return;
+  await registrar(`agregar "${f.titulo}"`);
+  const t = await db.capturar(f.titulo);
+  await db.guardarTarea(t.id, { estado: 'activa', padreId: destinoValido(f.padreId), origen: f.id, compromiso: dia || null });
+  await db.guardarTarea(f.id, { usos: (f.usos || 0) + 1 });
+  await render();
+  avisoDeshacer(dia ? `Planificada para ${paraDia(dia)} (en ${nombreObj(destinoValido(f.padreId))})` : `Agregada en ${nombreObj(destinoValido(f.padreId))}, sin fecha`);
+}
+
+async function crearFrecuente(titulo, padreId) {
+  const ya = frecuentes().find((f) => normal(f.titulo) === normal(titulo));
+  if (ya) return aviso('Ya está en el banco de frecuentes');
+  await registrar(`guardar "${titulo}" como frecuente`);
+  const usos = datos.tareas.filter((t) => t.estado === 'completada' && normal(t.titulo) === normal(titulo)).length;
+  const f = await db.capturar(titulo);
+  await db.guardarTarea(f.id, { estado: 'frecuente', padreId: destinoValido(padreId), usos, ultimoUso: null });
+  await render();
+  avisoDeshacer('Guardada en el banco de frecuentes ★');
+}
+
+function guardarFrecuente(id) {
+  const t = porId(id);
+  if (t) crearFrecuente(t.titulo, t.padreId);
+}
+
+// Detección: al completar por tercera vez el mismo título, se pregunta si se guarda como frecuente. Nunca se agrega sola.
+async function detectarFrecuente(t) {
+  if (t.origen || t.objetivo || E.esEvento(t)) return;
+  const n = normal(t.titulo);
+  if (frecuentes().some((f) => normal(f.titulo) === n)) return;
+  const veces = datos.tareas.filter((x) => x.estado === 'completada' && normal(x.titulo) === n).length;
+  if (veces < 3) return;
+  const no = (await db.leerAjuste('frecuentesNo', [])) || [];
+  if (no.includes(n)) return;
+  document.getElementById('sugerir-frec')?.remove();
+  const el = document.createElement('div');
+  el.id = 'sugerir-frec';
+  el.className = 'sugerir-frec';
+  el.innerHTML = `<span>Completaste “<b></b>” ${veces} veces. ¿La guardás como frecuente?</span>
+    <button type="button" data-si class="primario">★ Guardar</button><button type="button" data-no>No</button>`;
+  el.querySelector('b').textContent = t.titulo;
+  document.body.appendChild(el);
+  el.querySelector('[data-si]').onclick = () => { el.remove(); crearFrecuente(t.titulo, t.padreId); };
+  el.querySelector('[data-no]').onclick = async () => { el.remove(); await db.guardarAjuste('frecuentesNo', [...no, n]); };
+  setTimeout(() => el.remove(), 20000);
+}
+
+function opcionesDestino(actual) {
+  const idx = L.indexar(datos.tareas);
+  const objs = datos.tareas.filter((o) => o.estado === 'activa' && (o.id === db.SUELTAS || (esObjetivo(o, idx) && !o.sistema)));
+  const etq = (o) => (o.id === db.SUELTAS ? 'Sin ámbito' : [...L.ancestros(o, idx).filter((a) => !a.sistema), o].map((a) => a.titulo).join(' › '));
+  return objs.map((o) => [o.id, etq(o)]).sort((a, b) => (a[0] !== db.SUELTAS) - (b[0] !== db.SUELTAS) || a[1].localeCompare(b[1]))
+    .map(([id, txt]) => `<option value="${id}" ${id === actual ? 'selected' : ''}>${esc(txt)}</option>`).join('');
+}
+
+// Desplegable del banco. objetivo: solo las frecuentes de ese objetivo o ámbito (y lo que cuelga de él).
+function abrirBanco(ancla, objetivo = null) {
+  cerrarSelectorDesde();
+  const enDia = !objetivo;
+  const dia = enDia ? diaVista() : L.hoyISO();
+  let marcado = enDia;
+  const idx = L.indexar(datos.tareas);
+  const lista = () => frecuentes().filter((f) => !objetivo || f.padreId === objetivo || L.ancestros(f, idx).some((a) => a.id === objetivo));
+  const el = document.createElement('div');
+  el.id = 'selector-desde';
+  el.className = 'selector-desde banco-frec';
+  el.setAttribute('role', 'dialog');
+  const pintar = (editando = null) => {
+    const fs = lista();
+    el.innerHTML = `
+      <p class="sd-titulo">★ Frecuentes${objetivo ? ` · <span class="bf-de">${esc(nombreObj(objetivo))}</span>` : ''}</p>
+      <div class="bf-cab"><span>Agregar para</span><button type="button" class="bf-chip ${marcado ? 'on' : ''}" data-chip aria-pressed="${marcado}">${dia === L.hoyISO() ? `${ICONO.sol} Hoy` : `${ICONO.calendario} ${esc(nombreDia(dia, true))}`}</button></div>
+      <p class="sd-ayuda chica">${marcado ? `Van a ${esc(paraDia(dia))}.` : 'Sin marcar: van a su objetivo, sin fecha.'}</p>
+      <div class="bf-lista">${fs.length ? fs.map((f) => editando === f.id
+        ? `<form class="bf-editar" data-editar-form="${f.id}">
+            <input name="titulo" value="${esc(f.titulo)}" aria-label="Título" required />
+            <select name="padre" aria-label="Objetivo">${opcionesDestino(f.padreId)}</select>
+            <div class="bf-editar-pie"><button type="button" data-cancelar>Cancelar</button><button type="submit" class="primario">Guardar</button></div>
+          </form>`
+        : `<div class="bf-fila">
+            <button type="button" class="bf-usar" data-usar="${f.id}" title="Agregar"><span class="bf-tit">${esc(f.titulo)}</span><small>${esc(nombreObj(destinoValido(f.padreId)))}${f.usos ? ` · ${f.usos} ${f.usos === 1 ? 'vez' : 'veces'}` : ''}</small></button>
+            <button type="button" class="ico" data-editar="${f.id}" title="Editar" aria-label="Editar">${ICONO.lapiz}</button>
+            <button type="button" class="ico peligro" data-quitar="${f.id}" title="Quitar del banco (no borra las tareas ya creadas)" aria-label="Quitar del banco">${ICONO.tacho}</button>
+          </div>`).join('') : `<p class="bf-vacio">${objetivo ? 'Este objetivo todavía no tiene frecuentes.' : 'Todavía no hay frecuentes.'} Guardá una con ★ al pasar el mouse sobre cualquier tarea.</p>`}</div>`;
+    el.querySelector(editando ? '.bf-editar input' : '.bf-usar, [data-chip]')?.focus();
+  };
+  pintar();
+  document.body.appendChild(el);
+  const r = ancla.getBoundingClientRect();
+  const w = el.offsetWidth, h = el.offsetHeight;
+  el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+  el.style.top = `${r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6}px`;
+  el.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-chip]')) { marcado = !marcado; return pintar(); }
+    const usar = e.target.closest('[data-usar]');
+    if (usar) { cerrarSelectorDesde(); return usarFrecuente(usar.dataset.usar, marcado ? dia : null); }
+    const ed = e.target.closest('[data-editar]');
+    if (ed) return pintar(ed.dataset.editar);
+    if (e.target.closest('[data-cancelar]')) return pintar();
+    const q = e.target.closest('[data-quitar]');
+    if (q) {
+      const f = porId(q.dataset.quitar);
+      await registrar(`quitar "${f.titulo}" del banco`);
+      await db.descartarTarea(f.id);
+      await render();
+      pintar();
+      avisoDeshacer('Quitada del banco de frecuentes');
+    }
+  });
+  el.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target.closest('[data-editar-form]');
+    const f = porId(form.dataset.editarForm);
+    const titulo = form.titulo.value.trim();
+    if (!f || !titulo) return;
+    await registrar(`editar la frecuente "${f.titulo}"`);
+    await db.guardarTarea(f.id, { titulo, padreId: form.padre.value });
+    await render();
+    pintar();
+  });
+}
+
+// Autocompletar: al escribir en un campo de ingreso se sugiere una frecuente; Tab (o clic) la agrega.
+const CAMPOS_FREC = '#ingreso-hoy, #ingreso, #ingreso-objetivo, form[data-form="agregarAObjetivo"] input[name="titulo"]';
+function sugerenciaPara(valor) {
+  const q = normal(valor);
+  if (q.length < 2) return null;
+  const fs = frecuentes();
+  return fs.find((f) => normal(f.titulo).startsWith(q)) || fs.find((f) => normal(f.titulo).includes(q)) || null;
+}
+function aceptarSugerencia(input) {
+  const fid = input.dataset.frec;
+  if (!fid) return false;
+  const enDia = input.id === 'ingreso-hoy';
+  input.value = '';
+  delete input.dataset.frec;
+  document.getElementById('sug-frec')?.remove();
+  usarFrecuente(fid, enDia ? diaVista() : null);
+  return true;
+}
+document.addEventListener('input', (e) => {
+  const input = e.target;
+  if (!input.matches?.(CAMPOS_FREC)) return;
+  document.getElementById('sug-frec')?.remove();
+  delete input.dataset.frec;
+  if (input.id === 'ingreso-hoy' && state.tipoHoy !== 'tarea') return;
+  const f = sugerenciaPara(input.value);
+  if (!f) return;
+  input.dataset.frec = f.id;
+  const el = document.createElement('div');
+  el.id = 'sug-frec';
+  el.className = 'sug-frec';
+  el.innerHTML = `<span class="sf-est">★</span><span class="sf-tit"></span><small></small><kbd>Tab</kbd>`;
+  el.querySelector('.sf-tit').textContent = f.titulo;
+  el.querySelector('small').textContent = `${nombreObj(destinoValido(f.padreId))} · ${input.id === 'ingreso-hoy' ? paraDia(diaVista()) : 'sin fecha'}`;
+  const r = input.getBoundingClientRect();
+  el.style.left = `${r.left}px`;
+  el.style.top = `${r.bottom + 4}px`;
+  el.style.minWidth = `${Math.min(r.width, 360)}px`;
+  el.addEventListener('mousedown', (ev) => { ev.preventDefault(); aceptarSugerencia(input); });
+  document.body.appendChild(el);
+});
+document.addEventListener('keydown', (e) => {
+  if (!e.target.matches?.(CAMPOS_FREC)) return;
+  if (e.key === 'Tab' && !e.shiftKey && e.target.dataset.frec) { e.preventDefault(); aceptarSugerencia(e.target); }
+  else if (e.key === 'Escape') document.getElementById('sug-frec')?.remove();
+}, true);
+document.addEventListener('focusout', (e) => { if (e.target.matches?.(CAMPOS_FREC)) setTimeout(() => document.getElementById('sug-frec')?.remove(), 120); });
 
 // ---------- Completadas: marco "Hecho hoy" y vista panorámica ----------
 
@@ -1524,7 +1710,7 @@ function campoHoy() {
   return `<form data-form="ingresarHoy" class="entrada-hoy tipo-${tipo}">
       <input id="ingreso-hoy" name="titulo" placeholder="${placeholder}" autocomplete="off" enterkeyhint="done" />
       <div class="entrada-hoy-pie">
-        <span class="chips-tipo">${chip('tarea', 'Tarea')}${chip('cita', 'Cita')}${chip('info', 'Información')}</span>
+        <span class="chips-tipo">${chip('tarea', 'Tarea')}${chip('cita', 'Cita')}${chip('info', 'Información')}<button type="button" class="chip-tipo chip-frec" data-a="abrirBanco" title="Banco de tareas frecuentes">★ Frecuentes</button></span>
         ${horas}
       </div>
       <button type="submit" class="oculto" tabindex="-1">Agregar</button>
@@ -2240,10 +2426,12 @@ const acciones = {
     await registrar(reabrir ? `reabrir "${t.titulo}"` : `completar "${t.titulo}"`);
     if (reabrir) await db.reactivarTarea(id);
     else await db.completarTarea(id);
+    if (!reabrir && t.origen && porId(t.origen)) await db.guardarTarea(t.origen, { ultimoUso: Date.now() });
     // Las posibles que quedaron sin usar dejan de tener sentido cuando se termina lo que las contiene.
     const sinUsar = reabrir ? [] : L.descendientes(t, L.indexar(datos.tareas)).filter((d) => d.estado === 'posible');
     if (sinUsar.length) await db.descartarVarias(sinUsar.map((d) => d.id));
     await render();
+    if (!reabrir) detectarFrecuente(t);
     avisoDeshacer(reabrir ? 'Marcada como pendiente' : sinUsar.length ? `Completada · se descartaron ${sinUsar.length} posible${sinUsar.length === 1 ? '' : 's'} sin usar` : 'Completada');
   },
   // Acordeón: queda desplegado solo el camino hasta el objetivo elegido, que pasa a ser el foco.
@@ -2405,6 +2593,8 @@ const acciones = {
   },
   tipoNuevo: ({ v }) => { state.tipoNuevo = v; render().then(() => document.getElementById('ingreso-objetivo')?.focus()); },
   verLogros: () => { state.verLogros = !state.verLogros; render(); },
+  abrirBanco: ({ obj }, el) => abrirBanco(el, obj || null),
+  guardarFrecuente: ({ id }) => guardarFrecuente(id),
   abrirPanorama: () => { state.panorama = true; render().then(() => document.getElementById('pan-busca')?.focus()); },
   cerrarPanorama: () => { state.panorama = false; render(); },
   panRango: ({ v }) => { state.panRango = v; render(); },
