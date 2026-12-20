@@ -187,7 +187,7 @@ export function huecos(items, esEvento, { desde = 360, hasta = 1439 } = {}) {
   const conHora = items.map((t, i) => ({ t, i })).filter((x) => ini(x.t));
   const desordenado = conHora.some((x, k) => k > 0 && aMin(ini(x.t)) < aMin(ini(conHora[k - 1].t)));
   const res = { arriba: null, despues: new Map(), desordenado };
-  if (desordenado || !conHora.some((x) => fin(x.t))) return res;
+  if (desordenado) return res; // sin bloques con hora, todo el resto de la jornada es un solo hueco
   let cursor = desde, ultimo = -1;
   const nuevo = (a, b) => (b - a >= MIN_HUECO ? { ini: aHHMM(a), fin: aHHMM(b), min: b - a, finJornada: b === hasta } : null);
   for (const { t, i } of conHora) {

@@ -1976,22 +1976,7 @@ function vistaInicio() {
 
   return `
     <div class="columnas">
-      <div class="col-izq">
-      <section class="columna">
-        <h2 class="titulo-zona">A clasificar${enBandeja().length ? ` <span class="contador">${enBandeja().length}</span>` : ''}</h2>
-        ${campoColumna('ingreso', 'bandeja', 'Anotá una idea…  (atajo: N)')}
-        <div class="items lista-arrastre" data-lista="bandeja" data-vacio="${q ? 'Nada coincide.' : 'Nada sin clasificar.'}">${bandeja.map((t) => item(t, { check: false })).join('')}</div>
-      </section>
-      ${marcoHecho(idx)}
-      </div>
 
-      <section class="columna columna-hoy">
-        ${selectorDia(idx)}
-        ${esHoy ? bloqueAtrasadas(idx) + bloqueVencen(idx) : ''}
-        ${campoHoy()}
-        ${iconoPasadas}
-        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para ${esc(paraDia(dia))}. Arrastrá una tarea acá o agregá una cita.`}">${(hz?.arriba ? filaHueco(hz.arriba) : '') + hoy.map((t, i) => (esHoy && i === 0 && enCurso.length ? conLinea(filaDia(t), t) : filaDia(t)) + (hz?.despues.has(i) ? filaHueco(hz.despues.get(i)) : '')).join('')}</div>
-      </section>
 
       <section class="columna">
         <div class="cab-objetivos">
@@ -2017,6 +2002,23 @@ function vistaInicio() {
           })
           .join('')}</div>`}
       </section>
+
+      <section class="columna columna-hoy">
+        ${selectorDia(idx)}
+        ${esHoy ? bloqueAtrasadas(idx) + bloqueVencen(idx) : ''}
+        ${campoHoy()}
+        ${iconoPasadas}
+        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para ${esc(paraDia(dia))}. Arrastrá una tarea acá o agregá una cita.`}">${(hz?.arriba ? filaHueco(hz.arriba) : '') + hoy.map((t, i) => (esHoy && i === 0 && enCurso.length ? conLinea(filaDia(t), t) : filaDia(t)) + (hz?.despues.has(i) ? filaHueco(hz.despues.get(i)) : '')).join('')}</div>
+      </section>
+
+      <div class="col-izq">
+      <section class="columna columna-bandeja ${bandeja.length || q ? '' : 'vacia'}">
+        <h2 class="titulo-zona">A clasificar${enBandeja().length ? ` <span class="contador">${enBandeja().length}</span>` : ''}</h2>
+        ${campoColumna('ingreso', 'bandeja', 'Anotá una idea…  (atajo: N)')}
+        <div class="items lista-arrastre" data-lista="bandeja" data-vacio="${q ? 'Nada coincide.' : 'Nada sin clasificar.'}">${bandeja.map((t) => item(t, { check: false })).join('')}</div>
+      </section>
+      ${marcoHecho(idx)}
+      </div>
     </div>`;
 }
 
