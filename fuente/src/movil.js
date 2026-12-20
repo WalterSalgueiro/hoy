@@ -140,7 +140,7 @@ function render() {
     if (t.tipo === 'cita') {
       const pronto = c?.estado === 'pronto' || c?.estado === 'ahora';
       return `<li class="tarea evento cita ${termino ? 'terminada' : ''} ${pronto ? 'cita-pronto' : ''}${curso}" data-id="${t.id}">
-          <div class="hora-cita" data-a="horario" data-id="${t.id}"><b>${t.inicio || '—'}</b>${E.duracionTexto(t) ? `<small>${E.duracionTexto(t)}</small>` : ''}</div>
+          <div class="hora-cita"><b>${t.inicio || '—'}</b>${E.duracionTexto(t) ? `<small>${E.duracionTexto(t)}</small>` : ''}</div>
           <span class="ico-personas" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.9.3 5 2.6 5 5.8"/></svg></span>
           <div class="texto"><span class="titulo">${esc(t.titulo)}</span>${camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : ''}</div>
           ${marcaChoque(t.id)}${pastilla}
@@ -148,7 +148,7 @@ function render() {
         </li>`;
     }
     return `<li class="tarea evento info ${termino ? 'terminada' : ''} ${t.inicio ? 'con-hora-col' : ''}${curso}" data-id="${t.id}">
-        ${t.inicio ? `<div class="hora-cita hora-info-col" data-a="horario" data-id="${t.id}"><b>${t.inicio}</b><small>${E.duracionTexto(t) || 'momento'}</small></div>` : '<svg class="ico-info" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>'}
+        ${t.inicio ? `<div class="hora-cita hora-info-col"><b>${t.inicio}</b><small>${E.duracionTexto(t) || 'momento'}</small></div>` : '<svg class="ico-info" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>'}
         <span class="titulo">${esc(t.titulo)}</span>
         ${marcaChoque(t.id)}${pastilla}
         ${asa}
@@ -158,7 +158,7 @@ function render() {
   const bloqueHora = (t) => {
     if (!t.hora) return '';
     const e = A.estadoHora(t);
-    return `<div class="hora-cita hora-tarea ${e ? e.estado : ''}" data-a="horario" data-id="${t.id}"><b>${t.hora}</b>${t.horaFin ? `<small>${A.duracion(t.hora, t.horaFin)}</small>` : ''}</div>`;
+    return `<div class="hora-cita hora-tarea ${e ? e.estado : ''}"><b>${t.hora}</b>${t.horaFin ? `<small>${A.duracion(t.hora, t.horaFin)}</small>` : ''}</div>`;
   };
   const pastillaHora = (t) => {
     const e = t.hora && A.estadoHora(t);
@@ -283,7 +283,7 @@ function activarArrastre() {
       render();
       sincronizar();
       const h = horarioDe(evt.item.dataset.id);
-      if (huecoIni && h?.tipo === 'tarea') { if (guardarHorario(h, { fecha: h.fecha || hoyISO(), ini: huecoIni, fin: null })) abrirHorario(h.id, { focoFin: true }); }
+      if (huecoIni && h?.tipo === 'tarea') guardarHorario(h, { fecha: h.fecha || hoyISO(), ini: huecoIni, fin: null });
       else ofrecerReprogramar(evt.item.dataset.id);
     },
   });
@@ -315,41 +315,6 @@ function guardarHorario(h, { fecha, ini, fin }) {
   reemplazar({ ...antes, ...cambios });
   avisoMovil(ini ? `Horario: ${ini}${fin ? `–${fin}` : ''}` : 'Sin hora', () => reemplazar(antes));
   return true;
-}
-function abrirHorario(id, { focoFin = false } = {}) {
-  const h = horarioDe(id);
-  if (!h) return;
-  document.getElementById('hoja-horario')?.remove();
-  const campo = (n, v, etq) => `<input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="${n}" value="${v || ''}" aria-label="${etq}" />`;
-  const el = document.createElement('div');
-  el.id = 'hoja-horario';
-  el.className = 'hoja-fondo';
-  el.innerHTML = `<form class="hoja">
-      <p class="hoja-titulo">Horario</p>
-      <p class="hoja-de">${esc(h.titulo)}</p>
-      ${h.tipo === 'rutina' ? '<p class="hoja-ayuda">🔁 Cambia la hora de todos los días.</p>' : `<label class="hoja-fila">Fecha<input type="date" name="fecha" value="${h.fecha || hoyISO()}" /></label>`}
-      <div class="hoja-fila">Hora ${campo('ini', h.ini, 'Hora de inicio')} a ${campo('fin', h.fin, 'Hora de fin (opcional)')}</div>
-      <p class="hoja-ayuda">Sin hora de fin es un momento; con fin, un bloque.</p>
-      <div class="hoja-pie">
-        ${h.tipo !== 'cita' && h.ini ? '<button type="button" data-sinhora>Sin hora</button>' : ''}
-        <button type="button" data-cerrar>Cancelar</button>
-        <button type="submit" class="primario">Guardar</button>
-      </div>
-    </form>`;
-  document.body.appendChild(el);
-  const form = el.querySelector('form');
-  const cerrar = () => el.remove();
-  el.addEventListener('click', (e) => {
-    if (e.target === el || e.target.closest('[data-cerrar]')) return cerrar();
-    if (e.target.closest('[data-sinhora]')) { cerrar(); guardarHorario(h, { fecha: form.fecha?.value || h.fecha, ini: null, fin: null }); }
-  });
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const ini = normHora(form.ini.value) || null, fin = normHora(form.fin.value) || null;
-    if (ini === h.ini && fin === h.fin && (form.fecha?.value || h.fecha) === h.fecha) return cerrar();
-    if (guardarHorario(h, { fecha: form.fecha?.value || null, ini: normHora(form.ini.value) || null, fin: normHora(form.fin.value) || null })) cerrar();
-  });
-  (focoFin ? form.fin : form.ini).focus();
 }
 function ofrecerReprogramar(id) {
   const li = app.querySelector(`.lista.pendientes > [data-id="${CSS.escape(id || '')}"]`);
@@ -454,6 +419,60 @@ function detenerTimer() {
   timer = null;
 }
 
+// ---------- Eliminar deslizando hacia la izquierda ----------
+// Tareas, citas e informaciones (no rutinas). Muestra un botón "Eliminar" detrás de la fila; con Deshacer.
+let deslizando = null;
+function cerrarDeslizado() {
+  app.querySelectorAll('.tarea.deslizada').forEach((li) => { li.classList.remove('deslizada'); li.style.transform = ''; });
+  document.getElementById('fondo-borrar')?.remove();
+}
+function eliminarMovil(id) {
+  const antes = datos.tareas.find((x) => x.id === id);
+  if (!antes) return;
+  const reemplazar = (obj) => { datos.tareas = datos.tareas.map((x) => (x.id === id ? { ...obj, actualizada: Date.now() } : x)); guardarLocal(); render(); sincronizar(); };
+  cerrarDeslizado();
+  reemplazar({ ...antes, estado: 'descartada' });
+  avisoMovil(`Eliminada: ${antes.titulo}`, () => reemplazar(antes));
+}
+app.addEventListener('pointerdown', (e) => {
+  const li = e.target.closest('.lista.pendientes > .tarea, .lista.atrasadas > .tarea, .lista.pasadas > .tarea');
+  if (!document.getElementById('fondo-borrar')?.contains(e.target)) { if (!li?.classList.contains('deslizada')) cerrarDeslizado(); }
+  if (!li || arrastrando || e.target.closest('.asa, button, input') || (li.dataset.id || '').startsWith('r:')) return;
+  deslizando = { li, x: e.clientX, y: e.clientY, dx: 0, activo: false };
+});
+app.addEventListener('pointermove', (e) => {
+  if (!deslizando) return;
+  const dx = e.clientX - deslizando.x, dy = e.clientY - deslizando.y;
+  if (!deslizando.activo) {
+    if (Math.abs(dy) > 10) { deslizando = null; return; }
+    if (dx < -12) deslizando.activo = true; else return;
+  }
+  deslizando.dx = Math.max(-110, Math.min(0, dx));
+  deslizando.li.style.transition = 'none';
+  deslizando.li.style.transform = `translateX(${deslizando.dx}px)`;
+  if (!document.getElementById('fondo-borrar')) {
+    const li = deslizando.li;
+    const f = document.createElement('div');
+    f.id = 'fondo-borrar';
+    f.className = 'fondo-borrar';
+    f.style.top = `${li.offsetTop}px`; f.style.height = `${li.offsetHeight}px`;
+    f.innerHTML = '<button type="button" data-borrar>Eliminar</button>';
+    f.querySelector('button').onclick = () => eliminarMovil(li.dataset.id);
+    li.parentElement.appendChild(f);
+  }
+});
+const soltarDeslizado = () => {
+  if (!deslizando) return;
+  const { li, dx, activo } = deslizando;
+  deslizando = null;
+  if (!activo) return;
+  li.style.transition = '';
+  if (dx < -60) { li.classList.add('deslizada'); li.style.transform = 'translateX(-96px)'; }
+  else cerrarDeslizado();
+};
+app.addEventListener('pointerup', soltarDeslizado);
+app.addEventListener('pointercancel', soltarDeslizado);
+
 // Aviso breve con un botón (por ejemplo, Deshacer). Vive fuera de la app para que no lo borre el redibujado.
 function avisoMovil(texto, accion, etiqueta = 'Deshacer') {
   let el = document.getElementById('aviso-movil');
@@ -478,7 +497,6 @@ const acciones = {
     }
   },
   refrescar: () => sincronizar(),
-  horario: ({ id }) => abrirHorario(id),
   verHuecos: () => { verHuecos = !verHuecos; try { localStorage.setItem('verHuecos', verHuecos ? '1' : '0'); } catch {} render(); },
   // Orden rápido: lo que tiene hora arriba por hora de inicio; el resto queda como estaba. Con "Deshacer".
   ordenarPorHora: () => {

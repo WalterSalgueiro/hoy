@@ -501,7 +501,7 @@ function bloqueHora(t) {
 }
 // Superposiciones del día que se está mirando (se calculan al dibujar la columna del día).
 let choquesDia = new Map();
-const marcaChoque = (id) => { const o = choquesDia.get(id); return o ? `<span class="marca-choque" title="${esc(A.textoChoque(o))}" aria-label="${esc(A.textoChoque(o))}">⚠</span>` : ''; };
+const marcaChoque = (id) => { const o = choquesDia.get(id); return o ? `<button type="button" class="marca-choque" data-a="resolverChoque" data-id="${id}" title="${esc(A.textoChoque(o))} · tocá para resolverlo" aria-label="${esc(A.textoChoque(o))}">⚠</button>` : ''; };
 // Texto para el aviso al reservar: vacío si no choca con nada.
 const choqueDe = (id, dia) => { if (!dia) return ''; const o = A.superposiciones(A.franjasDelDia(datos.tareas, dia, E.esEvento)).get(id); return o ? ` · ⚠ ${A.textoChoque(o)}` : ''; };
 
@@ -1010,6 +1010,79 @@ function abrirHorario(id, ancla, { focoFin = false } = {}) {
     if (e.target.closest('[data-sinfecha]')) { cerrarSelectorDesde(); await planificarEn(h.id, null); }
   });
   (focoFin ? form.fin : form.ini).focus();
+}
+
+// ---------- Resolver una superposición desde la ⚠ ----------
+// Opciones: mover a después del otro (conservando la duración), pasar al próximo hueco libre, saltear una rutina hoy.
+// Las citas no se mueven: si la ⚠ es de una cita, se mueve lo otro.
+const claveFranja = (h) => (h.tipo === 'rutina' ? `r:${h.id}:${h.fecha}` : h.id);
+const movible = (h) => h && (h.tipo === 'tarea' || h.tipo === 'info');
+function choquesSi(h, ini, fin, dia) {
+  const fr = A.franjasDelDia(datos.tareas, dia, E.esEvento).map((f) => (f.id === claveFranja(h) ? { ...f, hora: ini, horaFin: fin } : f));
+  return A.superposiciones(fr).get(claveFranja(h)) || [];
+}
+function proximoHueco(h, dia) {
+  const dur = h.fin ? minEntre(h.ini, h.fin) : 0;
+  const aM = (x) => { const [a, b] = x.split(':').map(Number); return a * 60 + b; };
+  // Un bloque no puede contener a otro bloque ni a un momento puntual; un momento solo evita los bloques.
+  const ocupados = A.franjasDelDia(datos.tareas, dia, E.esEvento).filter((f) => f.id !== claveFranja(h) && (f.horaFin || dur > 0)).map((f) => [aM(f.hora), f.horaFin ? aM(f.horaFin) : aM(f.hora) + 1]).sort((a, b) => a[0] - b[0]);
+  const ahora = new Date();
+  let ini = Math.max(360, dia === L.hoyISO() ? ahora.getHours() * 60 + ahora.getMinutes() + 1 : 360);
+  for (const [a, b] of ocupados) {
+    if (ini + Math.max(dur, 1) <= a) break;
+    if (b > ini) ini = b;
+  }
+  if (ini + dur > 1439) return null;
+  return sumarMin('00:00', ini);
+}
+function abrirResolver(id, ancla) {
+  cerrarSelectorDesde();
+  const dia = diaVista();
+  const h = horarioDe(id);
+  const otros = choquesDia.get(id) || [];
+  if (!h || !otros.length) return;
+  const opciones = [];
+  const salteos = new Set();
+  const opcionMover = (m, ini, etiqueta) => {
+    const fin = m.fin ? sumarMin(ini, minEntre(m.ini, m.fin)) : null;
+    if ((m.fin && !fin) || ini === m.ini) return;
+    const nuevos = choquesSi(m, ini, fin, dia);
+    opciones.push({ etiqueta, previa: `${ini}${fin ? `–${fin}` : ''}`, choque: nuevos.length ? A.textoChoque(nuevos) : '', aplicar: () => guardarHorario(m, { fecha: m.fecha, ini, fin }) });
+  };
+  for (const o of otros) {
+    const oh = horarioDe(o.id);
+    if (movible(h) && o.horaFin) opcionMover(h, o.horaFin, `Mover a después de ${o.titulo}`);
+    else if (!movible(h) && movible(oh) && h.fin) opcionMover(oh, h.fin, `Mover ${oh.titulo} a después de ${h.titulo}`);
+    for (const r of [h, oh]) if (r?.tipo === 'rutina' && !salteos.has(r.id)) {
+      salteos.add(r.id);
+      opciones.push({ etiqueta: `Saltear ${r.titulo} hoy`, previa: '', choque: '', aplicar: () => acciones.saltearRutina({ id: r.id, dia: r.fecha }) });
+    }
+  }
+  const objetivo = movible(h) ? h : otros.map((o) => horarioDe(o.id)).find(movible);
+  if (objetivo) {
+    const ini = proximoHueco(objetivo, dia);
+    if (ini) opcionMover(objetivo, ini, objetivo === h ? 'Pasar al próximo hueco libre' : `Pasar ${objetivo.titulo} al próximo hueco libre`);
+  }
+  const el = document.createElement('div');
+  el.id = 'selector-desde';
+  el.className = 'selector-desde resolver';
+  el.setAttribute('role', 'dialog');
+  el.innerHTML = `
+    <p class="sd-titulo"><span class="rs-ico">⚠</span>Superposición</p>
+    <p class="sd-ayuda"><b>${esc(h.titulo)}</b> (${h.ini}${h.fin ? `–${h.fin}` : ''}) se superpone con ${otros.map((o) => `<b>${esc(o.titulo)}</b> (${o.hora}${o.horaFin ? `–${o.horaFin}` : ''})`).join(', ')}.</p>
+    <div class="rs-lista">${opciones.length ? opciones.map((op, i) => `<button type="button" class="rs-op" data-op="${i}"><span>${esc(op.etiqueta)}</span>${op.previa ? `<b>→ ${op.previa}</b>` : ''}${op.choque ? `<small>⚠ ${esc(op.choque)}</small>` : ''}</button>`).join('') : '<p class="sd-ayuda chica">No hay una solución automática: son dos citas. Cambiá el horario de una tocando su hora.</p>'}</div>`;
+  document.body.appendChild(el);
+  const r = ancla.getBoundingClientRect();
+  const w = el.offsetWidth, hh = el.offsetHeight;
+  el.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
+  el.style.top = `${r.bottom + hh + 8 > innerHeight ? Math.max(8, r.top - hh - 6) : r.bottom + 6}px`;
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-op]');
+    if (!b) return;
+    cerrarSelectorDesde();
+    opciones[Number(b.dataset.op)].aplicar();
+  });
+  el.querySelector('.rs-op')?.focus();
 }
 
 // ---------- Reprogramar al arrastrar ----------
@@ -1992,7 +2065,7 @@ function activarArrastre() {
         group: { name: 'todo', pull: true, put: (to, from, el) => acepta[tipo](el, lista) },
         draggable: '.item, .objetivo:not(.sistema)',
         handle: '.item, .asa-obj',
-        filter: '.caja, .plegar, .fijar, .ico, .renombrar, input, .chip-img, .chip-raiz, .ruta-link, .chip-desde, .chip-plan',
+        filter: '.marca-choque, .caja, .plegar, .fijar, .ico, .renombrar, input, .chip-img, .chip-raiz, .ruta-link, .chip-desde, .chip-plan',
         preventOnFilter: false,
         animation: 180,
         easing: 'cubic-bezier(0.2, 0, 0, 1)',
@@ -2722,6 +2795,7 @@ const acciones = {
   tipoNuevo: ({ v }) => { state.tipoNuevo = v; render().then(() => document.getElementById('ingreso-objetivo')?.focus()); },
   verLogros: () => { state.verLogros = !state.verLogros; render(); },
   horario: ({ id }, el) => abrirHorario(id, el),
+  resolverChoque: ({ id }, el) => abrirResolver(id, el),
   verHuecos: () => { state.verHuecos = !state.verHuecos; try { localStorage.setItem('verHuecos', state.verHuecos ? '1' : '0'); } catch {} render(); },
   ordenarPorHora: async () => {
     const dia = diaVista();

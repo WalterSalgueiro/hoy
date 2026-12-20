@@ -1051,3 +1051,15 @@ button.ico-evento.ico-horario { border: 0; background: transparent; color: inher
 .sd-orden.sugerido { color: #6fbf8f; border-color: #6fbf8f; box-shadow: 0 0 0 3px rgb(111 191 143 / 0.18); }
 body.arrastrando-tarea .hueco { border-radius: 10px; }
 body.arrastrando-tarea .hueco:hover { background: rgb(107 155 255 / 0.08); }
+
+/* ---------- Resolver superposición ---------- */
+button.marca-choque { padding: 0; cursor: pointer; }
+button.marca-choque:hover { background: rgb(245 165 36 / 0.3); }
+.selector-desde.resolver { width: 320px; }
+.rs-ico { color: #f5a524; }
+.selector-desde.resolver .sd-ayuda b { color: var(--texto); font-weight: 600; }
+.rs-lista { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.rs-op { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--borde); background: transparent; color: inherit; cursor: pointer; font-size: 0.85rem; }
+.rs-op:hover, .rs-op:focus { border-color: var(--acento); outline: none; }
+.rs-op b { color: var(--acento); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.rs-op small { color: #f5a524; font-size: 0.72rem; }

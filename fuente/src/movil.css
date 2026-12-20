@@ -245,3 +245,10 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 .ver-huecos.on { color: #3f9f6a; }
 .ver-huecos + .orden-hora { margin-left: 6px; }
 .orden-hora.sugerido { color: #3f9f6a; border-color: #3f9f6a; }
+
+/* ---------- Eliminar deslizando ---------- */
+.lista { position: relative; }
+.lista > .tarea { position: relative; z-index: 1; transition: transform 0.2s ease; touch-action: pan-y; }
+.fondo-borrar { position: absolute; left: 0; right: 0; z-index: 0; display: flex; justify-content: flex-end; align-items: stretch; border-radius: 14px; background: #dc2626; overflow: hidden; }
+.fondo-borrar button { border: 0; background: transparent; color: #fff; font: inherit; font-weight: 700; font-size: 0.9rem; padding: 0 18px; width: 96px; }
+.lista > .tarea { -webkit-user-select: none; user-select: none; }
