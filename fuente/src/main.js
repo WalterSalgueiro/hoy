@@ -998,9 +998,8 @@ function vistaPanorama() {
     const logr = g.es.filter((e) => e.tipo === 'logro').length;
     return [n && `${n} hecha${n === 1 ? '' : 's'}`, objs && `${objs} objetivo${objs === 1 ? '' : 's'}`, logr && `${logr} logrado${logr === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
   };
-  const opciones = datos.tareas
-    .filter((t) => !t.padreId && (t.estado === 'activa' || t.estado === 'completada') && (esObjetivo(t, idx) || t.id === db.SUELTAS))
-    .sort((a, b) => (a.id === db.SUELTAS) - (b.id === db.SUELTAS) || a.titulo.localeCompare(b.titulo));
+  // El filtro copia la lista del panel de Objetivos, en su mismo orden.
+  const opciones = objetivosDelPanel(idx);
   const rango = (v, txt) => `<button type="button" class="pan-rango ${state.panRango === v ? 'on' : ''}" data-a="panRango" data-v="${v}" aria-pressed="${state.panRango === v}">${txt}</button>`;
   return `<div class="panorama-fondo" data-a="cerrarPanorama"></div>
     <div class="panorama" role="dialog" aria-label="Completadas">
@@ -1010,7 +1009,7 @@ function vistaPanorama() {
           <label class="buscador">${ICONO.buscar}<input id="pan-busca" type="search" placeholder="Buscar" value="${esc(state.panBusca)}" aria-label="Buscar en completadas" /></label>
           <select data-cambio="panFiltro" aria-label="Filtrar por objetivo o ámbito">
             <option value="">Todos los objetivos</option>
-            ${opciones.map((o) => `<option value="${o.id}" ${f === o.id ? 'selected' : ''}>${o.ambito ? '◇ ' : o.id === db.SUELTAS ? '' : '◎ '}${esc(o.id === db.SUELTAS ? 'Tareas sueltas' : o.titulo)}</option>`).join('')}
+            ${opciones.map((o) => `<option value="${o.id}" ${f === o.id ? 'selected' : ''}>${o.ambito ? '◇ ' : o.id === db.SUELTAS ? '' : '◎ '}${esc(o.id === db.SUELTAS ? 'Sin ámbito' : o.titulo)}</option>`).join('')}
           </select>
           <div class="pan-rangos">${rango('semana', 'Semana')}${rango('mes', 'Mes')}${rango('todo', 'Todo')}</div>
         </div>

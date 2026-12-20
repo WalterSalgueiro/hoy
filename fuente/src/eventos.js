@@ -6,11 +6,12 @@ export const esEvento = (t) => t.tipo === 'cita' || t.tipo === 'info';
 
 const aMs = (fecha, hhmm) => new Date(`${fecha}T${hhmm}:00`).getTime();
 
-// Sin hora de fin: una cita dura 1 h y una información (un partido, por ejemplo) 2 h.
+// Sin hora de fin es un momento puntual: se muestra "ahora" durante 15 minutos y después pasa a lo terminado.
+export const MIN_PUNTUAL = 15;
 export function finDe(t) {
   if (!t.inicio) return null;
   if (t.fin) return aMs(t.fecha, t.fin);
-  return aMs(t.fecha, t.inicio) + (t.tipo === 'info' ? 120 : 60) * 60000;
+  return aMs(t.fecha, t.inicio) + MIN_PUNTUAL * 60000;
 }
 
 export function duracionTexto(t) {
@@ -36,7 +37,7 @@ export function cuenta(t, ahora = Date.now()) {
   const ini = aMs(t.fecha, t.inicio);
   const fin = finDe(t);
   if (ahora >= fin) return { estado: 'termino', texto: 'terminó', corto: 'terminó' };
-  if (ahora >= ini) return { estado: 'ahora', texto: `ahora · quedan ${lapso(fin - ahora)}`, corto: 'ahora' };
+  if (ahora >= ini) return { estado: 'ahora', texto: t.fin ? `ahora · quedan ${lapso(fin - ahora)}` : 'ahora', corto: 'ahora' };
   const falta = ini - ahora;
   return { estado: falta <= 30 * 60000 ? 'pronto' : 'futuro', texto: `en ${lapso(falta)}`, corto: lapso(falta, true) };
 }
