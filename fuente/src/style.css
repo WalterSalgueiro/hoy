@@ -757,3 +757,49 @@ body.arrastrando-tarea .dia-tira[data-v] { outline: 1px dashed var(--borde); out
 /* Acciones de la fila: no ocupan lugar hasta pasar el mouse (así el ☀ queda pegado a la derecha) */
 .item.fila2 .f2-chips .acciones-item { display: none; opacity: 1; }
 .item.fila2:hover .f2-chips .acciones-item, .item.fila2:focus-within .f2-chips .acciones-item { display: inline-flex; }
+
+/* ---------- Globo del resultado buscado ---------- */
+.globo { position: fixed; z-index: 150; max-width: 340px; padding: 10px 14px; border-radius: 12px; background: #1e1b2e; border: 1px solid #6d5bd0; color: #ece9ff; font-size: 0.95rem; line-height: 1.4; box-shadow: 0 10px 30px rgb(0 0 0 / 0.4); pointer-events: none; animation: globo-in 0.12s ease; }
+.globo::before { content: ''; position: absolute; left: calc(var(--punta, 20px) - 7px); width: 12px; height: 12px; background: #1e1b2e; border: 1px solid #6d5bd0; transform: rotate(45deg); }
+.globo.abajo::before { top: -7px; border-right: none; border-bottom: none; }
+.globo.arriba::before { bottom: -7px; border-left: none; border-top: none; }
+@keyframes globo-in { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .globo { animation: none; } }
+[data-globo] { cursor: help; }
+[data-a][data-globo] { cursor: pointer; }
+.con-resultado { cursor: help; }
+
+/* ---------- Ámbitos ---------- */
+.objetivo.ambito { border-left: 4px solid var(--c-amb); background: color-mix(in srgb, var(--c-amb) 6%, var(--panel)); }
+.objetivo.ambito > .obj-cab .obj-titulo { font-size: 1.02rem; letter-spacing: 0.01em; }
+.obj-nombre { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.ico-ambito { display: inline-grid; place-items: center; color: var(--c-amb); flex-shrink: 0; }
+.ico-ambito svg { width: 15px; height: 15px; }
+.objetivo.sin-ambito .obj-titulo small { font-weight: 400; font-size: 0.75rem; color: var(--suave); margin-left: 6px; }
+.chip-raiz.de-ambito { color: var(--c-amb); background: color-mix(in srgb, var(--c-amb) 16%, transparent); }
+.chip-raiz.de-ambito svg { width: 11px; height: 11px; }
+.chips-nuevo { display: flex; gap: 6px; margin: -4px 0 10px; }
+.chips-nuevo .chip-tipo { display: inline-flex; align-items: center; gap: 5px; }
+.chips-nuevo .chip-tipo svg { width: 12px; height: 12px; }
+.renombrar-tipo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 6px; font-size: 0.8rem; color: var(--suave); }
+.chk-ambito { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.colores { display: inline-flex; gap: 6px; }
+.colores .color { width: 16px; height: 16px; border-radius: 50%; background: var(--c); cursor: pointer; outline: 2px solid transparent; outline-offset: 2px; }
+.colores .color:has(input:checked) { outline-color: var(--texto); }
+.colores .color input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+
+/* ---------- Completar objetivo y logros ---------- */
+.completar-obj { color: var(--suave); }
+.completar-obj:hover { color: #34d399; }
+.completar-obj.confirmar { color: #f0b45a; width: auto; padding: 0 8px; gap: 5px; border: 1px solid #6b4a1c; border-radius: 999px; font-size: 0.74rem; }
+.logros { margin-top: 12px; border-top: 1px solid var(--borde); padding-top: 8px; }
+.logros-cab { display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent; color: var(--suave); font-size: 0.82rem; padding: 4px 2px; }
+.logros-cab svg { width: 14px; height: 14px; color: #34d399; }
+.logros-cab:hover { color: var(--texto); }
+.logros-lista { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.logros-lista li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; background: rgb(52 211 153 / 0.06); border: 1px solid rgb(52 211 153 / 0.2); }
+.logro-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.logro-txt b { font-weight: 600; font-size: 0.88rem; }
+.logro-txt span { font-size: 0.76rem; color: var(--suave); }
+.logro-fecha { font-size: 0.74rem; color: #34d399; white-space: nowrap; }
+.logro-reabrir { font-size: 0.72rem; padding: 2px 8px; border-radius: 6px; }

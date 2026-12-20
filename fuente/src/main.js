@@ -16,7 +16,10 @@ const state = {
   rutaFoco: [],
   vistaObj: (() => { try { return localStorage.getItem('vistaObj') || 'objetivos'; } catch { return 'objetivos'; } })(),
   verDiferidas: (() => { try { return localStorage.getItem('verDiferidas') === '1'; } catch { return false; } })(), // vista Tareas: mostrar las diferidas
-  posiblesAbiertos: new Set(), // objetivos con la lista de posibles desplegada
+  posiblesAbiertos: new Set(),
+  tipoNuevo: 'objetivo', // qué crea el campo de la columna Objetivos: objetivo | ambito
+  verLogros: false,
+  confirmarCierre: null, // objetivo con tareas pendientes: segundo toque para cerrarlo igual // objetivos con la lista de posibles desplegada
   filtroTareas: null, // objetivo por el que se filtra la vista Tareas
   destello: null, // tarea a remarcar un momento al llegar desde la vista Tareas
   revelado: null, // { fijo, ancestro }: objetivo superior abierto en el lugar de un subobjetivo fijado
@@ -301,6 +304,8 @@ const ICONO = {
   lista: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>',
   objetivo: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>',
   buscar: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+  ambito: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 9-9 9-9-9z"/></svg>',
+  logro: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.6 2.6L16 9.5"/></svg>',
   bandera: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
   historial: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
   reloj_arena: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/></svg>',
@@ -333,8 +338,40 @@ function esObjetivo(t, idx) {
   return t.objetivo || (idx.hijas.get(t.id) || []).some((h) => h.estado === 'activa' || h.estado === 'completada');
 }
 
-// Texto que se ve al pasar el mouse por el nombre de un objetivo.
+// Texto que se ve al pasar el mouse por el nombre de un objetivo (o el estado a sostener de un ámbito).
 const tipResultado = (o) => (o?.resultado ? `Resultado buscado: ${o.resultado}` : '');
+// Atributo para el globo: solo el texto del resultado; si no tiene, el texto emergente común (o nada).
+const globo = (o, sinResultado = '') => (o?.resultado ? `data-globo="${esc(o.resultado)}"` : sinResultado ? `title="${esc(sinResultado)}"` : '');
+
+// Globo tipo viñeta que reemplaza al texto emergente del navegador en los objetivos.
+let globoEl = null;
+function mostrarGlobo(el) {
+  ocultarGlobo();
+  globoEl = document.createElement('div');
+  globoEl.className = 'globo';
+  globoEl.setAttribute('role', 'tooltip');
+  globoEl.textContent = el.dataset.globo;
+  document.body.appendChild(globoEl);
+  const r = el.getBoundingClientRect();
+  const w = globoEl.offsetWidth, h = globoEl.offsetHeight;
+  const izq = Math.max(8, Math.min(r.left + 8, innerWidth - w - 8));
+  const abajo = r.bottom + h + 14 < innerHeight;
+  globoEl.style.left = `${izq}px`;
+  globoEl.style.top = `${abajo ? r.bottom + 10 : r.top - h - 10}px`;
+  globoEl.classList.add(abajo ? 'abajo' : 'arriba');
+  globoEl.style.setProperty('--punta', `${Math.max(14, Math.min(r.left + Math.min(r.width / 2, 40) - izq, w - 14))}px`);
+}
+function ocultarGlobo() { globoEl?.remove(); globoEl = null; }
+document.addEventListener('mouseover', (e) => {
+  const el = e.target.closest?.('[data-globo]');
+  if (el && el.dataset.globo) mostrarGlobo(el);
+});
+document.addEventListener('mouseout', (e) => {
+  const el = e.target.closest?.('[data-globo]');
+  if (el && !el.contains(e.relatedTarget)) ocultarGlobo();
+});
+document.addEventListener('pointerdown', ocultarGlobo, true);
+window.addEventListener('scroll', ocultarGlobo, true);
 
 function titulo(t, clase) {
   if (state.renombrando === t.id) {
@@ -342,7 +379,11 @@ function titulo(t, clase) {
     const extra = t.estado === 'posible'
       ? `<input name="condicion" value="${esc(t.condicion || '')}" placeholder="si… (cuándo haría falta, opcional)" aria-label="Condición" autocomplete="off" class="renombrar-extra" />`
       : !E.esEvento(t) && esObjetivo(t, idxR) && !t.sistema
-        ? `<input name="resultado" value="${esc(t.resultado || '')}" placeholder="Resultado buscado (opcional; se ve al pasar el mouse)" aria-label="Resultado buscado" autocomplete="off" class="renombrar-extra" />`
+        ? `<input name="resultado" value="${esc(t.resultado || '')}" placeholder="${t.ambito ? 'Estado que querés sostener (opcional; se ve al pasar el mouse)' : 'Resultado buscado (opcional; se ve al pasar el mouse)'}" aria-label="${t.ambito ? 'Estado a sostener' : 'Resultado buscado'}" autocomplete="off" class="renombrar-extra" />
+          <span class="renombrar-tipo">
+            <label class="chk-ambito"><input type="checkbox" name="ambito" ${t.ambito ? 'checked' : ''} /> Es un ámbito (nunca termina)</label>
+            ${t.ambito ? `<span class="colores">${COLORES_AMBITO.map((c) => `<label class="color" style="--c:${c}"><input type="radio" name="color" value="${c}" ${colorAmbito(t) === c ? 'checked' : ''} aria-label="Color ${c}" /></label>`).join('')}</span>` : ''}
+          </span>`
         : '';
     const horas = E.esEvento(t)
       ? `<span class="renombrar-horas">
@@ -357,8 +398,8 @@ function titulo(t, clase) {
         <button type="submit" class="oculto" tabindex="-1">Guardar</button>
       </form>`;
   }
-  const tip = tipResultado(t);
-  return `<span class="${clase}${tip ? ' con-resultado' : ''}" data-editable="${t.id}" title="${esc([t.titulo, tip, 'Doble clic para editar'].filter(Boolean).join('\n'))}">${esc(t.titulo)}</span>`;
+  if (t.resultado) return `<span class="${clase} con-resultado" data-editable="${t.id}" ${globo(t)}>${esc(t.titulo)}</span>`;
+  return `<span class="${clase}" data-editable="${t.id}" title="${esc(`${t.titulo}\nDoble clic para editar`)}">${esc(t.titulo)}</span>`;
 }
 
 // ---------- Disponible desde ----------
@@ -403,9 +444,10 @@ function botonesEdicion(t, envolver = true) {
 function chipObjetivo(t, idx = L.indexar(datos.tareas)) {
   const anc = L.ancestros(t, idx).filter((a) => !a.sistema);
   if (!anc.length) return '';
-  const res = [anc[anc.length - 1], anc[0]].map(tipResultado).find(Boolean);
-  const completo = anc.map((a) => a.titulo).join(' › ') + (res ? `\n${res}` : '');
-  return `<button type="button" class="chip-raiz chip-dia-obj" data-a="irAObjetivo" data-id="${anc[anc.length - 1].id}" data-tarea="${t.id}" title="${esc(completo)} · abrir en Objetivos">${ICONO.objetivo}${esc(anc[0].titulo)}${anc.length > 1 ? `<span class="chip-sub">› ${esc(anc[anc.length - 1].titulo)}</span>` : ''}</button>`;
+  const con = [anc[anc.length - 1], anc[0]].find((a) => a.resultado);
+  const completo = `${anc.map((a) => a.titulo).join(' › ')} · abrir en Objetivos`;
+  const amb = anc[0].ambito;
+  return `<button type="button" class="chip-raiz chip-dia-obj ${amb ? 'de-ambito' : ''}" ${amb ? `style="--c-amb: ${colorAmbito(anc[0])}"` : ''} data-a="irAObjetivo" data-id="${anc[anc.length - 1].id}" data-tarea="${t.id}" ${globo(con, completo)}>${amb ? ICONO.ambito : ICONO.objetivo}${esc(anc[0].titulo)}${anc.length > 1 ? `<span class="chip-sub">› ${esc(anc[anc.length - 1].titulo)}</span>` : ''}</button>`;
 }
 
 // ---------- Fila de tarea de dos líneas ----------
@@ -555,7 +597,7 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
   const enfocado = !buscando && state.foco === clave;
   const enCamino = !buscando && !enfocado && state.rutaFoco.includes(clave);
   const ctxHijos = `${ctx}_${o.id.slice(0, 8)}`;
-  const { hechas, pendientes } = contarTareas(o, idx);
+  const { hechas, pendientes } = o.ambito ? { hechas: 0, pendientes: 0 } : contarTareas(o, idx);
   const hijas = idx.hijas.get(o.id) || [];
   const hoyISO = L.hoyISO();
   const activas = ordenManual(hijas.filter((h) => h.estado === 'activa' && (!E.esEvento(h) || h.fecha >= hoyISO))).filter((h) => coincideArbol(h, idx, coincide));
@@ -572,23 +614,26 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
     .map((h) => (E.esEvento(h) ? itemEvento(h, { compacto: true }) : esObjetivo(h, idx) ? tarjetaObjetivo(h, idx, ctxHijos, coincide, false, rutaPropia) : item(h)))
     .join('');
 
-  const clases = ['objetivo', revelado && 'revelado', state.revelado?.fijo === o.id && !state.revelado.sinResaltar && !copia && 'resaltado', o.sistema && 'sistema', abierto && 'abierto', copia && 'copia', o.padreId && !copia && 'anidado', enfocado && 'enfocado', enCamino && 'camino-foco']
+  const clases = ['objetivo', o.ambito && 'ambito', o.sistema && 'sin-ambito', revelado && 'revelado', state.revelado?.fijo === o.id && !state.revelado.sinResaltar && !copia && 'resaltado', o.sistema && 'sistema', abierto && 'abierto', copia && 'copia', o.padreId && !copia && 'anidado', enfocado && 'enfocado', enCamino && 'camino-foco']
     .filter(Boolean)
     .join(' ');
 
-  return `<article class="${clases}" data-id="${o.id}">
+  const confirmar = state.confirmarCierre === o.id;
+  const botonCompletar = o.ambito || o.sistema || revelado ? '' : `<button class="ico completar-obj ${confirmar ? 'confirmar' : ''}" data-a="completarObjetivo" data-id="${o.id}" title="${confirmar ? `Quedan ${pendientes} pendientes: tocá otra vez para cerrarlo igual` : 'Objetivo logrado'}" aria-label="Objetivo logrado">${ICONO.logro}${confirmar ? '<span>¿Cerrar igual?</span>' : ''}</button>`;
+  return `<article class="${clases}" data-id="${o.id}" ${o.ambito ? `style="--c-amb: ${colorAmbito(o)}"` : ''}>
       <header class="obj-cab">
         ${o.sistema || revelado ? '<span class="asa-espacio"></span>' : '<span class="asa asa-obj" title="Arrastrá para mover" aria-label="Mover">⋮⋮</span>'}
         <button class="plegar" data-a="plegar" data-ruta="${rutaPropia.join('|')}" aria-label="${abierto ? 'Plegar' : 'Desplegar'}" aria-expanded="${abierto}">${ICONO.chevron}</button>
         <div class="obj-info">
           ${camino ? `<span class="obj-camino">${camino}</span>` : ''}
-          ${o.sistema ? `<span class="obj-titulo">${esc(o.titulo)}</span>` : titulo(o, 'obj-titulo')}
+          ${o.sistema ? `<span class="obj-titulo">Sin ámbito <small>tareas sueltas</small></span>` : `<span class="obj-nombre">${o.ambito ? `<span class="ico-ambito">${ICONO.ambito}</span>` : ''}${titulo(o, 'obj-titulo')}</span>`}
         </div>
         <div class="obj-meta">
           ${o.hasta ? `<span class="chip-objetivo">${ICONO.objetivo}${fechaCorta(o.hasta)}</span>` : ''}
           ${abierto || !(hechas + pendientes) ? '' : `<span class="contador-obj" title="${hechas} completada${hechas === 1 ? '' : 's'} de ${hechas + pendientes}">${hechas}/${hechas + pendientes}</span>`}
         </div>
         ${revelado ? `<button class="volver-fijado" data-a="volverFijado" title="Volver al subobjetivo fijado (Esc)">← ${esc(porId(state.revelado.fijo)?.titulo || 'Volver')}</button>` : ''}
+        ${botonCompletar}
         ${o.sistema ? '' : botonesEdicion(o)}
         ${o.padreId && !revelado
           ? `<button class="fijar ${o.fijado ? 'on' : ''}" data-a="fijar" data-id="${o.id}" title="${o.fijado ? 'Quitar de la columna Objetivos' : 'Mostrar también en la columna Objetivos'}" aria-pressed="${!!o.fijado}">${ICONO.pin}</button>`
@@ -599,7 +644,7 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
             <div class="items lista-arrastre lista-mixta" data-lista="objetivo" data-id="${o.id}">${contenido}</div>
             <form data-form="agregarAObjetivo" data-id="${o.id}" data-ctx="${ctxHijos}" class="mini-form">
               <input id="agregar_${clave}" name="titulo" placeholder="+ Agregar tarea" autocomplete="off" />
-              <button type="button" data-a="crearPosible" class="mini-boton" title="Crear como tarea posible (plan B: quizás nunca haga falta)">◌ Posible</button>
+              ${o.ambito ? '' : '<button type="button" data-a="crearPosible" class="mini-boton" title="Crear como tarea posible (plan B: quizás nunca haga falta)">◌ Posible</button>'}
               ${o.sistema ? '' : `<button type="button" data-a="crearSub" class="mini-boton" title="Crear como objetivo anidado">${ICONO.objetivo}Objetivo</button>`}
             </form>
             ${posibles.length ? bloquePosibles(o, posibles, verPosibles) : ''}
@@ -645,7 +690,7 @@ function rutaClicable(o, idx, fijoId, buscando) {
     const siguiente = cadena[i + 1];
     const otras = (idx.hijas.get(a.id) || []).filter((h) => h.estado === 'activa' && h.id !== siguiente.id && !(E.esEvento(h) && h.fecha < L.hoyISO())).length;
     const extra = !buscando && ocultos.has(a.id) && otras ? `<span class="ruta-mas" title="${otras} elemento${otras === 1 ? '' : 's'} más en ${esc(a.titulo)}">+${otras}</span>` : '';
-    return `<button type="button" class="ruta-link" data-a="revelar" data-fijo="${fijoId}" data-anc="${a.id}" title="${esc(`Abrir ${a.titulo}${a.resultado ? `\nResultado buscado: ${a.resultado}` : ''}`)}">${esc(a.titulo)}${extra}</button><span class="ruta-sep">›</span>`;
+    return `<button type="button" class="ruta-link" data-a="revelar" data-fijo="${fijoId}" data-anc="${a.id}" ${globo(a, `Abrir ${a.titulo}`)}>${esc(a.titulo)}${extra}</button><span class="ruta-sep">›</span>`;
   }).join('');
 }
 
@@ -657,6 +702,20 @@ function objetivosDelPanel(idx) {
   );
   const sueltas = datos.tareas.find((t) => t.id === db.SUELTAS);
   return sueltas ? [sueltas, ...lista] : lista;
+}
+
+// Objetivos logrados, del más reciente al más viejo.
+function bloqueLogros(idx) {
+  const logros = datos.tareas.filter((t) => t.estado === 'completada' && t.objetivo && !t.ambito).sort((a, b) => (b.completada || 0) - (a.completada || 0));
+  if (!logros.length) return '';
+  return `<div class="logros ${state.verLogros ? 'abierto' : ''}">
+      <button type="button" class="logros-cab" data-a="verLogros" aria-expanded="${state.verLogros}">${ICONO.logro} ${logros.length} logrado${logros.length === 1 ? '' : 's'}</button>
+      ${state.verLogros ? `<ul class="logros-lista">${logros.map((o) => `<li>
+          <span class="logro-txt"><b>${esc(o.titulo)}</b>${o.resultado ? `<span>${esc(o.resultado)}</span>` : ''}</span>
+          <span class="logro-fecha">${o.completada ? fechaCorta(isoDe(new Date(o.completada))) : ''}</span>
+          <button type="button" class="logro-reabrir" data-a="reabrirObjetivo" data-id="${o.id}" title="Volver a abrirlo">Reabrir</button>
+        </li>`).join('')}</ul>` : ''}
+    </div>`;
 }
 
 // ---------- Selector "Disponible desde" ----------
@@ -823,6 +882,10 @@ const tareasPlanas = (idx) =>
 // Para juntar: el objetivo raíz y el objetivo inmediato de cada tarea.
 const raizDe = (t, idx) => L.ancestros(t, idx)[0]?.id || t.padreId;
 
+// Colores para elegir en un ámbito.
+const COLORES_AMBITO = ['#6b9bff', '#34d399', '#f0b45a', '#ff8a80', '#b9a4ff', '#4fd1c5', '#f472b6', '#a3a3a3'];
+const colorAmbito = (a) => a?.color || COLORES_AMBITO[[...(a?.id || '')].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORES_AMBITO.length];
+
 // Cada objetivo raíz tiene su color, para la línea que une las tareas seguidas.
 function colorDe(id) {
   let h = 0;
@@ -835,8 +898,7 @@ function filaTarea(t, idx, continua, colorClave) {
   const raiz = anc[0];
   const intermedios = anc.slice(1).reverse(); // del más cercano hacia arriba
   const ayuda = 'Clic: ver solo sus tareas · Ctrl+clic: abrir en Objetivos';
-  const tipDe = (a) => esc(tipResultado(a) ? `${tipResultado(a)}\n${ayuda}` : ayuda);
-  const seg = (a) => `<button type="button" class="ruta-link" data-a="filtrarObj" data-id="${a.id}" data-tarea="${t.id}" title="${tipDe(a)}">${esc(a.titulo)}</button>`;
+  const seg = (a) => `<button type="button" class="ruta-link" data-a="filtrarObj" data-id="${a.id}" data-tarea="${t.id}" ${globo(a, ayuda)}>${esc(a.titulo)}</button>`;
   const flecha = '<span class="flecha">→</span>';
   let medio = '';
   if (intermedios.length === 1) medio = `${seg(intermedios[0])}${flecha}`;
@@ -844,13 +906,13 @@ function filaTarea(t, idx, continua, colorClave) {
   const chip = raiz?.sistema
     ? `<button type="button" class="chip-raiz suelta" data-a="filtrarObj" data-id="${raiz.id}" data-tarea="${t.id}" title="${ayuda}">suelta</button>`
     : raiz
-      ? `<button type="button" class="chip-raiz" data-a="filtrarObj" data-id="${raiz.id}" data-tarea="${t.id}" title="${tipDe(raiz)}">${ICONO.objetivo}<span class="chip-txt">${esc(raiz.titulo)}</span></button>`
+      ? `<button type="button" class="chip-raiz ${raiz.ambito ? 'de-ambito' : ''}" ${raiz.ambito ? `style="--c-amb: ${colorAmbito(raiz)}"` : ''} data-a="filtrarObj" data-id="${raiz.id}" data-tarea="${t.id}" ${globo(raiz, ayuda)}>${raiz.ambito ? ICONO.ambito : ICONO.objetivo}<span class="chip-txt">${esc(raiz.titulo)}</span></button>`
       : '';
   const completo = anc.map((a) => a.titulo).reverse().join(' → ');
   return fila2({
     t,
     clases: `fila-tarea ${continua ? 'continua' : ''}`,
-    atributos: `data-raiz="${raiz?.id || ''}" style="--c-raiz: ${colorClave ? colorDe(colorClave) : raiz ? colorDe(raiz.id) : 'var(--borde)'}"`,
+    atributos: `data-raiz="${raiz?.id || ''}" style="--c-raiz: ${colorClave ? colorDe(colorClave) : raiz?.ambito ? colorAmbito(raiz) : raiz ? colorDe(raiz.id) : 'var(--borde)'}"`,
     izquierda: `<span class="camino-inverso" title="${esc(completo)}">${medio}${chip}</span>`,
     fechas: fechasFila(t, { conDia: true }),
   });
@@ -898,7 +960,7 @@ function vistaTareas(idx, coincide) {
     ? `<div class="barra-filtro">
         ${ICONO.objetivo}
         <span class="filtro-ruta">${[...L.ancestros(f, idx), f].map((a, i, arr) => i === arr.length - 1
-            ? `<b title="${esc(tipResultado(a))}">${esc(a.titulo)}</b>`
+            ? `<b ${globo(a)}>${esc(a.titulo)}</b>`
             : `<button type="button" class="ruta-link" data-a="filtrarObj" data-id="${a.id}" title="Ampliar a ${esc(a.titulo)}">${esc(a.titulo)}</button><span class="ruta-sep">›</span>`).join('')}</span>
         <span class="filtro-cuenta">${lista.length} tarea${lista.length === 1 ? '' : 's'}</span>
         <button type="button" class="quitar-filtro" data-a="quitarFiltro" title="Quitar el filtro (Esc)" aria-label="Quitar el filtro">×</button>
@@ -1200,14 +1262,18 @@ function vistaInicio() {
         ${state.vistaObj === 'tareas' ? `${filtroActivo()
           ? campoColumna('ingreso-objetivo', 'enObjetivo', `Nueva tarea en ${esc(filtroActivo().titulo)}…`, filtroActivo().id)
           : campoColumna('ingreso-objetivo', 'suelta', 'Nueva tarea…')}${vistaTareas(idx, coincide)}` : `
-        ${campoColumna('ingreso-objetivo', 'objetivo', 'Nuevo objetivo…')}
+        ${campoColumna('ingreso-objetivo', 'objetivo', state.tipoNuevo === 'ambito' ? 'Nuevo ámbito (Hogar, Salud, Trabajo…)…' : 'Nuevo objetivo…')}
+        <div class="chips-nuevo">
+          <button type="button" class="chip-tipo ${state.tipoNuevo === 'objetivo' ? 'on' : ''}" data-a="tipoNuevo" data-v="objetivo">${ICONO.objetivo} Objetivo</button>
+          <button type="button" class="chip-tipo ${state.tipoNuevo === 'ambito' ? 'on' : ''}" data-a="tipoNuevo" data-v="ambito">${ICONO.ambito} Ámbito</button>
+        </div>
         <div class="lista-objetivos lista-arrastre" data-lista="panel" data-vacio="${q ? 'Nada coincide.' : 'Todavía no hay objetivos.'}">${panel
           .map((o) => {
             const anc = state.revelado?.fijo === o.id && porId(state.revelado.ancestro);
             if (anc) return tarjetaObjetivo(anc, idx, 'r', coincide, !!anc.padreId);
             return o.padreId ? tarjetaObjetivo(o, idx, 'f', coincide, true) : tarjetaObjetivo(o, idx, 'p', coincide);
           })
-          .join('')}</div>`}
+          .join('')}</div>${bloqueLogros(idx)}`}
       </section>
     </div>`;
 }
@@ -1242,7 +1308,7 @@ const acepta = {
   tareas: (el) => el.classList.contains('fila-tarea'),
   // En "Tareas sueltas" solo entran tareas; en los demás objetivos, tareas y objetivos.
   // Las informaciones no pertenecen a objetivos; las citas sí.
-  objetivo: (el, lista) => !el.classList.contains('info') && (lista.dataset.id !== db.SUELTAS || el.classList.contains('item')),
+  objetivo: (el, lista) => !el.classList.contains('info') && !el.classList.contains('ambito') && (lista.dataset.id !== db.SUELTAS || el.classList.contains('item')),
 };
 
 function activarArrastre() {
@@ -1959,6 +2025,38 @@ const acciones = {
     const form = el.closest('form');
     formularios.agregarAObjetivo({ titulo: form.titulo.value, destino: 'posible' }, form);
   },
+  tipoNuevo: ({ v }) => { state.tipoNuevo = v; render().then(() => document.getElementById('ingreso-objetivo')?.focus()); },
+  verLogros: () => { state.verLogros = !state.verLogros; render(); },
+  completarObjetivo: async ({ id }) => {
+    const o = porId(id);
+    if (!o) return;
+    const idx = L.indexar(datos.tareas);
+    const desc = L.descendientes(o, idx);
+    const pendientes = desc.filter((d) => d.estado === 'activa' && !esObjetivo(d, idx) && !E.esEvento(d));
+    if (pendientes.length && state.confirmarCierre !== id) {
+      state.confirmarCierre = id;
+      render();
+      setTimeout(() => { if (state.confirmarCierre === id) { state.confirmarCierre = null; render(); } }, 5000);
+      return;
+    }
+    state.confirmarCierre = null;
+    await registrar(`lograr "${o.titulo}"`);
+    // Lo que quedó sin hacer o sin usar adentro se descarta; los sub-objetivos abiertos también se cierran.
+    const descartar = desc.filter((d) => d.estado === 'posible' || (d.estado === 'activa' && !esObjetivo(d, idx)));
+    if (descartar.length) await db.descartarVarias(descartar.map((d) => d.id));
+    const subs = desc.filter((d) => d.estado === 'activa' && esObjetivo(d, idx));
+    for (const sub of [o, ...subs]) await db.completarTarea(sub.id);
+    await render();
+    avisoDeshacer(`Logrado: ${o.titulo}${descartar.length ? ` · se descartaron ${descartar.length} pendiente${descartar.length === 1 ? '' : 's'} o posible${descartar.length === 1 ? '' : 's'}` : ''}`);
+  },
+  reabrirObjetivo: async ({ id }) => {
+    const o = porId(id);
+    if (!o) return;
+    await registrar(`reabrir "${o.titulo}"`);
+    await db.reactivarTarea(id);
+    await render();
+    avisoDeshacer('Objetivo abierto otra vez');
+  },
   verPosibles: ({ id }) => {
     if (state.posiblesAbiertos.has(id)) state.posiblesAbiertos.delete(id);
     else state.posiblesAbiertos.add(id);
@@ -2069,6 +2167,15 @@ const formularios = {
     const fx = new FormData(form);
     if (fx.has('resultado')) { const r = fx.get('resultado').trim() || null; if (r !== (t.resultado || null)) cambios.resultado = r; }
     if (fx.has('condicion')) { const c = fx.get('condicion').trim() || null; if (c !== (t.condicion || null)) cambios.condicion = c; }
+    if (fx.has('resultado')) {
+      // Ámbito: solo en el primer nivel, sin vencimiento ni posibles.
+      const amb = fx.get('ambito') === 'on';
+      if (amb !== !!t.ambito) {
+        cambios.ambito = amb;
+        if (amb) Object.assign(cambios, { padreId: null, fijado: false, hasta: null, color: t.color || colorAmbito(t) });
+      }
+      if (amb && fx.get('color') && fx.get('color') !== t.color) cambios.color = fx.get('color');
+    }
     if (t && E.esEvento(t)) {
       const f = new FormData(form);
       const fecha = f.get('fecha') || t.fecha, inicio = f.get('inicio') || null, fin = f.get('fin') || null;
@@ -2078,12 +2185,16 @@ const formularios = {
       if (inicio !== (t.inicio || null)) cambios.inicio = inicio;
       if (fin !== (t.fin || null)) cambios.fin = fin;
     }
+    const seguir = form.dataset.seguir === '1';
     if (Object.keys(cambios).length) {
       await registrar(`editar "${anterior}"`);
       await db.guardarTarea(id, cambios);
+      if (seguir) state.renombrando = id;
       await render();
-      return avisoDeshacer('Cambios guardados');
+      if (seguir) document.querySelector(`form[data-form="renombrar"][data-id="${id}"] input[name="titulo"]`)?.focus();
+      return avisoDeshacer(cambios.ambito === true ? 'Ahora es un ámbito: elegí su color' : cambios.ambito === false ? 'Ahora es un objetivo' : 'Cambios guardados');
     }
+    if (seguir) state.renombrando = id;
     render();
   },
   capturar: async ({ titulo }, form) => {
@@ -2118,9 +2229,11 @@ const formularios = {
     }
     if (destino === 'objetivo') {
       const t = await db.crearObjetivo(titulo);
+      const amb = state.tipoNuevo === 'ambito';
+      if (amb) await db.guardarTarea(t.id, { ambito: true, color: colorAmbito(t) });
       enfocar([`p_${t.id}`]);
       await render();
-      avisoDeshacer('Objetivo creado: agregale tareas u objetivos');
+      avisoDeshacer(amb ? 'Ámbito creado: agregale objetivos y tareas' : 'Objetivo creado: agregale tareas u objetivos');
       return document.getElementById(`agregar_p_${t.id}`)?.focus();
     }
     await db.capturar(titulo);
@@ -2275,10 +2388,24 @@ app.addEventListener('dblclick', (e) => {
   render();
 });
 
+// Al salir del formulario de edición se guarda. Un clic dentro (casilla de ámbito, colores) no cuenta como salir.
+let clicEnEdicion = 0;
+app.addEventListener('pointerdown', (e) => { if (e.target.closest?.('form[data-form="renombrar"]')) clicEnEdicion = Date.now(); }, true);
 app.addEventListener('focusout', (e) => {
   const form = e.target.closest?.('form[data-form="renombrar"]');
-  if (form && e.relatedTarget && form.contains(e.relatedTarget)) return;
-  if (form && state.renombrando === form.dataset.id) formularios.renombrar({ titulo: form.titulo.value }, form);
+  if (!form) return;
+  if (e.relatedTarget && form.contains(e.relatedTarget)) return;
+  setTimeout(() => {
+    if (!form.isConnected || form.contains(document.activeElement) || Date.now() - clicEnEdicion < 400) return;
+    if (state.renombrando === form.dataset.id) formularios.renombrar({ titulo: form.titulo.value }, form);
+  }, 0);
+});
+// Marcar "Es un ámbito" o elegir un color guarda en el momento y deja el formulario abierto.
+app.addEventListener('change', (e) => {
+  const form = e.target.closest?.('form[data-form="renombrar"]');
+  if (!form || !['ambito', 'color'].includes(e.target.name)) return;
+  form.dataset.seguir = '1';
+  formularios.renombrar({ titulo: form.titulo.value }, form);
 });
 
 document.addEventListener('keydown', (e) => {
