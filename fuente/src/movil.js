@@ -162,7 +162,7 @@ function render() {
   };
   const pastillaHora = (t) => {
     const e = t.hora && A.estadoHora(t);
-    return e && e.texto ? `<span class="cuenta ${e.estado === 'curso' ? 'ahora' : e.estado}" data-cuenta-hora="${t.id}">${e.texto.replace('atrasada ', '+').replace('quedan ', '').replace(/^en /, '')}</span>` : '';
+    return e && e.texto ? `<span class="cuenta ${e.estado === 'curso' ? 'ahora' : e.estado}" data-cuenta-hora="${t.id}">${e.texto.replace('atrasada ', '+').replace(/^en /, '').replace(/^quedan /, '⏳ ')}</span>` : '';
   };
   const asaHtml = '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>';
   const filaRutina = (o, hecha) => {
