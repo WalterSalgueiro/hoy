@@ -985,7 +985,8 @@ async function guardarHorario(h, { fecha, ini, fin }) {
 // Tarea soltada sobre un hueco: empieza cuando empieza el hueco y se pregunta la hora de fin.
 async function ponerEnHueco(id, ini) {
   const h = horarioDe(id);
-  if (!h || !(await guardarHorario(h, { fecha: diaVista(), ini, fin: null }))) return;
+  const dur = h?.ini && h?.fin ? minEntre(h.ini, h.fin) : 0; // una atrasada conserva su duración
+  if (!h || !(await guardarHorario(h, { fecha: diaVista(), ini, fin: dur ? sumarMin(ini, dur) : null }))) return;
   const fila = document.querySelector(`[data-lista="hoy"] [data-drag-id="${CSS.escape(id)}"]`);
   if (fila) abrirHorario(id, fila, { focoFin: true });
 }
@@ -1138,17 +1139,26 @@ function abrirResolver(id, ancla) {
 
 // ---------- Reprogramar al arrastrar ----------
 // Al soltar una tarea o información con hora debajo de un bloque con el que se superpone, se ofrece empezar cuando termina.
-function ofrecerReprogramar(id) {
-  const fila = document.querySelector(`[data-lista="hoy"] > [data-drag-id="${CSS.escape(id)}"]`);
-  const prev = fila?.previousElementSibling?.dataset?.dragId;
+// Atrasada soltada abajo de la línea: debajo de algo con hora, se ofrece empezar cuando termina; sin hora alrededor, se le quita la hora.
+function reprogramarAtrasada(id, prev) {
+  const b = prev && horarioDe(prev);
+  const h = horarioDe(id);
+  if (!h) return;
+  if (b?.ini) return ofrecerReprogramar(id, { forzar: true, prevId: prev });
+  guardarHorario(h, { fecha: h.fecha || diaVista(), ini: null, fin: null });
+}
+
+function ofrecerReprogramar(id, { forzar = false, prevId = null } = {}) {
+  const fila = document.querySelector(`[data-lista="hoy"] > [data-drag-id="${CSS.escape(id)}"]`) || (prevId && document.querySelector(`[data-drag-id="${CSS.escape(id)}"]`));
+  const prev = prevId || fila?.previousElementSibling?.dataset?.dragId;
   if (!fila || !prev) return;
   const t = porId(id);
   if (!t || t.tipo === 'cita' || t.virtual) return;
   const a = horarioDe(id), b = horarioDe(prev);
-  if (!a?.ini || !b?.ini || !b.fin) return; // sobre un momento puntual no se ofrece nada
-  const choca = A.superposiciones([{ id: 'a', titulo: '', hora: a.ini, horaFin: a.fin }, { id: 'b', titulo: '', hora: b.ini, horaFin: b.fin }]).has('a');
+  if (!a?.ini || !b?.ini || (!b.fin && !forzar)) return; // sobre un momento puntual no se ofrece nada
+  const choca = forzar || A.superposiciones([{ id: 'a', titulo: '', hora: a.ini, horaFin: a.fin }, { id: 'b', titulo: '', hora: b.ini, horaFin: b.fin }]).has('a');
   if (!choca) return;
-  const nuevoIni = b.fin;
+  const nuevoIni = b.fin || b.ini;
   const nuevoFin = a.fin ? sumarMin(nuevoIni, minEntre(a.ini, a.fin)) : null;
   if (a.fin && !nuevoFin) return; // pasaría de medianoche
   const el = document.createElement('div');
@@ -2389,7 +2399,7 @@ function vistaInicio() {
   const lineaBloque = '<span class="lh-raya"></span>';
   const iconoPasadas = esHoy
     ? `${state.verPasadas && pasadasHoy.length ? `<div class="items pasadas-hoy">${pasadasHoy.map(filaDia).join('')}</div>` : ''}
-       ${atrasadasHoy.length ? `<div class="items atrasadas-hoy">${atrasadasHoy.map(filaDia).join('')}</div>` : ''}
+       ${atrasadasHoy.length ? `<div class="items atrasadas-hoy lista-arrastre" data-lista="atrasadas">${atrasadasHoy.map(filaDia).join('')}</div>` : ''}
        ${enCurso.length ? `<div class="hora-sobre-bloque"><span class="lh-hora" data-hora-actual>${A.horaActual()}</span><span class="lh-pista"></span>${botonTerminado}</div>` : `<div class="linea-hora" role="separator" aria-label="Hora actual">${lineaHtml}</div>`}`
     : '';
   const avanceDe = (t) => (E.esEvento(t) ? A.progresoEvento(t, E.finDe) : A.estadoHora(t)?.progreso || 0);
@@ -2478,7 +2488,8 @@ document.addEventListener('pointerdown', (e) => { teclaBloque = e.altKey || e.sh
 
 const acepta = {
   bandeja: (el) => el.classList.contains('item') && !el.classList.contains('evento') && !el.classList.contains('ocurrencia'),
-  hoy: (el) => el.classList.contains('item'),
+  hoy: (el, lista, from) => el.classList.contains('item') && !(from?.el?.dataset.lista === 'atrasadas' && el.classList.contains('cita')),
+  atrasadas: () => false, // de las atrasadas solo se saca (para reprogramarlas abajo)
   panel: (el) => el.classList.contains('objetivo'),
   tareas: (el) => el.classList.contains('fila-tarea') && !el.classList.contains('ocurrencia'),
   // En "Tareas sueltas" solo entran tareas; en los demás objetivos, tareas y objetivos.
@@ -2495,7 +2506,7 @@ function activarArrastre() {
     const tipo = lista.dataset.lista;
     ordenables.push(
       Sortable.create(lista, {
-        group: { name: 'todo', pull: true, put: (to, from, el) => acepta[tipo](el, lista) },
+        group: { name: 'todo', pull: true, put: (to, from, el) => acepta[tipo](el, lista, from) },
         draggable: '.item, .objetivo:not(.sistema)',
         handle: '.item, .asa-obj',
         filter: '.marca-choque, .caja, .plegar, .fijar, .ico, .renombrar, input, .chip-img, .chip-raiz, .ruta-link, .chip-desde, .chip-plan',
@@ -2555,8 +2566,12 @@ async function alSoltar(evt) {
   const t = porId(id);
   if (!t) return render();
   const destino = to.dataset.lista;
+  const desdeAtrasadas = from.dataset.lista === 'atrasadas';
   const destinoId = to.dataset.id || null;
   const antesDeEl = el.previousElementSibling;
+  let prevConId = el.previousElementSibling;
+  while (prevConId && !prevConId.dataset.dragId) prevConId = prevConId.previousElementSibling;
+  const prevId = prevConId?.dataset.dragId || null; // lo que quedó justo arriba al soltar
   const huecoIni = destino === 'hoy' && antesDeEl?.classList.contains('hueco') ? antesDeEl.dataset.huecoIni : null;
   const idx = L.indexar(datos.tareas);
   if (destino === 'hoy' && from !== to && E.esEvento(t) && t.fecha !== diaVista()) {
@@ -2630,7 +2645,8 @@ async function alSoltar(evt) {
   await db.guardarOrden(ids, campo);
   await render();
   if (destino === 'hoy') {
-    if (huecoIni && !E.esEvento(t) && porId(id)?.estado === 'activa') ponerEnHueco(id, huecoIni);
+    if (huecoIni && (!E.esEvento(t) || (desdeAtrasadas && t.tipo === 'info')) && porId(id)?.estado === 'activa') ponerEnHueco(id, huecoIni);
+    else if (desdeAtrasadas) reprogramarAtrasada(id, prevId);
     else ofrecerReprogramar(id);
   }
 }
