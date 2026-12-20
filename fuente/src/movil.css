@@ -164,7 +164,7 @@ code { background: var(--acento-claro); padding: 1px 5px; border-radius: 4px; }
 .tarea.con-linea > *:not(.linea-en-bloque) { position: relative; z-index: 1; }
 .linea-en-bloque { position: absolute; left: -4px; right: -4px; top: var(--avance, 30%); transform: translateY(-50%); display: flex; align-items: center; gap: 6px; z-index: 0; pointer-events: none; }
 .linea-en-bloque .lh-hora { padding: 0 5px; border-radius: 6px; background: var(--fondo, #0f1115); border: 1px solid #ff5a5f; }
-.tarea.con-linea .titulo, .tarea.con-linea .hora-cita b, .tarea.con-linea .camino { text-shadow: 0 0 3px #0f1115, 0 0 6px #0f1115; }
+.tarea.con-linea .titulo, .tarea.con-linea .hora-cita b, .tarea.con-linea .camino { text-shadow: 0 0 3px var(--panel), 0 0 6px var(--panel), 0 0 2px var(--panel); }
 .linea-en-bloque .lh-raya::before { display: none; }
 .linea-en-bloque { left: 0; right: 0; }
 .linea-en-bloque .lh-raya::before { display: block; }
@@ -197,7 +197,7 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 /* Marca de superposición junto a la cuenta */
 .marca-choque { display: inline-grid; place-items: center; width: 20px; height: 20px; margin: 0; border-radius: 50%; flex-shrink: 0; background: rgb(245 165 36 / 0.14); border: 1px solid rgb(245 165 36 / 0.45); color: #f5a524; font-size: 0.66rem; line-height: 1; align-self: center; }
 .tarea .texto { overflow: hidden; } .tarea .titulo { overflow-wrap: break-word; hyphens: auto; }
-.tarea:not(.evento) .cuenta.ahora { background: var(--acento, #6b9bff); }
+.tarea:not(.evento) .cuenta.ahora, .tarea:not(.evento) .cuenta.pronto { background: var(--acento, #6b9bff); }
 .orden-hora { margin-left: auto; width: 34px; height: 34px; padding: 0; border-radius: 10px; border: 1px solid var(--borde); background: transparent; color: inherit; font-size: 1.05rem; }
 .orden-hora + .estado { margin-left: 6px; }
 .aviso-movil { position: fixed; left: 50%; bottom: 24px; translate: -50% 20px; opacity: 0; pointer-events: none; transition: 0.2s; z-index: 200; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 999px; background: #e7e9ee; color: #0f1115; font-size: 0.9rem; box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); }
