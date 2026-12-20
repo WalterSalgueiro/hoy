@@ -21,7 +21,9 @@ const state = {
   revelado: null, // { fijo, ancestro }: objetivo superior abierto en el lugar de un subobjetivo fijado
   tipoHoy: 'tarea', // qué crea el campo de Planificadas HOY: tarea | cita | info
   fechaHoy: null,
-  verAtrasadas: false, // desplegar las tareas que quedaron sin hacer en días anteriores
+  verAtrasadas: false,
+  verVencen: false, // desplegar las que vencen pronto sin planificar
+  verPasadas: (() => { try { return localStorage.getItem('verPasadas') === '1'; } catch { return false; } })(), // citas y franjas que ya pasaron // desplegar las tareas que quedaron sin hacer en días anteriores
   diaVista: null, // día que muestra la columna del día (null = hoy) // Próximos días: desplegar lo que está a más de una semana
   renombrando: null, // id de la tarea u objetivo que se está renombrando
   tareaId: null, // tarea abierta en el árbol
@@ -298,6 +300,8 @@ const ICONO = {
   lista: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>',
   objetivo: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>',
   buscar: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+  bandera: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
+  historial: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
   reloj_arena: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/></svg>',
   calendario: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   check: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
@@ -358,6 +362,19 @@ function marcasDisponibilidad(t, corto = false) {
   if (nuevaHoy(t)) return '<span class="chip-nueva" title="Se activó hoy">nueva hoy</span>';
   return '';
 }
+// ---------- Vencimiento ----------
+// Solo para plazos reales. Gris; ámbar cuando faltan 3 días o menos; rojo el día que vence y después.
+function chipVence(t) {
+  if (!t.hasta || t.estado !== 'activa') return '';
+  const n = L.diasHasta(t.hasta);
+  const clase = n <= 0 ? 'vencida' : n <= 3 ? 'pronto' : '';
+  const txt = n < 0 ? `venció hace ${-n} día${n === -1 ? '' : 's'}` : n === 0 ? 'vence hoy' : `vence en ${n} día${n === 1 ? '' : 's'}`;
+  return `<button class="chip-vence ${clase}" data-a="vence" data-id="${t.id}" title="${txt} (${fechaCorta(t.hasta)}). Tocá para cambiarlo.">${ICONO.bandera}${fechaDesde(t.hasta)}</button>`;
+}
+const botonVence = (t) => t.estado === 'activa'
+  ? `<button class="ico" data-a="vence" data-id="${t.id}" title="Vencimiento (solo si hay un plazo real)" aria-label="Vencimiento">${ICONO.bandera}</button>`
+  : '';
+
 const botonDiferir = (t) => t.estado === 'activa'
   ? `<button class="ico" data-a="diferir" data-id="${t.id}" title="Disponible desde… (diferir)" aria-label="Diferir">${ICONO.reloj_arena}</button>`
   : '';
@@ -382,7 +399,7 @@ function item(t, { check = true, referencia = '', conChip = false } = {}) {
   const botonHoy = hecha || t.estado !== 'activa'
     ? ''
     : `<button class="ico compromiso ${hoy ? 'on' : ''}" data-a="compromiso" data-id="${t.id}" title="${hoy ? 'Quitar el compromiso de hoy' : 'Me comprometo a hacerla hoy'}" aria-pressed="${hoy}">${ICONO.sol}</button>`;
-  const vence = t.hasta && !hecha ? `<span class="chip-fecha ${L.diasHasta(t.hasta) < 0 ? 'vencida' : ''}">${ICONO.calendario}${fechaCorta(t.hasta)}</span>` : '';
+  const vence = hecha ? '' : chipVence(t);
   return `<div class="item ${hecha ? 'hecha' : ''} ${hoy ? 'comprometida' : ''} ${diferida(t) && !hecha ? 'diferida' : ''} ${referencia ? 'con-camino' : ''} ${state.destello === t.id ? 'destello' : ''}" data-drag-id="${t.id}">
       ${check ? `<button class="caja ${hecha ? 'marcada' : ''}" data-a="toggle" data-id="${t.id}" aria-label="${hecha ? 'Marcar como pendiente' : 'Completar'}">${hecha ? ICONO.check : ''}</button>` : ''}
       ${referencia
@@ -394,7 +411,7 @@ function item(t, { check = true, referencia = '', conChip = false } = {}) {
       ${!hecha && t.estado === 'activa' && t.compromiso > L.hoyISO() && !(conChip && t.compromiso === diaVista()) ? `<button class="chip-plan" data-a="plan" data-id="${t.id}" title="Planificada para ${esc(paraDia(t.compromiso))}">${ICONO.calendario}${fechaDesde(t.compromiso)}</button>` : ''}
       ${vence}
       ${hoy ? botonHoy : ''}
-      <span class="acciones-item">${hoy ? '' : botonHoy}${botonDiferir(t)}${botonesEdicion(t, false)}</span>
+      <span class="acciones-item">${hoy ? '' : botonHoy}${botonDiferir(t)}${botonVence(t)}${botonesEdicion(t, false)}</span>
       ${hecha ? '' : asa}
     </div>`;
 }
@@ -448,14 +465,18 @@ function itemEvento(t, { referencia = '', compacto = false, soloHora = false } =
 let diaVisto = L.hoyISO();
 setInterval(() => {
   if (L.hoyISO() !== diaVisto) { diaVisto = L.hoyISO(); render(); return; }
+  let redibujar = false;
   document.querySelectorAll('[data-cuenta]').forEach((el) => {
     const t = porId(el.dataset.cuenta);
     const c = t && E.cuenta(t);
     if (!c) return;
     el.className = `cuenta ${c.estado}`;
     el.innerHTML = `${c.estado === 'pronto' ? ICONO.reloj : ''}${c.texto}`;
-    el.closest('.evento')?.classList.toggle('terminada', c.estado === 'termino');
+    const ev = el.closest('.evento');
+    if (ev && c.estado === 'termino' && !ev.classList.contains('terminada') && !state.verPasadas && ev.closest('[data-lista="hoy"]')) redibujar = true;
+    ev?.classList.toggle('terminada', c.estado === 'termino');
   });
+  if (redibujar) render();
 }, 30_000);
 
 // Orden manual: lo nuevo (sin orden todavía) arriba, del más reciente al más viejo; después, el orden elegido.
@@ -620,8 +641,43 @@ function abrirSelectorDesde(id, ancla) {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('selector-desde')) { e.stopPropagation(); cerrarSelectorDesde(); } }, true);
 document.addEventListener('pointerdown', (e) => {
   const sel = document.getElementById('selector-desde');
-  if (sel && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"]')) cerrarSelectorDesde();
+  if (sel && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"]')) cerrarSelectorDesde();
 }, true);
+
+// ---------- Selector de vencimiento: solo un calendario ----------
+function abrirSelectorVence(id, ancla) {
+  cerrarSelectorDesde();
+  const t = porId(id);
+  if (!t) return;
+  const el = document.createElement('div');
+  el.id = 'selector-desde';
+  el.className = 'selector-desde';
+  el.setAttribute('role', 'dialog');
+  el.innerHTML = `
+    <p class="sd-titulo">${ICONO.bandera}Vence el</p>
+    <p class="sd-ayuda">¿Qué pasa si no la hacés a tiempo? Poné vencimiento solo si hay un plazo real.</p>
+    <label class="sd-fecha">Fecha<input type="date" value="${t.hasta || ''}" /></label>
+    ${t.hasta ? '<div class="sd-pie"><button type="button" class="sd-quitar" data-quitar>Quitar vencimiento</button></div>' : ''}`;
+  document.body.appendChild(el);
+  const r = ancla.getBoundingClientRect();
+  const w = el.offsetWidth, h = el.offsetHeight;
+  el.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
+  el.style.top = `${r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6}px`;
+  const input = el.querySelector('input');
+  input.addEventListener('change', () => { if (input.value) { cerrarSelectorDesde(); ponerVence(id, input.value); } });
+  el.querySelector('[data-quitar]')?.addEventListener('click', () => { cerrarSelectorDesde(); ponerVence(id, null); });
+  input.focus();
+  try { input.showPicker?.(); } catch {}
+}
+
+async function ponerVence(id, fecha) {
+  const t = porId(id);
+  if (!t || t.hasta === fecha) return;
+  await registrar(fecha ? `vencimiento de "${t.titulo}"` : `quitar el vencimiento de "${t.titulo}"`);
+  await db.guardarTarea(id, { hasta: fecha });
+  await render();
+  avisoDeshacer(fecha ? `Vence el ${fechaDesde(fecha)}` : 'Sin vencimiento');
+}
 
 // ---------- Selector "Planificar para" (fecha de compromiso) ----------
 // Se abre desde el chip 📅 de una tarea planificada para otro día, o desde el ☀ de una de hoy.
@@ -719,30 +775,35 @@ function filaTarea(t, idx, continua, colorClave) {
   const ayuda = 'Clic: ver solo sus tareas · Ctrl+clic: abrir en Objetivos';
   const seg = (a) => `<button type="button" class="ruta-link" data-a="filtrarObj" data-id="${a.id}" data-tarea="${t.id}" title="${ayuda}">${esc(a.titulo)}</button>`;
   const flecha = '<span class="flecha">→</span>';
+  // Segunda línea: camino en una sola línea (el más cercano, "…" si hay más, y el chip de la raíz).
   let medio = '';
-  if (intermedios.length === 1) medio = `${flecha}${seg(intermedios[0])}`;
-  else if (intermedios.length > 1) medio = `${flecha}${seg(intermedios[0])}${flecha}<span class="puntos">…</span>`;
+  if (intermedios.length === 1) medio = `${seg(intermedios[0])}${flecha}`;
+  else if (intermedios.length > 1) medio = `${seg(intermedios[0])}${flecha}<span class="puntos">…</span>${flecha}`;
   const chip = raiz?.sistema
     ? `<button type="button" class="chip-raiz suelta" data-a="filtrarObj" data-id="${raiz.id}" data-tarea="${t.id}" title="${ayuda}">suelta</button>`
     : raiz
-      ? `<button type="button" class="chip-raiz" data-a="filtrarObj" data-id="${raiz.id}" data-tarea="${t.id}" title="${ayuda}">${ICONO.objetivo}${esc(raiz.titulo)}</button>`
+      ? `<button type="button" class="chip-raiz" data-a="filtrarObj" data-id="${raiz.id}" data-tarea="${t.id}" title="${ayuda}">${ICONO.objetivo}<span class="chip-txt">${esc(raiz.titulo)}</span></button>`
       : '';
   const completo = anc.map((a) => a.titulo).reverse().join(' → ') + '\n' + ayuda;
-  const vence = t.hasta ? `<span class="chip-fecha ${L.diasHasta(t.hasta) < 0 ? 'vencida' : ''}">${ICONO.calendario}${fechaCorta(t.hasta)}</span>` : '';
-  const botonHoy = `<button class="ico compromiso ${hoy ? 'on' : ''}" data-a="compromiso" data-id="${t.id}" title="${hoy ? 'Quitar el compromiso de hoy' : 'Me comprometo a hacerla hoy'}" aria-pressed="${hoy}">${ICONO.sol}</button>`;
+  const botonHoy = `<button class="ico compromiso ${hoy ? 'on' : ''}" data-a="compromiso" data-id="${t.id}" title="${hoy ? 'Planificada para hoy: tocá para cambiarla' : 'Me comprometo a hacerla hoy'}" aria-pressed="${hoy}">${ICONO.sol}</button>`;
   const n = datos.imagenes?.[t.id];
+  const marcas = [
+    n ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes">${ICONO.imagen}${n}</button>` : '',
+    marcasDisponibilidad(t, true),
+    t.compromiso > L.hoyISO() ? `<button class="chip-plan" data-a="plan" data-id="${t.id}" title="Planificada para ${esc(paraDia(t.compromiso))}">${ICONO.calendario}${fechaDesde(t.compromiso)}</button>` : '',
+    chipVence(t),
+  ].join('');
   return `<div class="item fila-tarea ${continua ? 'continua' : ''} ${hoy ? 'comprometida' : ''} ${diferida(t) ? 'diferida' : ''}" data-drag-id="${t.id}" data-raiz="${raiz?.id || ''}" style="--c-raiz: ${colorClave ? colorDe(colorClave) : raiz ? colorDe(raiz.id) : 'var(--borde)'}">
       <button class="caja ${hecha ? 'marcada' : ''}" data-a="toggle" data-id="${t.id}" aria-label="Completar">${hecha ? ICONO.check : ''}</button>
       <span class="fila-cuerpo">
         ${titulo(t, 'item-texto')}
-        <span class="camino-inverso" title="${esc(completo)}">${medio}${flecha}${chip}</span>
+        <span class="fila-meta">
+          <span class="camino-inverso" title="${esc(completo)}">${medio}${chip}</span>
+          ${marcas ? `<span class="fila-marcas">${marcas}</span>` : ''}
+        </span>
       </span>
-      ${n ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes">${ICONO.imagen}${n}</button>` : ''}
-      ${marcasDisponibilidad(t)}
-      ${t.compromiso > L.hoyISO() ? `<button class="chip-plan" data-a="plan" data-id="${t.id}" title="Planificada para ${esc(paraDia(t.compromiso))}">${ICONO.calendario}${fechaDesde(t.compromiso)}</button>` : ''}
-      ${vence}
       ${hoy ? botonHoy : ''}
-      <span class="acciones-item">${hoy ? '' : botonHoy}${botonDiferir(t)}${botonesEdicion(t, false)}</span>
+      <span class="acciones-item">${hoy ? '' : botonHoy}${botonDiferir(t)}${botonVence(t)}${botonesEdicion(t, false)}</span>
       ${asa}
     </div>`;
 }
@@ -923,6 +984,39 @@ const atrasadas = (idx) =>
     .filter((t) => t.estado === 'activa' && t.compromiso && t.compromiso < L.hoyISO() && !E.esEvento(t) && !esObjetivo(t, idx))
     .sort((a, b) => b.compromiso.localeCompare(a.compromiso));
 
+// Vencen en 3 días o menos (o ya vencieron) y no están planificadas para hoy ni para otro día.
+function porVencer(idx) {
+  const atr = new Set(atrasadas(idx).map((t) => t.id));
+  return datos.tareas
+    .filter((t) => t.estado === 'activa' && t.hasta && L.diasHasta(t.hasta) <= 3 && !(t.compromiso && t.compromiso >= L.hoyISO()) && !atr.has(t.id) && !E.esEvento(t) && !esObjetivo(t, idx))
+    .sort((a, b) => a.hasta.localeCompare(b.hasta));
+}
+
+function bloqueVencen(idx) {
+  const lista = porVencer(idx);
+  if (!lista.length) return '';
+  const vencidas = lista.filter((t) => L.diasHasta(t.hasta) < 0).length;
+  const titulo = vencidas === lista.length
+    ? `${lista.length} vencida${lista.length === 1 ? '' : 's'} sin planificar`
+    : `${lista.length} vence${lista.length === 1 ? '' : 'n'} pronto y no está${lista.length === 1 ? '' : 'n'} planificada${lista.length === 1 ? '' : 's'}`;
+  const camino = (t) => L.ancestros(t, idx).filter((a) => !a.sistema).map((a) => esc(a.titulo)).join(' › ');
+  const cuando = (t) => { const n = L.diasHasta(t.hasta); return n < 0 ? `venció hace ${-n} día${n === -1 ? '' : 's'}` : n === 0 ? 'vence hoy' : n === 1 ? 'vence mañana' : `vence en ${n} días`; };
+  return `<div class="atrasadas vencen ${state.verVencen ? 'abierto' : ''}">
+      <button type="button" class="atr-cab" data-a="verVencen" aria-expanded="${state.verVencen}">
+        ${ICONO.chevron}<span>${ICONO.bandera} ${titulo}</span><small>${state.verVencen ? 'ocultar' : 'decidir'}</small>
+      </button>
+      ${state.verVencen ? `<ul class="atr-lista">${lista.map((t) => `<li class="atr-fila">
+            <span class="atr-texto">${camino(t) ? `<span class="ref-camino">${camino(t)} ›</span>` : ''}<span>${esc(t.titulo)}</span></span>
+            <span class="atr-cuando">${cuando(t)}</span>
+            <span class="atr-acciones">
+              <button type="button" data-a="atrasadaA" data-id="${t.id}" data-v="hoy" title="Planificarla para hoy">${ICONO.sol}Hoy</button>
+              <label class="atr-otro" title="Planificarla para otro día">${ICONO.calendario}<input type="date" data-atrasada="${t.id}" min="${isoMasDe(L.hoyISO(), 1)}" aria-label="Planificarla para otro día" /></label>
+              <button type="button" data-a="vence" data-id="${t.id}" title="Cambiar el vencimiento">${ICONO.bandera}</button>
+            </span>
+          </li>`).join('')}</ul>` : ''}
+    </div>`;
+}
+
 function deCuando(iso) {
   const dias = -L.diasHasta(iso);
   if (dias === 1) return 'de ayer';
@@ -1010,7 +1104,14 @@ function vistaInicio() {
   const esHoy = dia === L.hoyISO();
   const tareasHoy = tareasDelDia(dia, idx);
   const eventosHoy = eventosDelDia(dia);
-  const hoy = ordenManual([...tareasHoy, ...eventosHoy], (t) => t.ordenHoy).filter(coincide);
+  const todoHoy = ordenManual([...tareasHoy, ...eventosHoy], (t) => t.ordenHoy).filter(coincide);
+  // En Hoy, las citas y franjas que ya pasaron se ocultan; un ícono las muestra.
+  const pasada = (t) => E.esEvento(t) && E.cuenta(t)?.estado === 'termino';
+  const hayPasadas = esHoy && todoHoy.some(pasada);
+  const hoy = hayPasadas && !state.verPasadas ? todoHoy.filter((t) => !pasada(t)) : todoHoy;
+  const iconoPasadas = hayPasadas
+    ? `<div class="sep-pasadas"><button type="button" class="boton-pasadas ${state.verPasadas ? 'on' : ''}" data-a="verPasadas" title="${state.verPasadas ? 'Ocultar las pasadas' : 'Mostrar las pasadas'}" aria-label="${state.verPasadas ? 'Ocultar las pasadas' : 'Mostrar las pasadas'}" aria-pressed="${state.verPasadas}">${ICONO.historial}</button></div>`
+    : '';
   const nCitas = eventosHoy.filter((t) => t.tipo === 'cita').length;
   const nInfo = eventosHoy.length - nCitas;
   const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
@@ -1027,8 +1128,9 @@ function vistaInicio() {
 
       <section class="columna columna-hoy">
         ${selectorDia(idx)}
-        ${esHoy ? bloqueAtrasadas(idx) : ''}
+        ${esHoy ? bloqueAtrasadas(idx) + bloqueVencen(idx) : ''}
         ${campoHoy()}
+        ${iconoPasadas}
         <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para ${esc(paraDia(dia))}. Arrastrá una tarea acá o agregá una cita.`}">${hoy.map((t) => (E.esEvento(t) ? itemEvento(t, { referencia: camino(t) }) : item(t, { conChip: true }))).join('')}</div>
       </section>
 
@@ -1206,6 +1308,15 @@ async function alSoltar(evt) {
     avisoDeshacer(`Se movieron juntas ${bloque.length} tareas de ${porId(raizDe(t, idx))?.titulo || 'ese objetivo'}`);
   }
   bloque = null;
+  if (destino === 'hoy') {
+    // Puede haber citas pasadas ocultas o una búsqueda: lo visible cambia de lugar entre sí, el resto queda.
+    const dia = diaVista();
+    const general = ordenManual([...tareasDelDia(dia, idx), ...eventosDelDia(dia)], (x) => x.ordenHoy).map((x) => x.id);
+    if (!general.includes(id)) general.unshift(id);
+    const visibles = new Set(ids);
+    const cola = [...ids];
+    ids = general.map((x) => (visibles.has(x) ? cola.shift() : x)).concat(cola);
+  }
   if (destino === 'tareas') {
     // Con filtro o búsqueda se ve solo una parte: esas tareas cambian de lugar entre sí, el resto queda igual.
     const visibles = new Set(ids);
@@ -1726,6 +1837,13 @@ const acciones = {
   },
   diferir: ({ id }, el) => abrirSelectorDesde(id, el),
   plan: ({ id }, el) => abrirSelectorPlan(id, el),
+  vence: ({ id }, el) => abrirSelectorVence(id, el),
+  verVencen: () => { state.verVencen = !state.verVencen; render(); },
+  verPasadas: () => {
+    state.verPasadas = !state.verPasadas;
+    try { localStorage.setItem('verPasadas', state.verPasadas ? '1' : '0'); } catch {}
+    render();
+  },
   quitarFiltro: () => { state.filtroTareas = null; render(); },
   juntar: async () => {
     const idx = L.indexar(datos.tareas);

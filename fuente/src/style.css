@@ -659,3 +659,31 @@ p.resumen-hoy { margin: 0 0 8px; text-align: center; font-size: 0.78rem; color: 
 body.arrastrando-tarea .dia-tira[data-v] { outline: 1px dashed var(--borde); outline-offset: -1px; }
 .dia-tira.recibe { background: var(--acento) !important; color: #fff !important; border-color: var(--acento) !important; transform: scale(1.08); transition: transform 0.12s; }
 .dia-tira.recibe .dt-dia, .dia-tira.recibe .dt-num { color: #fff; }
+
+/* ---------- Vista Tareas: filas compactas ---------- */
+.fila-tarea .fila-cuerpo { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; flex-wrap: nowrap; }
+.fila-tarea .fila-cuerpo .item-texto { max-width: 100%; }
+.fila-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fila-meta .camino-inverso { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+.fila-meta .camino-inverso .ruta-link { flex: 0 1 auto; min-width: 2.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; }
+.fila-meta .chip-raiz { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; }
+.fila-meta .chip-raiz .chip-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fila-meta .flecha, .fila-meta .puntos { flex-shrink: 0; }
+.fila-marcas { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; margin-left: auto; }
+.fila-marcas .chip-desde, .fila-marcas .chip-plan, .fila-marcas .chip-vence, .fila-marcas .chip-img { font-size: 0.7rem; padding: 1px 7px; }
+
+/* ---------- Vencimiento ---------- */
+.chip-vence { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 0.72rem; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--borde); background: transparent; color: var(--suave); font-variant-numeric: tabular-nums; }
+.chip-vence svg { width: 11px; height: 11px; }
+.chip-vence.pronto { color: #f0b45a; border-color: #6b4a1c; background: rgb(245 166 35 / 0.08); }
+.chip-vence.vencida { color: #ff8a80; border-color: #7a2e2a; background: rgb(255 82 82 / 0.1); }
+.atrasadas.vencen .atr-cab span { display: inline-flex; align-items: center; gap: 6px; }
+.atrasadas.vencen .atr-cab svg { width: 13px; height: 13px; }
+
+/* ---------- Citas y franjas pasadas ---------- */
+.sep-pasadas { display: flex; align-items: center; gap: 8px; height: 22px; margin: -2px 0 6px; }
+.sep-pasadas::before, .sep-pasadas::after { content: ''; flex: 1; height: 1px; background: var(--borde); }
+.boton-pasadas { width: 26px; height: 26px; padding: 0; justify-content: center; border-radius: 999px; color: var(--suave); }
+.boton-pasadas svg { width: 14px; height: 14px; }
+.boton-pasadas:hover { color: var(--texto); }
+.boton-pasadas.on { color: var(--acento); border-color: var(--acento); background: var(--acento-claro); }
