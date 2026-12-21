@@ -239,6 +239,13 @@ export function resumenTiempo(t, sesiones, { timer = null, terminada = false, de
   const plan = t.hora && t.horaFin ? (() => { const [a, b] = [t.hora, t.horaFin].map((x) => { const [h, m] = x.split(':').map(Number); return h * 60 + m; }); return b > a ? b - a : 0; })() : 0;
   if (total < 1) return null;
   const partes = [`⏱ ${minCorto(total)}${n > 1 ? ` (${n})` : ''}`];
+  if (t.limite) {
+    // Con límite diario: se compara contra el límite (no contra el plan).
+    const resta = t.limite - total;
+    partes.push(`límite ${minCorto(t.limite)}${resta >= 0 && terminada ? ' ✓' : ''}`);
+    if (resta > 0 && !terminada) partes.push(`quedan ${minCorto(resta)}`);
+    return { total, n, plan, dif: resta < 0 ? -resta : null, texto: partes.join(' · ') };
+  }
   if (plan) partes.push(`plan ${minCorto(plan)}`);
   const dif = terminada && plan ? total - plan : null;
   return { total, n, plan, dif, texto: partes.join(' · ') };

@@ -92,6 +92,7 @@ export async function leer() {
     const { data, error } = await q;
     revisar(error);
     for (const f of data) {
+      if (f.tabla === 'crono') { if (!salida.crono || (f.datos?.actualizada || 0) > (salida.crono.actualizada || 0)) salida.crono = f.datos; continue; }
       if (salida[f.tabla]) salida[f.tabla].push(f.datos);
       subido[`${f.tabla}:${f.id}`] = Number(f.actualizada) || 0;
       if (!maximo || new Date(f.modificado) > new Date(maximo)) maximo = f.modificado;
@@ -198,4 +199,20 @@ export function firma(tareas = [], sesiones = [], imagenes = []) {
   const s = sesiones.map((x) => `${x.id}:${x.actualizada || 0}`).sort().join('|');
   const i = imagenes.map((x) => `${x.id}:${x.actualizada || 0}`).sort().join('|');
   return `${t}#${s}#${i}`;
+}
+
+// ---------- Cronómetro compartido ----------
+// Un solo registro (tabla "crono", id "actual") con el cronómetro en marcha o { tareaId: null } si está parado.
+// Gana el más reciente (campo "actualizada"); el servidor ignora uno más viejo.
+export async function leerCrono() {
+  if (!sesion) return null;
+  const { data, error } = await cliente.from('registros').select('datos').eq('tabla', 'crono').eq('id', 'actual').maybeSingle();
+  revisar(error);
+  return data?.datos || null;
+}
+export async function escribirCrono(c) {
+  if (!sesion) return false;
+  const { error } = await cliente.from('registros').upsert([{ user_id: sesion.user.id, tabla: 'crono', id: 'actual', datos: c, actualizada: Number(c.actualizada) || Date.now() }], { onConflict: 'user_id,tabla,id' });
+  revisar(error);
+  return true;
 }

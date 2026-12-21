@@ -458,3 +458,12 @@ button.cuenta.demas { color: #f0b45a !important; border-color: #f0b45a !importan
 .hoja-ficha .fi-pie { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--panel); margin: 6px -18px 0; padding: 10px 18px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--borde, #2a2f38); }
 .hoja-ficha .fi-pie span { font-size: 0.8rem; color: var(--suave, #8b93a1); }
 .hoja-ficha .fi-pie .primario { min-width: 110px; min-height: 44px; }
+
+/* Cronómetro con etapa y límites */
+.timer.etapa .tiempo { font-weight: 600; }
+.timer.on.pasado { background: #b7791f; border-color: #b7791f; }
+.fi-limite { background: transparent; color: inherit; border: 0; font: inherit; font-size: 1rem; flex: 1; text-align: left; padding: 0; }
+.fi-limite option { background: var(--panel); color: var(--texto, #e7e9ee); }
+.hoja-cuanto .hh-fila { flex-wrap: wrap; }
+.hoja-corte .grande { width: 100%; min-height: 48px; font-size: 1.05rem; }
+.hoja-corte .hh-quitar { align-self: center; margin-top: 4px; }

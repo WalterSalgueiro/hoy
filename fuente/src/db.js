@@ -299,3 +299,11 @@ export async function importarTodo(datos) {
     await db.ajustes.bulkAdd(datos.ajustes || []);
   });
 }
+
+// Sesión con id propio (la del cronómetro compartido: el mismo id en los dos dispositivos, así no se duplica).
+export async function ponerSesion(s) {
+  const sesion = { hecho: '', proximo: '', ...s, actualizada: s.actualizada || Date.now() };
+  await db.sesiones.put(sesion);
+  await guardarTarea(s.tareaId, {});
+  return sesion;
+}

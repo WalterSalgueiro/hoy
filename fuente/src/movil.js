@@ -7,6 +7,7 @@ import * as sync from './sync.js';
 import Sortable from 'sortablejs';
 import * as E from './eventos.js';
 import * as A from './agenda.js';
+import * as C from './crono.js';
 import { normHora } from './horas.js';
 
 const CLIENT_ID = true; // la configuración de Supabase está en sync.js
@@ -16,7 +17,8 @@ const app = document.getElementById('app');
 const SUF = MODO_PRUEBA ? '-prueba' : '';
 if (MODO_PRUEBA && !localStorage.getItem('hoy-cache-prueba')) localStorage.setItem('hoy-cache-prueba', localStorage.getItem('hoy-cache') || '');
 let datos = leerLocal('hoy-cache' + SUF, { tareas: [], sesiones: [] });
-let timer = leerLocal('hoy-timer' + SUF, null); // { tareaId, inicio }
+let timer = leerLocal('hoy-timer' + SUF, null); // cronómetro en marcha (ver crono.js) o null
+let cronoAct = Number(leerLocal('hoy-crono-act' + SUF, timer?.actualizada || 0)) || 0; // última versión conocida del cronómetro compartido
 let estado = 'inicial'; // inicial | conectar | cargando | ok | error
 let ultima = null;
 let mensajeError = '';
@@ -27,7 +29,32 @@ function leerLocal(clave, porDefecto) {
 const guardarLocal = () => {
   localStorage.setItem('hoy-cache' + SUF, JSON.stringify(datos));
   localStorage.setItem('hoy-timer' + SUF, JSON.stringify(timer));
+  localStorage.setItem('hoy-crono-act' + SUF, String(cronoAct));
 };
+// Sube el estado del cronómetro a la nube para que la compu lo vea (y lo pueda parar).
+function publicarCrono() {
+  const act = Math.max(Date.now(), cronoAct + 1);
+  cronoAct = act;
+  if (timer) timer.actualizada = act;
+  guardarLocal();
+  if (MODO_PRUEBA || !sync.conectado()) return;
+  sync.escribirCrono(timer ? { ...timer, origen: 'movil' } : { tareaId: null, actualizada: act, origen: 'movil' }).catch(() => {});
+}
+// Toma el cronómetro de la nube si es más nuevo que el de acá.
+function adoptarCrono(remoto) {
+  if (!remoto || (remoto.actualizada || 0) <= cronoAct) return false;
+  const mismo = timer && remoto.tareaId === timer.tareaId && remoto.inicio === timer.inicio;
+  if (timer && !mismo && remoto.tareaId) {
+    // El otro dispositivo arrancó otra tarea sin saber de esta: se guarda el tramo de acá hasta que arrancó aquella.
+    const fin = Math.min(Date.now(), remoto.inicio);
+    if (fin - timer.inicio >= 5000) datos.sesiones = sync.fusionar(datos.sesiones, [{ id: C.idSesion(timer), tareaId: timer.tareaId, inicio: timer.inicio, fin, hecho: '', proximo: '', origen: 'movil', actualizada: Date.now() }]);
+  }
+  timer = remoto.tareaId ? { ...remoto } : null;
+  cronoAct = remoto.actualizada;
+  if (!mismo) document.getElementById('hoja-corte')?.remove();
+  guardarLocal();
+  return true;
+}
 
 // Formato compacto del celular: minutos con ′ y horas como 1h39 (sin "min").
 const compacto = (txt) => String(txt || '').replace(/(\d+) h (\d+) m(in)?\b/g, '$1h$2').replace(/(\d+) h\b/g, '$1h').replace(/(\d+) min\b/g, '$1′').replace(/(\d+) m\b/g, '$1′');
@@ -266,8 +293,8 @@ function render() {
         ${hecha ? '' : masHora(t, t.id)}
         ${hecha
           ? ''
-          : `<button class="timer ${corriendo ? 'on' : ''}" data-a="timer" data-id="${t.id}" aria-label="${corriendo ? 'Pausar' : 'Iniciar'} timer">
-              <span class="icono">${corriendo ? '❚❚' : '▶'}</span><span class="tiempo" data-tiempo="${t.id}">${tiempo ? duracion(tiempo) : ''}</span>
+          : `<button class="timer ${corriendo ? 'on' : ''} ${corriendo && timer.etapaFin ? 'etapa' : ''} ${corriendo && C.textoEtapa(timer)?.pasado ? 'pasado' : ''}" data-a="timer" data-id="${t.id}" aria-label="${corriendo ? 'Pausar' : 'Iniciar'} timer">
+              <span class="icono">${corriendo ? '❚❚' : '▶'}</span><span class="tiempo" data-tiempo="${t.id}">${corriendo ? textoTimer(t.id) : tiempo ? duracion(tiempo) : ''}</span>
             </button>`}
         ${hecha ? '' : '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>'}
       </li>`;
@@ -420,6 +447,7 @@ function guardarHorario(h, { fecha, ini, fin, sinFecha = false }) {
     : { fecha: fecha || h.fecha, inicio: ini, fin };
   const reemplazar = (obj) => { datos.tareas = datos.tareas.map((x) => (x.id === h.id ? { ...obj, actualizada: Date.now() } : x)); guardarLocal(); render(); sincronizar(); };
   reemplazar({ ...antes, ...cambios });
+  if (h.tipo === 'tarea') reajustarEtapa(h.id);
   const dia = h.tipo === 'rutina' ? h.fecha : (cambios.compromiso || cambios.fecha);
   const clave = h.tipo === 'rutina' ? `r:${h.id}:${h.fecha}` : h.id;
   const choque = ini && dia ? A.superposiciones(A.franjasDelDia(datos.tareas, dia, E.esEvento)).get(clave) : null;
@@ -590,11 +618,21 @@ setInterval(() => {
 }, 30_000);
 
 // El timer en marcha se actualiza cada segundo sin redibujar todo.
+const textoTimer = (id) => {
+  const te = timer?.tareaId === id ? C.textoEtapa(timer) : null;
+  return te ? te.texto : duracion(tiempoHoy(id));
+};
 setInterval(() => {
   if (!timer) return;
   const el = document.querySelector(`[data-tiempo="${timer.tareaId}"]`);
-  if (el) el.textContent = duracion(tiempoHoy(timer.tareaId));
+  if (el) { el.textContent = textoTimer(timer.tareaId); el.closest('.timer')?.classList.toggle('pasado', !!C.textoEtapa(timer)?.pasado); el.closest('.timer')?.classList.toggle('etapa', !!timer.etapaFin); }
+  revisarAvisos();
 }, 1000);
+// El cronómetro compartido se consulta cada 20 segundos con la app a la vista.
+setInterval(async () => {
+  if (document.hidden || MODO_PRUEBA || !sync.conectado()) return;
+  try { if (adoptarCrono(await sync.leerCrono())) render(); } catch { /* sin conexión */ }
+}, 20_000);
 
 // ---------- Sincronización ----------
 
@@ -611,6 +649,7 @@ async function sincronizar() {
   render();
   try {
     const remoto = await sync.leer(); // solo lo que cambió desde la última vez
+    adoptarCrono(remoto.crono);
     const tareas = sync.fusionar(remoto.tareas, datos.tareas);
     const sesiones = sync.fusionar(remoto.sesiones, datos.sesiones);
     const imagenes = sync.fusionar(datos.imagenes || [], remoto.imagenes).filter((m) => sync.idValido(m.driveId));
@@ -639,33 +678,152 @@ function cambiar(id, cambios) {
 }
 
 // Arranca el cronómetro (o lo arranca "hacia atrás": empecé hace N minutos). Si había otro corriendo, se guarda su tramo.
-function iniciarTimer(id, inicio = Date.now()) {
+// minutos: lo elegido en "¿Cuánto esta vez?" (con límite). La etapa termina ahí, en el fin del bloque o en el límite del día.
+function iniciarTimer(id, inicio = Date.now(), { minutos = null } = {}) {
   const anterior = timer && timer.tareaId !== id ? tarea(timer.tareaId) : null;
-  detenerTimer();
-  timer = { tareaId: id, inicio };
-  guardarLocal(); render(); sincronizar();
+  detenerTimer({ publicar: false });
+  const t = tarea(id);
+  timer = { tareaId: id, inicio, etapaFin: C.etapaAlEmpezar(t, datos.sesiones, { minutos, inicio }), aviso5: false, avisoFin: false, seguir: false };
+  publicarCrono(); render(); sincronizar();
   if (anterior) avisoMovil(`Pausé "${anterior.titulo}" y arranqué esta`, () => {}, 'OK');
 }
-// Un cronómetro olvidado se para solo a las 3 horas o a la medianoche del día en que arrancó.
-const TOPE_TIMER = 3 * 60 * 60 * 1000;
-function limiteTimer(tm) { const f = new Date(tm.inicio); f.setHours(23, 59, 59, 0); return Math.min(tm.inicio + TOPE_TIMER, f.getTime()); }
+// ▶: con límite (y sin bloque que marque la etapa) primero pregunta "¿Cuánto esta vez?".
+function tocarPlay(id) {
+  const t = tarea(id);
+  if (t?.limite && !C.finBloque(t)) return abrirCuantoEstaVez(id);
+  iniciarTimer(id);
+}
+function limiteTimer(tm) { return C.limiteOlvido(tm); }
 function revisarTimer() {
   if (!timer || Date.now() <= limiteTimer(timer)) return;
   const fin = limiteTimer(timer);
   const id = timer.tareaId;
-  datos.sesiones = [...datos.sesiones, { id: nuevoId(), tareaId: id, inicio: timer.inicio, fin, hecho: '', proximo: '', origen: 'movil', actualizada: Date.now() }];
+  datos.sesiones = sync.fusionar(datos.sesiones, [{ id: C.idSesion(timer), tareaId: id, inicio: timer.inicio, fin, hecho: '', proximo: '', origen: 'movil', actualizada: Date.now() }]);
   timer = null;
-  guardarLocal(); render(); sincronizar();
+  publicarCrono(); render(); sincronizar();
   const hh = new Date(fin);
   avisoMovil(`El cronómetro de "${tarea(id)?.titulo || 'una tarea'}" se paró solo a las ${String(hh.getHours()).padStart(2, '0')}:${String(hh.getMinutes()).padStart(2, '0')}`, () => abrirFicha(id), 'Ajustar');
 }
-function detenerTimer() {
+function detenerTimer({ publicar = true } = {}) {
   if (!timer) return;
   const fin = Date.now();
   if (fin - timer.inicio >= 5000) {
-    datos.sesiones = [...datos.sesiones, { id: nuevoId(), tareaId: timer.tareaId, inicio: timer.inicio, fin, hecho: '', proximo: '', origen: 'movil', actualizada: fin }];
+    datos.sesiones = sync.fusionar(datos.sesiones, [{ id: C.idSesion(timer), tareaId: timer.tareaId, inicio: timer.inicio, fin, hecho: '', proximo: '', origen: 'movil', actualizada: fin }]);
   }
   timer = null;
+  document.getElementById('hoja-corte')?.remove();
+  if (publicar) publicarCrono();
+}
+// Si cambia el horario de la tarea que se está cronometrando, la etapa se acomoda al nuevo fin del bloque (sin pasar el límite).
+function reajustarEtapa(id) {
+  if (!timer || timer.tareaId !== id) return;
+  const t = tarea(id);
+  const bloque = C.finBloque(t);
+  const tope = t?.limite ? Date.now() + Math.max(0, t.limite - C.trabajadoHoy(id, datos.sesiones, timer)) * 60000 : null;
+  const nuevo = bloque && tope ? Math.min(bloque, tope) : bloque || tope || timer.etapaFin;
+  if (nuevo !== timer.etapaFin) { Object.assign(timer, { etapaFin: nuevo, aviso5: false, avisoFin: false, seguir: false }); publicarCrono(); }
+}
+
+// ---------- Límites: "¿Cuánto esta vez?" y aviso de corte ----------
+function abrirCuantoEstaVez(id) {
+  const t = tarea(id);
+  if (!t) return;
+  document.getElementById('hoja-cuanto')?.remove();
+  const queda = C.quedaHoy(t, datos.sesiones);
+  const hecho = Math.round(C.trabajadoHoy(id, datos.sesiones, null));
+  const { chips } = C.opcionesEtapa(queda);
+  const el = document.createElement('div');
+  el.id = 'hoja-cuanto';
+  el.className = 'hoja-fondo';
+  el.innerHTML = `<div class="hoja hoja-cuanto" role="dialog" aria-label="¿Cuánto esta vez?">
+      <p class="hoja-titulo">¿Cuánto esta vez?</p>
+      <p class="hoja-de"></p>
+      <p class="hh-etq">Hoy: ${A.minCorto(hecho)} de ${A.minCorto(t.limite)} · ${queda ? `quedan ${A.minCorto(queda)}` : 'ya usaste el límite'}</p>
+      ${queda ? `<div class="hh-fila">${chips.map((m) => `<button type="button" class="hh-chip go" data-min="${m}">${A.minCorto(m)}</button>`).join('')}<button type="button" class="hh-chip go on" data-min="${queda}">Todo lo que queda · ${A.minCorto(queda)}</button></div>`
+        : `<p class="hoja-ayuda">Ya trabajaste ${A.minCorto(hecho)} hoy en esta tarea.</p><div class="hh-fila"><button type="button" class="hh-chip go" data-min="10" data-igual>Empezar igual · 10′</button></div>`}
+      <div class="hoja-pie"><button type="button" data-cerrar>Cancelar</button>${queda ? `<button type="button" class="primario" data-min="${queda}">Empezar</button>` : ''}</div>
+    </div>`;
+  el.querySelector('.hoja-de').textContent = t.titulo;
+  document.body.appendChild(el);
+  el.addEventListener('click', (e) => {
+    if (e.target === el || e.target.closest('[data-cerrar]')) return el.remove();
+    const b = e.target.closest('[data-min]');
+    if (!b) return;
+    el.remove();
+    if ('igual' in b.dataset) { iniciarTimer(id); timer.etapaFin = Date.now() + 10 * 60000; publicarCrono(); render(); return; }
+    iniciarTimer(id, Date.now(), { minutos: Number(b.dataset.min) });
+  });
+}
+function revisarAvisos() {
+  const a = C.avisoPendiente(timer);
+  if (!a) return;
+  const t = tarea(timer.tareaId);
+  if (a === 'aviso5') {
+    timer.aviso5 = true; publicarCrono();
+    navigator.vibrate?.(200);
+    avisoMovil(`Quedan 5′ de "${t?.titulo || 'la tarea'}"`, () => {}, 'OK');
+    return;
+  }
+  timer.avisoFin = true; timer.aviso5 = true; publicarCrono();
+  navigator.vibrate?.([300, 150, 300, 150, 300]);
+  abrirCorte();
+}
+function abrirCorte() {
+  if (!timer) return;
+  const id = timer.tareaId;
+  const t = tarea(id);
+  document.getElementById('hoja-corte')?.remove();
+  const hecho = Math.round(C.trabajadoHoy(id, datos.sesiones, timer));
+  const sigue = C.queSigue(listas().pendientes, id);
+  const prorroga = C.puedeProrroga(t);
+  const el = document.createElement('div');
+  el.id = 'hoja-corte';
+  el.className = 'hoja-fondo';
+  el.innerHTML = `<div class="hoja hoja-corte" role="alertdialog" aria-label="Se terminó el tiempo">
+      <p class="hoja-titulo">⏰ Se terminó el tiempo</p>
+      <p class="hoja-de"></p>
+      <p class="hh-etq">Hoy: ${A.minCorto(hecho)}${t?.limite ? ` de ${A.minCorto(t.limite)}` : ''}</p>
+      <button type="button" class="primario grande" data-parar>■ Parar</button>
+      ${prorroga ? '<button type="button" class="hh-hueco" data-prorroga><span>+10′ y cierro</span><small>una sola vez por día</small></button>' : ''}
+      ${sigue ? `<button type="button" class="hh-hueco" data-sigue="${sigue.id}"><span>▶ Seguir con ${esc(sigue.titulo)}</span><small>${sigue.hora ? `tenía hora ${sigue.hora}` : 'lo próximo de hoy'}</small></button>` : ''}
+      <button type="button" class="hh-quitar" data-seguir>Seguir igual</button>
+    </div>`;
+  el.querySelector('.hoja-de').textContent = t?.titulo || '';
+  document.body.appendChild(el);
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if ('parar' in b.dataset) { detenerTimer(); guardarLocal(); render(); sincronizar(); return abrirCuandoSigues(id); }
+    if ('prorroga' in b.dataset) {
+      el.remove();
+      Object.assign(timer, { etapaFin: Math.max(Date.now(), timer.etapaFin) + 10 * 60000, avisoFin: false, aviso5: true });
+      cambiar(id, { prorroga: C.hoy() });
+      publicarCrono(); render(); sincronizar();
+      return avisoMovil('10′ más y cerrás', () => {}, 'OK');
+    }
+    if (b.dataset.sigue) { detenerTimer(); guardarLocal(); sincronizar(); return tocarPlay(b.dataset.sigue); }
+    if ('seguir' in b.dataset) { el.remove(); timer.seguir = true; publicarCrono(); render(); }
+  });
+}
+function abrirCuandoSigues(id) {
+  const t = tarea(id);
+  if (!t || t.estado === 'completada') return;
+  document.getElementById('hoja-corte')?.remove();
+  const el = document.createElement('div');
+  el.id = 'hoja-corte';
+  el.className = 'hoja-fondo';
+  el.innerHTML = `<div class="hoja hoja-corte" role="dialog" aria-label="¿Cuándo seguís?">
+      <p class="hoja-titulo">¿Cuándo seguís?</p>
+      <p class="hoja-de"></p>
+      <div class="hh-fila"><button type="button" class="hh-chip go" data-luego>Más tarde hoy</button><button type="button" class="hh-chip go" data-manana>Mañana</button><button type="button" class="hh-chip" data-cerrar>Así está</button></div>
+    </div>`;
+  el.querySelector('.hoja-de').textContent = t.titulo;
+  document.body.appendChild(el);
+  el.addEventListener('click', (e) => {
+    if (e.target === el || e.target.closest('[data-cerrar]')) return el.remove();
+    if (e.target.closest('[data-luego]')) { el.remove(); return abrirHorario(id); }
+    if (e.target.closest('[data-manana]')) { el.remove(); cambiar(id, { compromiso: mananaISO(), hora: null, horaFin: null }); guardarLocal(); render(); sincronizar(); avisoMovil('Sigue mañana', () => {}, 'OK'); }
+  });
 }
 
 // ---------- Notas (solo lectura en el celular) ----------
@@ -921,7 +1079,7 @@ const acciones = {
   timer: ({ id }) => {
     if (Date.now() - toqueLargo < 800) return; // fue un toque largo: ya se abrió "empecé hace…"
     if (timer?.tareaId === id) { detenerTimer(); guardarLocal(); render(); sincronizar(); return; } // al pausar se guarda el tramo
-    iniciarTimer(id);
+    tocarPlay(id);
   },
   fichaAvance: ({ id }) => abrirFicha(id),
 };
@@ -1126,6 +1284,7 @@ function abrirFicha(idFila) {
           ${evento || rutina ? '' : `
           <label class="fi-fila"><span class="fi-etq">Vence</span><input type="date" name="hasta" value="${t.hasta || ''}" />${t.hasta ? '<button type="button" class="fi-x" data-quitar="hasta" aria-label="Quitar vencimiento">×</button>' : ''}</label>
           <label class="fi-fila"><span class="fi-etq">Desde</span><input type="date" name="desde" value="${t.desde || ''}" />${t.desde ? '<button type="button" class="fi-x" data-quitar="desde" aria-label="Quitar desde">×</button>' : ''}</label>`}
+          ${evento ? '' : `<label class="fi-fila"><span class="fi-etq">Límite</span>${selectLimite(t.limite)}</label>`}
         </div>
         ${verRegla ? `<div class="fi-regla">
             <p class="fi-sub">${rutina ? 'Se repite' : 'Convertir en rutina: ¿cada cuánto?'}</p>
@@ -1277,6 +1436,13 @@ function abrirFicha(idFila) {
       if (!v) { c.value = t.titulo; return; }
       if (v !== t.titulo) guardar({ titulo: v }, 'Título cambiado');
     } else if (c.name === 'hasta' || c.name === 'desde') guardar({ [c.name]: c.value || null });
+    else if (c.name === 'limite') {
+      let v = c.value;
+      if (v === 'otro') { const r = prompt('Límite por día, en minutos', String(t.limite || 90)); v = r && Number(r) > 0 ? String(Math.round(Number(r))) : String(t.limite || 0); }
+      const n = Number(v) || null;
+      guardar({ limite: n }, n ? `Límite: ${A.minCorto(n)} por día` : 'Sin límite');
+      reajustarEtapa(id);
+    }
     else if (c.name === 'cada' || c.name === 'diaMes') cambiarRegla({});
     else if (c.dataset.ses) {
       const x = datos.sesiones.find((y) => y.id === c.dataset.ses);
@@ -1329,6 +1495,12 @@ function tiempoFicha(id) {
     </div>`;
 }
 
+// Selector del límite diario (minutos).
+function selectLimite(actual) {
+  const ops = [0, 15, 30, 45, 60, 90, 120, 180];
+  if (actual && !ops.includes(actual)) ops.push(actual);
+  return `<select name="limite" class="fi-limite" aria-label="Límite por día">${ops.sort((a, b) => a - b).map((m) => `<option value="${m}" ${Number(actual || 0) === m ? 'selected' : ''}>${m ? `${A.minCorto(m)} por día` : 'Sin límite'}</option>`).join('')}<option value="otro">Otro…</option></select>`;
+}
 function ajustarAlto(ta) { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight}px`; }
 
 // Lista de objetivos para elegir, con búsqueda. Se ve el camino completo de cada uno.

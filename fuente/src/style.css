@@ -1323,3 +1323,29 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .ra-nom .ru-choque { white-space: nowrap; }
 .ra-fila { grid-template-columns: 96px minmax(220px, 1fr) 200px 120px 40px 220px; }
 .ra-nom { overflow: hidden; }
+
+/* ---------- Cronómetro en las filas de Hoy ---------- */
+.crono { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--borde); background: transparent; color: var(--suave); font-size: 0.74rem; font-variant-numeric: tabular-nums; cursor: pointer; flex-shrink: 0; }
+.crono .ci { font-size: 0.62rem; }
+.crono .ct:empty { display: none; }
+.crono:hover { color: inherit; border-color: var(--acento); }
+.crono.on { background: var(--acento); border-color: var(--acento); color: #fff; }
+.crono.on.etapa .ct { font-weight: 600; }
+.crono.on.pasado { background: #b7791f; border-color: #b7791f; }
+/* Diálogos: ¿Cuánto esta vez?, aviso de corte, ¿cuándo seguís? */
+.corte-fondo { position: fixed; inset: 0; z-index: 110; background: rgb(0 0 0 / 0.5); display: grid; place-items: center; backdrop-filter: blur(2px); }
+.corte { width: min(380px, 92vw); background: var(--panel); border: 1px solid var(--borde); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 24px 60px rgb(0 0 0 / 0.45); }
+.corte h3 { margin: 0; font-size: 1.05rem; }
+.corte-de { margin: 0; color: var(--suave); font-size: 0.9rem; }
+.corte-sub { margin: 0; font-size: 0.8rem; color: var(--suave); }
+.corte-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.corte-chips button, .corte-pie button { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--borde); background: transparent; color: inherit; cursor: pointer; font-size: 0.86rem; }
+.corte-chips button.on { border-color: var(--acento); color: var(--acento); }
+.corte-pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.corte-pie .primario, .corte .grande { background: var(--acento); border-color: var(--acento); color: #fff; }
+.corte .grande { padding: 10px; border-radius: 10px; border: 0; font-size: 1rem; cursor: pointer; }
+.corte-op { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--borde); background: transparent; color: inherit; cursor: pointer; text-align: left; }
+.corte-op small { color: var(--suave); font-size: 0.75rem; }
+.corte-link { align-self: center; background: none; border: 0; color: var(--suave); cursor: pointer; text-decoration: underline; font-size: 0.82rem; }
+.fi-lim { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.82rem; color: var(--suave); margin: 4px 0; }
+.fi-lim select { background: var(--fondo, #0f1115); color: inherit; border: 1px solid var(--borde); border-radius: 8px; padding: 3px 6px; font: inherit; }
