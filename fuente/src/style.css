@@ -1349,3 +1349,6 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .corte-link { align-self: center; background: none; border: 0; color: var(--suave); cursor: pointer; text-decoration: underline; font-size: 0.82rem; }
 .fi-lim { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.82rem; color: var(--suave); margin: 4px 0; }
 .fi-lim select { background: var(--fondo, #0f1115); color: inherit; border: 1px solid var(--borde); border-radius: 8px; padding: 3px 6px; font: inherit; }
+.chip-limite { flex-shrink: 0; height: 22px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--borde); background: transparent; color: var(--suave); font-size: 0.72rem; cursor: pointer; font-variant-numeric: tabular-nums; }
+.chip-limite:hover { color: inherit; border-color: var(--acento); }
+.menu-limite { width: 280px; }

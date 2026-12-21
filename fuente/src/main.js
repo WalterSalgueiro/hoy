@@ -533,6 +533,41 @@ function abrirCuandoSigues(id) {
     }
   });
 }
+// Menú del límite por día: clic derecho en el ▶ o clic en la pastilla ⏳.
+function abrirMenuLimite(id, ancla) {
+  cerrarSelectorDesde();
+  const t = porId(id);
+  if (!t) return;
+  const el = document.createElement('div');
+  el.id = 'selector-desde';
+  el.className = 'selector-desde menu-limite';
+  const llevas = Math.round(C.trabajadoHoy(id, datos.sesiones, crono));
+  el.innerHTML = `<p class="sd-titulo">⏳ Límite por día</p><p class="sd-ayuda hz-de"></p>
+    <div class="hz-fila">${[0, 30, 45, 60, 90, 120].map((m) => `<button type="button" class="hz-chip ${Number(t.limite || 0) === m ? 'on' : ''}" data-lim="${m}">${m ? A.minCorto(m) : 'Sin'}</button>`).join('')}</div>
+    ${llevas ? `<p class="sd-ayuda chica">Hoy llevás ${A.minCorto(llevas)}.</p>` : ''}`;
+  el.querySelector('.hz-de').textContent = t.titulo;
+  document.body.appendChild(el);
+  const r = ancla.getBoundingClientRect();
+  el.style.left = `${Math.max(8, Math.min(r.right - el.offsetWidth, innerWidth - el.offsetWidth - 8))}px`;
+  el.style.top = `${r.bottom + el.offsetHeight + 8 > innerHeight ? Math.max(8, r.top - el.offsetHeight - 6) : r.bottom + 6}px`;
+  el.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-lim]');
+    if (!b) return;
+    cerrarSelectorDesde();
+    const n = Number(b.dataset.lim) || null;
+    if (n === (t.limite || null)) return;
+    await registrar(`límite de "${t.titulo}"`);
+    await db.guardarTarea(id, { limite: n });
+    await render(); await reajustarEtapa(id); programarSubida();
+    avisoDeshacer(n ? `Límite: ${A.minCorto(n)} por día` : 'Sin límite');
+  });
+}
+document.addEventListener('contextmenu', (e) => {
+  const b = e.target.closest?.('.crono[data-a="crono"]');
+  if (!b) return;
+  e.preventDefault();
+  abrirMenuLimite(b.dataset.id, b);
+});
 function selectLimite(actual) {
   const ops = [0, 15, 30, 45, 60, 90, 120, 180];
   if (actual && !ops.includes(actual)) ops.push(actual);
@@ -760,6 +795,7 @@ function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '', co
           ${titulo(t, 'item-texto')}
           <span class="f2-chips">
             ${conHora ? marcaChoque(t.id) + pastillaHora(t) : ''}
+            ${conHora && t.limite && t.estado === 'activa' ? `<button type="button" class="chip-limite" data-a="menuLimite" data-id="${t.id}" title="Límite por día: ${A.minCorto(t.limite)} · tocá para cambiarlo">⏳ ${A.minCorto(t.limite)}</button>` : ''}
             ${conHora && t.compromiso === L.hoyISO() && t.estado === 'activa' ? botonCrono(t) : ''}
             ${t.notas?.trim() ? `<button class="chip-nota" data-a="ficha" data-id="${t.id}" title="${esc(t.notas.trim().split('\n').slice(0, 3).join(' · ').slice(0, 160))}" aria-label="Ver notas">📝</button>` : ''}
             ${n ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes" aria-label="Ver ${n} imagen${n === 1 ? '' : 'es'}">${ICONO.imagen}${n}</button>` : ''}
@@ -2387,7 +2423,7 @@ function abrirSelectorDesde(id, ancla) {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('selector-desde')) { e.stopPropagation(); cerrarSelectorDesde(); } }, true);
 document.addEventListener('pointerdown', (e) => {
   const sel = document.getElementById('selector-desde');
-  if (sel && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"], [data-a="reglaRutina"], [data-a="menuRutina"], [data-a="horaRutinaTodos"]')) cerrarSelectorDesde();
+  if (sel && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"], [data-a="reglaRutina"], [data-a="menuRutina"], [data-a="horaRutinaTodos"], [data-a="menuLimite"], .crono')) cerrarSelectorDesde();
 }, true);
 
 // ---------- Selector de vencimiento: solo un calendario ----------
@@ -3757,6 +3793,7 @@ const acciones = {
   },
   abrirBanco: ({ obj }, el) => abrirBanco(el, obj || null),
   guardarFrecuente: ({ id }) => guardarFrecuente(id),
+  menuLimite: ({ id }, el) => abrirMenuLimite(id, el),
   crono: ({ id }) => (crono?.tareaId === id ? pararCrono().then(render) : tocarPlay(id)),
   abrirRutinas: () => { state.rutinasAmp = true; render(); },
   cerrarRutinas: () => { state.rutinasAmp = false; render(); },

@@ -291,6 +291,7 @@ function render() {
         ${t.notas?.trim() ? `<button class="chip-nota" data-a="verNotas" data-id="${t.id}" aria-label="Ver notas">📝</button>` : ''}
         ${fotos(t.id).length ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" aria-label="Ver imágenes">${ICONO_IMG}${fotos(t.id).length}</button>` : ''}
         ${hecha ? '' : masHora(t, t.id)}
+        ${!hecha && t.limite ? `<button type="button" class="chip-limite" data-a="limite" data-id="${t.id}" aria-label="Límite por día: ${A.minCorto(t.limite)}">⏳ ${A.minCorto(t.limite)}</button>` : ''}
         ${hecha
           ? ''
           : `<button class="timer ${corriendo ? 'on' : ''} ${corriendo && timer.etapaFin ? 'etapa' : ''} ${corriendo && C.textoEtapa(timer)?.pasado ? 'pasado' : ''}" data-a="timer" data-id="${t.id}" aria-label="${corriendo ? 'Pausar' : 'Iniciar'} timer">
@@ -1082,6 +1083,7 @@ const acciones = {
     tocarPlay(id);
   },
   fichaAvance: ({ id }) => abrirFicha(id),
+  limite: ({ id }) => abrirEmpeceHace(id, { soloLimite: true }),
 };
 
 // Títulos largos: se ven en dos renglones; al tocar el título se ve completo (y al volver a tocarlo, se recorta).
@@ -1113,29 +1115,43 @@ let toqueLargo = 0;
 let esperaLargo = null;
 app.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('.timer[data-a="timer"]');
-  if (!b || b.classList.contains('on')) return;
+  if (!b) return;
   clearTimeout(esperaLargo);
   esperaLargo = setTimeout(() => { toqueLargo = Date.now(); abrirEmpeceHace(b.dataset.id); }, 500);
 });
 ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => app.addEventListener(ev, () => clearTimeout(esperaLargo)));
 app.addEventListener('contextmenu', (e) => { if (e.target.closest('.timer')) e.preventDefault(); });
-function abrirEmpeceHace(id) {
+const OPS_LIMITE = [0, 30, 45, 60, 90, 120];
+// Hoja del ▶ (mantener apretado) y de la pastilla ⏳: límite por día y, si no corre, "Empecé hace…".
+function abrirEmpeceHace(id, { soloLimite = false } = {}) {
   const t = tarea(id);
   if (!t) return;
   navigator.vibrate?.(15);
   document.getElementById('hoja-empece')?.remove();
+  const conEmpece = !soloLimite && timer?.tareaId !== id;
   const el = document.createElement('div');
   el.id = 'hoja-empece';
   el.className = 'hoja-fondo';
-  el.innerHTML = `<div class="hoja" role="dialog" aria-label="Empecé antes">
-      <p class="hoja-titulo">Empecé hace…</p>
-      <p class="hoja-de">${esc(t.titulo)}</p>
-      <div class="hh-rapido">${[5, 10, 15, 30].map((m) => `<button type="button" class="hh-chip" data-hace="${m}">${m}′</button>`).join('')}</div>
-      <div class="hoja-pie"><button type="button" data-cerrar>Cancelar</button></div>
+  el.innerHTML = `<div class="hoja" role="dialog" aria-label="Cronómetro y límite">
+      <p class="hoja-de"></p>
+      ${conEmpece ? `<p class="hh-etq">Empecé hace…</p><div class="hh-rapido">${[5, 10, 15, 30].map((m) => `<button type="button" class="hh-chip go" data-hace="${m}">${m}′</button>`).join('')}</div>` : ''}
+      <p class="hh-etq">Límite por día${Math.round(C.trabajadoHoy(id, datos.sesiones, timer)) ? ` · hoy llevás ${A.minCorto(Math.round(C.trabajadoHoy(id, datos.sesiones, timer)))}` : ''}</p>
+      <div class="hh-fila lim-fila">${OPS_LIMITE.map((m) => `<button type="button" class="hh-chip ${Number(t.limite || 0) === m ? 'on' : ''}" data-limite="${m}">${m ? A.minCorto(m) : 'Sin'}</button>`).join('')}</div>
+      <div class="hoja-pie"><button type="button" data-cerrar>Cerrar</button></div>
     </div>`;
+  el.querySelector('.hoja-de').textContent = t.titulo;
   document.body.appendChild(el);
   el.addEventListener('click', (e) => {
     if (e.target === el || e.target.closest('[data-cerrar]')) return el.remove();
+    const l = e.target.closest('[data-limite]');
+    if (l) {
+      el.remove();
+      const antes = t.limite || null;
+      const n = Number(l.dataset.limite) || null;
+      if (n === antes) return;
+      cambiar(id, { limite: n }); reajustarEtapa(id); guardarLocal(); render(); sincronizar();
+      return avisoMovil(n ? `Límite: ${A.minCorto(n)} por día` : 'Sin límite', () => { cambiar(id, { limite: antes }); reajustarEtapa(id); guardarLocal(); render(); sincronizar(); });
+    }
     const b = e.target.closest('[data-hace]');
     if (!b) return;
     el.remove();
