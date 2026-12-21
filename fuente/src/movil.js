@@ -2,6 +2,7 @@
 // Lee y escribe los mismos datos en la nube (Supabase) que el tablero de la compu.
 import { MODO_PRUEBA, franjaPrueba } from './prueba.js'; // primero: en modo prueba cambia el reloj
 import './movil.css';
+import { diagnostico } from './ancho.js'; // corrige la página si se arma más ancha que la pantalla
 import * as sync from './sync.js';
 import Sortable from 'sortablejs';
 import * as E from './eventos.js';
@@ -256,7 +257,7 @@ function render() {
     ${datos.tareas.length ? (hayCurso ? `<div class="hora-sobre-bloque"><span class="lh-hora" data-hora-actual>${A.horaActual()}</span></div>` : `<div class="linea-hora" aria-label="Hora actual">${lineaHtml}</div>`) : ''}
     <ul class="lista pendientes">${(hz?.arriba ? filaHueco(hz.arriba) : '') + pendientes.map((t, i) => (i === 0 && hayCurso ? conLinea(fila(t, false)) : fila(t, false)) + (hz?.despues.has(i) ? filaHueco(hz.despues.get(i)) : '')).join('') || vacio(hechas.length)}</ul>
     ${hechas.length ? `<h2 class="sub-titulo">Hechas · ${hechas.length}</h2><ul class="lista hechas">${hechas.map((t) => fila(t, true)).join('')}</ul>` : ''}
-    <p class="version">v${__VERSION__}</p>
+    <p class="version" data-a="diagnostico">v${__VERSION__}</p>
   `;
   activarArrastre();
 }
@@ -684,6 +685,7 @@ const acciones = {
     }
   },
   refrescar: () => sincronizar(),
+  diagnostico: () => { const d = diagnostico(); avisoMovil(`Ancho ${d.ancho} · pantalla ${d.pantalla} · x${d.dpr} · escala ${d.escala} · zoom ${d.zoom}${d.instalada ? ' · app' : ''}`, () => {}, 'OK'); },
   cambiarVista: () => {
     avanzada = !avanzada;
     try { localStorage.setItem('vistaMovil', avanzada ? 'avanzada' : 'simple'); } catch {}
