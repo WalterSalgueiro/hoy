@@ -100,7 +100,18 @@ function listas() {
   const pasadas = pendientes.filter((t) => lugar(t) === 'pasado');
   const atrasadas = pendientes.filter((t) => lugar(t) === 'atrasada');
   const ordenados = [...pendientes.filter((t) => lugar(t) === 'curso'), ...pendientes.filter((t) => lugar(t) === 'pendiente')];
-  return { pendientes: ordenados, pasadas, atrasadas, hechas, camino };
+  // Diario del día: lo terminado y lo hecho, en orden de cuándo pasó.
+  const aMin = (hhmm) => { if (!hhmm) return null; const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+  const minDe = (ms) => { const d = new Date(ms); return d.getHours() * 60 + d.getMinutes(); };
+  const cuandoPaso = (t) => {
+    if (E.esEvento(t)) return aMin(t.fin) ?? aMin(t.inicio) ?? 0;
+    if (t.virtual) { const r = porId.get(t.rutinaId); const ms = t.hecha && r?.hechaA?.[t.fecha]; return ms ? minDe(ms) : (t.hecha ? aMin(t.hora) : aMin(t.horaFin) ?? aMin(t.hora)) ?? 0; }
+    return t.completada ? minDe(t.completada) : aMin(t.hora) ?? 0;
+  };
+  const diario = [...pasadas.map((t) => ({ t, hecha: false })), ...hechas.map((t) => ({ t, hecha: true }))]
+    .map((x) => ({ ...x, min: cuandoPaso(x.t) }))
+    .sort((a, b) => a.min - b.min);
+  return { pendientes: ordenados, pasadas, atrasadas, hechas, diario, camino };
 }
 
 function tiempoHoy(tareaId) {
@@ -126,7 +137,7 @@ let ordenable = null;
 
 function render() {
   if (arrastrando) return; // se redibuja al soltar
-  const { pendientes, pasadas, atrasadas, hechas, camino } = listas();
+  const { pendientes, pasadas, atrasadas, hechas, diario, camino } = listas();
   const ahoraMin = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
   const hz = verHuecos ? A.huecos(pendientes, E.esEvento, { desde: ahoraMin }) : null;
   const filaHueco = (h) => `<li class="hueco" data-hueco-ini="${h.ini}" style="height:${Math.round(24 + Math.min(36, Math.log2(1 + h.min / 15) * 12))}px"><span class="hl"></span><span class="ht"><b>libre</b> · ${compacto(A.duracionTexto(h.min))} · ${h.ini}–${h.fin}${h.finJornada ? ' · fin' : ''}</span><span class="hl"></span></li>`;
@@ -174,6 +185,12 @@ function render() {
     const e = t.hora && A.estadoHora(t);
     return e && e.texto ? `<span class="cuenta ${e.estado === 'curso' ? 'ahora' : e.estado}" data-cuenta-hora="${t.id}">${e.estado === 'curso' ? `<span class="punto" aria-label="en curso"></span>${compacto(e.texto.replace(/^quedan /, ''))}` : compacto(e.texto.replace('atrasada ', '+').replace(/^en /, ''))}</span>` : '';
   };
+  const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+  const colHecha = (x) => {
+    const plan = x.t.hora && hhmm(x.min) !== x.t.hora ? x.t.hora : null;
+    const tiempo = !x.t.virtual ? tiempoHoy(x.t.id) : 0;
+    return `<div class="hora-cita hora-hecha"><b>✓ ${hhmm(x.min)}</b>${plan ? `<small>plan ${plan}</small>` : ''}${tiempo >= 60000 ? `<small>▶ ${compacto(A.duracionTexto(Math.round(tiempo / 60000)))}</small>` : ''}</div>`;
+  };
   const asaHtml = '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>';
   const filaRutina = (o, hecha) => {
     const e = o.hora ? A.estadoHora(o) : null;
@@ -186,8 +203,8 @@ function render() {
           ${asaHtml}
         </li>`;
     }
-    return `<li class="tarea ${hecha ? 'hecha' : ''} ${o.hora && !hecha ? 'con-hora' : ''} ${expandidas.has(o.id) ? 'expandida' : ''}${curso}" data-id="${o.id}">
-        ${hecha ? '' : bloqueHora(o)}
+    return `<li class="tarea ${hecha ? 'hecha con-hora' : ''} ${o.hora && !hecha ? 'con-hora' : ''} ${expandidas.has(o.id) ? 'expandida' : ''}${curso}" data-id="${o.id}">
+        ${hecha ? colHecha(hecha) : bloqueHora(o)}
         <button class="caja ${hecha ? 'marcada' : ''}" data-a="tildarRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" aria-label="${hecha ? 'Marcar como no hecha' : 'Hecha'}">${hecha ? '✓' : ''}</button>
         <div class="texto"><span class="titulo">${esc(o.titulo)} <span class="mini-rutina">🔁</span></span>${camino(o) ? `<span class="camino">${esc(camino(o))}</span>` : ''}</div>
         ${hecha ? '' : marcaChoque(o.id) + pastillaHora(o)}
@@ -202,8 +219,8 @@ function render() {
     const tiempo = tiempoHoy(t.id);
     const eh = !hecha && t.hora ? A.estadoHora(t) : null;
     const curso = eh?.estado === 'curso' ? ` en-curso" style="--avance:${Math.round(eh.progreso * 100)}%` : '';
-    return `<li class="tarea ${hecha ? 'hecha' : ''} ${corriendo ? 'corriendo' : ''} ${t.hora && !hecha ? 'con-hora' : ''} ${expandidas.has(t.id) ? 'expandida' : ''}${curso}" data-id="${t.id}">
-        ${hecha ? '' : bloqueHora(t)}
+    return `<li class="tarea ${hecha ? 'hecha con-hora' : ''} ${corriendo ? 'corriendo' : ''} ${t.hora && !hecha ? 'con-hora' : ''} ${expandidas.has(t.id) ? 'expandida' : ''}${curso}" data-id="${t.id}">
+        ${hecha ? colHecha(hecha) : bloqueHora(t)}
         <button class="caja ${hecha ? 'marcada' : ''}" data-a="tildar" data-id="${t.id}" aria-label="${hecha ? 'Marcar como pendiente' : 'Completar'}">${hecha ? '✓' : ''}</button>
         <div class="texto">
           <span class="titulo">${esc(t.titulo)}</span>
@@ -213,7 +230,7 @@ function render() {
         ${t.notas?.trim() ? `<button class="chip-nota" data-a="verNotas" data-id="${t.id}" aria-label="Ver notas">📝</button>` : ''}
         ${fotos(t.id).length ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" aria-label="Ver imágenes">${ICONO_IMG}${fotos(t.id).length}</button>` : ''}
         ${hecha
-          ? (tiempo ? `<span class="tiempo-fijo">${duracion(tiempo)}</span>` : '')
+          ? ''
           : `<button class="timer ${corriendo ? 'on' : ''}" data-a="timer" data-id="${t.id}" aria-label="${corriendo ? 'Pausar' : 'Iniciar'} timer">
               <span class="icono">${corriendo ? '❚❚' : '▶'}</span><span class="tiempo" data-tiempo="${t.id}">${tiempo ? duracion(tiempo) : ''}</span>
             </button>`}
@@ -248,11 +265,11 @@ function render() {
       ${pendientes.filter((t) => !E.esEvento(t)).length ? `<span class="contador">${pendientes.filter((t) => !E.esEvento(t)).length}</span>` : ''}
       ${conectadoAhora && pendientes.length > 1 ? `<button class="ver-huecos ${verHuecos ? 'on' : ''}" data-a="verHuecos" aria-label="${verHuecos ? 'Ocultar' : 'Mostrar'} huecos libres" aria-pressed="${verHuecos}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="3" width="16" height="5" rx="1.5"/><path d="M4 12h2M9 12h2M14 12h2M19 12h1"/><rect x="4" y="16" width="16" height="5" rx="1.5"/></svg></button><button class="orden-hora ${hz?.desordenado ? 'sugerido' : ''}" data-a="ordenarPorHora" aria-label="Ordenar por hora" title="Ordenar por hora">⇅</button>` : ''}`;
   const cuerpoHoy = `
-    ${pasadas.length ? `<ul class="lista pasadas">${pasadas.map((t) => fila(t, false)).join('')}</ul>` : ''}
+    ${diario.length ? `<ul class="lista pasadas diario">${diario.map((x) => fila(x.t, x.hecha ? x : false)).join('')}</ul>` : ''}
     ${atrasadas.length ? `<ul class="lista atrasadas">${atrasadas.map((t) => fila(t, false)).join('')}</ul>` : ''}
     ${datos.tareas.length ? (hayCurso ? `<div class="hora-sobre-bloque"><span class="lh-hora" data-hora-actual>${A.horaActual()}</span></div>` : `<div class="linea-hora" aria-label="Hora actual">${lineaHtml}</div>`) : ''}
     <ul class="lista pendientes">${(hz?.arriba ? filaHueco(hz.arriba) : '') + pendientes.map((t, i) => (i === 0 && hayCurso ? conLinea(fila(t, false)) : fila(t, false)) + (hz?.despues.has(i) ? filaHueco(hz.despues.get(i)) : '')).join('') || vacio(hechas.length)}</ul>
-    ${hechas.length ? `<h2 class="sub-titulo">Hechas · ${hechas.length}</h2><ul class="lista hechas">${hechas.map((t) => fila(t, true)).join('')}</ul>` : ''}`;
+`;
   const cuerpoBandeja = `
     <form class="nueva-idea" data-form="idea"><input class="idea-input hoja-input" name="idea" placeholder="Anotá una idea…" autocomplete="off" enterkeyhint="done" aria-label="Nueva idea" /><button type="submit" class="primario" aria-label="Agregar idea">+</button></form>
     ${ideas.length ? '<p class="pista-gestos">→ deslizá a la derecha para hoy · ← a la izquierda para descartar · tocá para clasificar</p>' : ''}
@@ -284,7 +301,17 @@ function render() {
   const campoIdea = app.querySelector('.idea-input');
   if (campoIdea) { campoIdea.value = borradorIdea; if (focoIdea) campoIdea.focus(); }
   activarArrastre();
+  if (ubicarEnLinea && !enBandeja && datos.tareas.length) {
+    const linea = app.querySelector('.linea-hora, .hora-sobre-bloque');
+    if (linea) {
+      ubicarEnLinea = false;
+      const alto = app.querySelector('.cab')?.offsetHeight || 0;
+      requestAnimationFrame(() => scrollTo({ top: Math.max(0, linea.getBoundingClientRect().top + scrollY - alto - 8), behavior: 'instant' }));
+    }
+  }
 }
+// Al abrir la app y al volver a ella, la pantalla se ubica en la línea de hora (lo hecho queda arriba, para subir a verlo).
+let ubicarEnLinea = true;
 
 // Orden manual con el tirador, con animación. Se guarda en "ordenHoy", el mismo orden que usa la compu.
 function activarArrastre() {
@@ -771,9 +798,10 @@ const acciones = {
     const r = tarea(id);
     if (!r) return;
     const registro = { ...(r.registro || {}) };
-    if (registro[dia] === 'hecha') delete registro[dia];
-    else registro[dia] = 'hecha';
-    cambiar(id, { registro });
+    const hechaA = { ...(r.hechaA || {}) }; // hora en que se tildó cada día (para el diario)
+    if (registro[dia] === 'hecha') { delete registro[dia]; delete hechaA[dia]; }
+    else { registro[dia] = 'hecha'; hechaA[dia] = Date.now(); }
+    cambiar(id, { registro, hechaA });
     guardarLocal();
     render();
     sincronizar();
@@ -808,7 +836,7 @@ app.addEventListener('click', (e) => {
   if (el) acciones[el.dataset.a]?.(el.dataset);
 });
 
-document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { ubicarEnLinea = true; sincronizar(); } });
 setInterval(() => { if (!document.hidden && sync.conectado()) sincronizar(); }, 60_000);
 
 // ---------- Imágenes (en la vista avanzada también se agregan y se quitan) ----------

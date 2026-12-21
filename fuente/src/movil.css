@@ -380,3 +380,11 @@ body.con-pestanas #app { padding-bottom: calc(86px + env(safe-area-inset-bottom)
 .lista.bandeja > .idea.a-descartar { box-shadow: inset -4px 0 0 var(--alerta); background: color-mix(in srgb, var(--alerta) 14%, var(--panel)); }
 .fi-falta { color: #f5c451; font-style: normal; }
 body.con-pestanas .aviso-movil { bottom: calc(84px + env(safe-area-inset-bottom)); }
+
+/* ---------- Diario del día: lo hecho arriba de la línea de hora ---------- */
+.hora-hecha { color: var(--verde); }
+.hora-hecha b { font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
+.hora-hecha small { color: var(--suave); font-size: 0.66rem; white-space: nowrap; }
+.lista.diario > .tarea.hecha { opacity: 0.62; }
+.lista.diario > .tarea.hecha .titulo { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--suave) 70%, transparent); }
+.hora-cita.hora-hecha { border-right-color: var(--borde); }
