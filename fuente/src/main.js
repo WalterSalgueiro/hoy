@@ -1737,9 +1737,23 @@ function pintarTiempoFicha(id) {
   const desde = new Date(); desde.setHours(0, 0, 0, 0);
   const tramos = datos.sesiones.filter((x) => x.tareaId === id && !x.borrada && x.fin >= desde.getTime()).sort((a, b) => a.inicio - b.inicio);
   const total = tramos.reduce((acc, x) => acc + (x.fin - x.inicio), 0);
-  caja.innerHTML = `<p class="fi-tiempo-tit">Tiempo trabajado hoy${total ? ` · ${esc(minutosTexto(total))}` : ''}</p>
+  // Historia: días anteriores, del más reciente al más viejo, cada uno desplegable (solo lectura).
+  const viejos = datos.sesiones.filter((x) => x.tareaId === id && !x.borrada && x.fin < desde.getTime()).sort((a, b) => b.inicio - a.inicio);
+  const porDia = new Map();
+  for (const x of viejos) { const k = isoDe(new Date(x.inicio)); if (!porDia.has(k)) porDia.set(k, []); porDia.get(k).push(x); }
+  const totalHist = total + viejos.reduce((acc, x) => acc + (x.fin - x.inicio), 0);
+  const ayer = new Date(desde); ayer.setDate(ayer.getDate() - 1);
+  const nombreDia = (k) => (k === isoDe(ayer) ? 'Ayer' : new Date(`${k}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace(',', '').replace(/-/g, '/').replace('.', ''));
+  const historia = [...porDia].map(([k, xs]) => {
+    const suma = xs.reduce((acc, x) => acc + (x.fin - x.inicio), 0);
+    return `<details class="fi-dia"><summary><span>${esc(nombreDia(k))}</span><span>${esc(minutosTexto(suma))}${xs.length > 1 ? ` (${xs.length})` : ''}</span></summary>
+      ${[...xs].sort((a, b) => a.inicio - b.inicio).map((x) => `<div class="fi-tramo-viejo">${horaDe(x.inicio)}–${horaDe(x.fin)}<span>${esc(minutosTexto(x.fin - x.inicio))}</span></div>`).join('')}</details>`;
+  }).join('');
+  caja.innerHTML = `${viejos.length ? `<p class="fi-tiempo-tit fi-tiempo-total">Tiempo trabajado en total · ${esc(minutosTexto(totalHist))}</p>` : ''}
+    <p class="fi-tiempo-tit">${viejos.length ? 'Hoy' : 'Tiempo trabajado hoy'}${total ? ` · ${esc(minutosTexto(total))}${tramos.length > 1 ? ` (${tramos.length})` : ''}` : ''}</p>
     ${tramos.map((x) => `<div class="fi-tramo"><input type="time" data-ses="${x.id}" data-campo="inicio" value="${horaDe(x.inicio)}" aria-label="Inicio" />–<input type="time" data-ses="${x.id}" data-campo="fin" value="${horaDe(x.fin)}" aria-label="Fin" /><span>${esc(minutosTexto(x.fin - x.inicio))}</span><button type="button" class="ico" data-borrar-ses="${x.id}" title="Borrar este tramo" aria-label="Borrar este tramo">×</button></div>`).join('')}
-    <div class="fi-sumar-tiempo">${[15, 30, 60].map((m) => `<button type="button" data-sumar-tiempo="${m}">+${m < 60 ? `${m}′` : '1 h'}</button>`).join('')}<span>trabajados</span></div>`;
+    <div class="fi-sumar-tiempo">${[15, 30, 60].map((m) => `<button type="button" data-sumar-tiempo="${m}">+${m < 60 ? `${m}′` : '1 h'}</button>`).join('')}<span>trabajados</span></div>
+    ${historia ? `<div class="fi-historia">${historia}</div>` : ''}`;
 }
 async function pintarImagenesFicha(id) {
   const caja = document.querySelector(`.ficha[data-tarea="${CSS.escape(id)}"] .fi-imgs`);
@@ -1838,11 +1852,13 @@ function filaHecha(e, idx, { panorama = false } = {}) {
   const { t } = e;
   if (e.tipo === 'avance') {
     const anc = L.ancestros(t, idx).filter((a) => !a.sistema);
-    return `<div class="item hecha fila-hecha avance" title="Avance: ${esc(minutosTexto(e.s.fin - e.s.inicio))} trabajados">
+    const sigue = t.estado !== 'activa' ? '' : !t.compromiso ? 'sigue sin fecha'
+      : t.compromiso === L.hoyISO() ? (t.hora ? `sigue a las ${t.hora}` : 'sigue hoy') : `sigue el ${t.compromiso.split('-').reverse().slice(0, 2).join('/')}`;
+    return `<div class="item hecha fila-hecha avance" data-a="ficha" data-id="${t.id}" title="Ver el tiempo en la ficha">
         <span class="hecha-avance" aria-label="Avance"><i class="medio"></i></span>
-        <span class="item-texto">${esc(t.titulo)}</span>
+        <span class="hecha-cuerpo"><span class="item-texto">${esc(t.titulo)}</span>${lineaTiempoHecha(t, { extra: sigue })}</span>
         <span class="punto-obj" style="background:${colorHecha(t, idx)}" title="${esc(anc.map((a) => a.titulo).join(' › ') || 'Suelta')}"></span>
-        <span class="hecha-hora">${horaDe(e.s.inicio)}–${horaDe(e.s.fin)} · ${esc(minutosTexto(e.s.fin - e.s.inicio))}</span>
+        <span class="hecha-hora">${horaDe(e.s.fin)}</span>
       </div>`;
   }
   const hora = e.cuando ? horaDe(e.cuando) : '';
@@ -1857,21 +1873,38 @@ function filaHecha(e, idx, { panorama = false } = {}) {
     : `<span class="punto-obj" style="background:${colorHecha(t, idx)}" title="${esc(anc.map((a) => a.titulo).join(' › ') || 'Suelta')}"></span>`;
   return `<div class="item hecha fila-hecha ${e.tipo}">
       ${caja}
-      <span class="item-texto">${esc(t.titulo)}</span>
+      ${!panorama && e.tipo === 'tarea' ? `<span class="hecha-cuerpo"><span class="item-texto">${esc(t.titulo)}</span>${lineaTiempoHecha(t, { terminada: true })}</span>` : `<span class="item-texto">${esc(t.titulo)}</span>`}
       ${panorama ? `<span class="hecha-origen">${origen}</span>` : origen}
       ${e.tipo === 'logro' && panorama ? `<button type="button" class="logro-reabrir" data-a="reabrirObjetivo" data-id="${t.id}" title="Volver a abrirlo">Reabrir</button>` : ''}
       <span class="hecha-hora">${hora}</span>
     </div>`;
 }
 
-// Tramos trabajados hoy (cronómetro o sesión) que no terminaron la tarea: se ven como avances ◐.
+// Segunda línea de una fila de Hecho hoy: ⏱ real (sesiones) · plan · diferencia o cómo sigue.
+function lineaTiempoHecha(t, { terminada = false, extra = '' } = {}) {
+  const desde = new Date(); desde.setHours(0, 0, 0, 0);
+  const r = A.resumenTiempo(t, datos.sesiones, { terminada, desde: desde.getTime() });
+  if (!r) return extra ? `<span class="hecha-tiempo">${esc(extra)}</span>` : '';
+  const dif = r.dif ? ` <b class="dif ${r.dif > 0 ? 'mas' : 'menos'}">${r.dif > 0 ? '+' : '−'}${A.minCorto(Math.abs(r.dif))}</b>` : '';
+  return `<span class="hecha-tiempo">${r.texto}${dif}${extra ? ` · ${esc(extra)}` : ''}</span>`;
+}
+
+// Tareas trabajadas hoy que siguen abiertas: una fila ◐ por tarea, en el lugar de su última sesión.
 function avancesDeHoy() {
   const desde = new Date(); desde.setHours(0, 0, 0, 0);
-  return datos.sesiones
-    .filter((x) => !x.borrada && x.fin >= desde.getTime())
-    .map((x) => ({ x, t: porId(x.tareaId) }))
-    .filter(({ x, t }) => t && !(t.estado === 'completada' && t.completada && x.fin >= t.completada - 60000))
-    .map(({ x, t }) => ({ tipo: 'avance', t, s: x, cuando: x.fin, dia: L.hoyISO() }));
+  const ultima = new Map();
+  for (const x of datos.sesiones) {
+    if (x.borrada || x.fin < desde.getTime()) continue;
+    const t = porId(x.tareaId);
+    if (!t || E.esEvento(t) || (t.estado === 'completada' && t.completada >= desde.getTime())) continue;
+    if (!ultima.has(t.id) || ultima.get(t.id).fin < x.fin) ultima.set(t.id, x);
+  }
+  return [...ultima.values()].map((x) => ({ tipo: 'avance', t: porId(x.tareaId), s: x, cuando: x.fin, dia: L.hoyISO() }));
+}
+function trabajadoHoy() {
+  const desde = new Date(); desde.setHours(0, 0, 0, 0);
+  const ms = datos.sesiones.filter((x) => !x.borrada && x.fin >= desde.getTime()).reduce((a, x) => a + (x.fin - Math.max(x.inicio, desde.getTime())), 0);
+  return Math.round(ms / 60000);
 }
 const minutosTexto = (ms) => L.formatoMinutos(Math.max(1, Math.round(ms / 60000)));
 
@@ -1880,7 +1913,7 @@ function marcoHecho(idx) {
   const hoy = [...terminadas, ...avancesDeHoy()].sort((a, b) => (b.tipo === 'logro') - (a.tipo === 'logro') || b.cuando - a.cuando);
   return `<section class="columna columna-hecho">
       <div class="hecho-cab">
-        <h2 class="titulo-zona">${ICONO.check} Hecho hoy${terminadas.length ? ` <span class="contador">${terminadas.length}</span>` : ''}</h2>
+        <h2 class="titulo-zona">${ICONO.check} Hecho hoy${terminadas.length ? ` <span class="contador">${terminadas.length}</span>` : ''}${trabajadoHoy() ? ` <span class="hecho-total" title="Tiempo trabajado hoy">⏱ ${A.minCorto(trabajadoHoy())} trabajadas</span>` : ''}</h2>
         <button type="button" class="boton-panorama" data-a="abrirPanorama" title="Ver todo lo completado" aria-label="Ver todo lo completado">${ICONO_AMPLIAR}</button>
       </div>
       <div class="items hecho-lista" data-vacio="Todavía nada hoy.">${hoy.map((e) => filaHecha(e, idx)).join('')}</div>

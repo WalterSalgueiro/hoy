@@ -438,3 +438,10 @@ button.cuenta.demas { color: #f0b45a !important; border-color: #f0b45a !importan
 .hh-otra input { position: absolute; inset: 0; opacity: 0; width: 100%; }
 .hh-pie { display: flex; align-items: center; gap: 8px; }
 .hh-quitar { margin-left: auto; border: none; background: transparent; color: #f87171; font: inherit; font-size: 0.9rem; padding: 8px 4px; }
+
+/* Tarjeta única por tarea: tiempo real, plan y diferencia */
+.tiempo-linea { font-variant-numeric: tabular-nums; }
+.tiempo-linea .dif { font-weight: 600; }
+.tiempo-linea .dif.mas { color: #e0a43a; }
+.tiempo-linea .dif.menos { color: #5fbf7a; }
+.lista.diario > .tarea.hecha .tiempo-linea { text-decoration: none; }

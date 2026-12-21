@@ -112,11 +112,15 @@ function listas() {
   };
   // Tramos trabajados hoy que no terminaron la tarea (avances ◐).
   const inicioHoy = new Date(); inicioHoy.setHours(0, 0, 0, 0);
-  const avances = datos.sesiones
-    .filter((x) => !x.borrada && x.fin >= inicioHoy.getTime())
-    .map((x) => ({ x, t: porId.get(x.tareaId) }))
-    .filter(({ x, t }) => t && !E.esEvento(t) && !(t.estado === 'completada' && t.completada && x.fin >= t.completada - 60000))
-    .map(({ x, t }) => ({ t, avance: x, min: minDe(x.fin) }));
+  // Una sola tarjeta por tarea: la última sesión de hoy marca su lugar. Las tachadas hoy ya salen como ✓.
+  const ultimaDe = new Map();
+  for (const x of datos.sesiones) {
+    if (x.borrada || x.fin < inicioHoy.getTime()) continue;
+    const t = porId.get(x.tareaId);
+    if (!t || E.esEvento(t) || (t.estado === 'completada' && t.completada >= inicioHoy.getTime())) continue;
+    if (!ultimaDe.has(t.id) || ultimaDe.get(t.id).fin < x.fin) ultimaDe.set(t.id, x);
+  }
+  const avances = [...ultimaDe.values()].map((x) => ({ t: porId.get(x.tareaId), avance: x, min: minDe(x.fin) }));
   const diario = [...pasadas.map((t) => ({ t, hecha: false })), ...hechas.map((t) => ({ t, hecha: true })), ...avances]
     .map((x) => (x.avance ? x : { ...x, min: cuandoPaso(x.t) }))
     .sort((a, b) => a.min - b.min);
@@ -196,10 +200,13 @@ function render() {
     return e && e.texto ? `<span class="cuenta ${e.estado === 'curso' ? 'ahora' : e.estado}" data-cuenta-hora="${t.id}">${e.estado === 'curso' ? `<span class="punto" aria-label="en curso"></span>${compacto(e.texto.replace(/^quedan /, ''))}` : compacto(e.texto.replace('atrasada ', '+').replace(/^en /, ''))}</span>` : '';
   };
   const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
-  const colHecha = (x) => {
-    const plan = x.t.hora && hhmm(x.min) !== x.t.hora ? x.t.hora : null;
-    const tiempo = !x.t.virtual ? tiempoHoy(x.t.id) : 0;
-    return `<div class="hora-cita hora-hecha"><b>✓ ${hhmm(x.min)}</b>${plan ? `<small>plan ${plan}</small>` : ''}${tiempo >= 60000 ? `<small>▶ ${compacto(A.duracionTexto(Math.round(tiempo / 60000)))}</small>` : ''}</div>`;
+  const colHecha = (x) => `<div class="hora-cita hora-hecha"><b>✓ ${hhmm(x.min)}</b></div>`;
+  // Segunda línea de la tarjeta: ⏱ real (sesiones) · plan · diferencia o cómo sigue.
+  const lineaTiempo = (t, { terminada = false, extra = '' } = {}) => {
+    const r = t.virtual ? null : A.resumenTiempo(t, datos.sesiones, { timer, terminada, desde: inicioDelDia() });
+    if (!r) return extra ? `<span class="camino tiempo-linea">${extra}</span>` : '';
+    const dif = r.dif ? ` <b class="dif ${r.dif > 0 ? 'mas' : 'menos'}">${r.dif > 0 ? '+' : '−'}${A.minCorto(Math.abs(r.dif))}</b>` : '';
+    return `<span class="camino tiempo-linea">${r.texto}${dif}${extra ? ` · ${extra}` : ''}</span>`;
   };
   const masHora = (t, id) => (avanzada && !t.hora && !t.inicio ? `<button type="button" class="mas-hora" data-a="horario" data-id="${id}" aria-label="Ponerle horario">+ hora</button>` : '');
   // Avance: un tramo trabajado de una tarea que sigue abierta (o que se terminó más tarde).
@@ -214,8 +221,8 @@ function render() {
       : t.compromiso === mananaISO() ? 'sigue mañana'
       : `sigue el ${t.compromiso.split('-').reverse().slice(0, 2).join('/')}`;
     return `<li class="tarea avance con-hora" data-id="${t.id}" data-a="fichaAvance">
-        <div class="hora-cita hora-avance"><b><i class="medio" aria-label="avance"></i>${hm(v.inicio)}</b><small>${hm(v.fin)}</small></div>
-        <div class="texto"><span class="titulo">${esc(t.titulo)}</span><span class="camino">${compacto(A.duracionTexto(mins))} trabajados${sigue ? ` · ${sigue}` : ''}</span></div>
+        <div class="hora-cita hora-avance"><b><i class="medio" aria-label="avance"></i>${hm(v.fin)}</b></div>
+        <div class="texto"><span class="titulo">${esc(t.titulo)}</span>${lineaTiempo(t, { extra: sigue }) || `<span class="camino">${compacto(A.duracionTexto(mins))} trabajados${sigue ? ` · ${sigue}` : ''}</span>`}</div>
       </li>`;
   };
   const asaHtml = '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>';
@@ -251,7 +258,7 @@ function render() {
         <button class="caja ${hecha ? 'marcada' : ''}" data-a="tildar" data-id="${t.id}" aria-label="${hecha ? 'Marcar como pendiente' : 'Completar'}">${hecha ? '✓' : ''}</button>
         <div class="texto">
           <span class="titulo">${esc(t.titulo)}</span>
-          ${camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : ''}
+          ${(hecha && lineaTiempo(t, { terminada: true })) || (camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : '')}
         </div>
         ${hecha ? '' : marcaChoque(t.id) + (A.estadoHora(t)?.estado === 'atrasada' && corriendo ? `<button type="button" class="cuenta ahora toca demas" data-a="enCurso" data-id="${t.id}" aria-label="El bloque terminó: extender, más tarde o parar">⏱ +${compacto(A.duracionTexto(Math.max(1, minAhora() - aMinHH(t.horaFin || t.hora))))}</button>` : A.estadoHora(t)?.estado === 'atrasada' ? `<button class="ahora-rapido" data-a="moverAhora" data-id="${t.id}" aria-label="Mover a la hora actual">⟳ Ahora</button>` : pastillaHora(t))}
         ${t.notas?.trim() ? `<button class="chip-nota" data-a="verNotas" data-id="${t.id}" aria-label="Ver notas">📝</button>` : ''}

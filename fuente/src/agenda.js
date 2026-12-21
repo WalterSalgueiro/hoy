@@ -217,3 +217,23 @@ export function huecos(items, esEvento, { desde = 360, hasta = 1439 } = {}) {
   return res;
 }
 export const duracionTexto = (min) => { const h = Math.floor(min / 60), m = min % 60; return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`; };
+
+// Tiempo corto para tarjetas: 25′, 1h, 1h30.
+export const minCorto = (min) => { const h = Math.floor(min / 60), m = min % 60; return h ? (m ? `${h}h${String(m).padStart(2, '0')}` : `${h}h`) : `${m}′`; };
+
+// Resumen del tiempo trabajado hoy en una tarea, para la tarjeta única del diario / Hecho hoy.
+// sesiones: todas; timer: {tareaId, inicio} o null; terminada: si se tachó hoy.
+// Devuelve { total (min), n, texto, dif (min, solo terminadas con plan) } o null si no hay nada que mostrar.
+export function resumenTiempo(t, sesiones, { timer = null, terminada = false, desde, ahora = Date.now() } = {}) {
+  const propias = sesiones.filter((s) => s.tareaId === t.id && !s.borrada && s.fin >= desde);
+  let ms = propias.reduce((acc, s) => acc + (s.fin - Math.max(s.inicio, desde)), 0);
+  let n = propias.length;
+  if (timer && timer.tareaId === t.id) { ms += ahora - timer.inicio; n += 1; }
+  const total = Math.round(ms / 60000);
+  const plan = t.hora && t.horaFin ? (() => { const [a, b] = [t.hora, t.horaFin].map((x) => { const [h, m] = x.split(':').map(Number); return h * 60 + m; }); return b > a ? b - a : 0; })() : 0;
+  if (total < 1) return null;
+  const partes = [`⏱ ${minCorto(total)}${n > 1 ? ` (${n})` : ''}`];
+  if (plan) partes.push(`plan ${minCorto(plan)}`);
+  const dif = terminada && plan ? total - plan : null;
+  return { total, n, plan, dif, texto: partes.join(' · ') };
+}

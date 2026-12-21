@@ -1240,3 +1240,25 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .hz-pie { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
 .hz-quitar { margin-left: auto; border: none; background: transparent; color: #f87171; font-size: 0.8rem; cursor: pointer; padding: 4px; }
 .hz-quitar:hover { text-decoration: underline; }
+
+/* Hecho hoy: una fila por tarea con tiempo real, plan y diferencia */
+.fila-hecha .hecha-cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.fila-hecha .hecha-cuerpo .item-texto { flex: none; }
+.hecha-tiempo { font-size: 0.72rem; color: var(--suave); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hecha-tiempo .dif { font-weight: 600; }
+.hecha-tiempo .dif.mas { color: #e0a43a; }
+.hecha-tiempo .dif.menos { color: #5fbf7a; }
+.fila-hecha.avance { cursor: pointer; flex-direction: row; margin: 0; gap: 8px; }
+.hecho-total { text-transform: none; letter-spacing: 0; font-size: 0.72rem; font-weight: 500; color: var(--suave); margin-left: 6px; font-variant-numeric: tabular-nums; }
+
+/* Ficha: historia completa del tiempo trabajado */
+.fi-tiempo-total { font-weight: 600; }
+.fi-historia { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; }
+.fi-dia summary { display: flex; justify-content: space-between; gap: 10px; cursor: pointer; font-size: 0.82rem; padding: 3px 4px; border-radius: 6px; color: var(--suave); list-style: none; }
+.fi-dia summary::-webkit-details-marker { display: none; }
+.fi-dia summary::before { content: '▸'; margin-right: 4px; }
+.fi-dia[open] summary::before { content: '▾'; }
+.fi-dia summary > span:first-child { flex: 1; text-transform: capitalize; }
+.fi-dia summary:hover { background: rgb(255 255 255 / 0.05); }
+.fi-tramo-viejo { display: flex; gap: 10px; font-size: 0.78rem; color: var(--suave); padding: 1px 4px 1px 22px; font-variant-numeric: tabular-nums; }
+.fi-tramo-viejo span { margin-left: auto; }
