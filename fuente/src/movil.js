@@ -35,6 +35,7 @@ const colHora = (ini, fin) => (fin
   ? `<b>${ini}</b><span class="hc-fin">${fin}</span><small>${compacto(A.duracion(ini, fin))}</small>`
   : `<b>${ini || '—'}</b><small>momento</small>`);
 const expandidas = new Set(); // títulos largos que se tocaron para verlos completos
+let avanzada = (() => { try { return localStorage.getItem('vistaMovil') === 'avanzada'; } catch { return false; } })();
 let verHuecos = (() => { try { return localStorage.getItem('verHuecos') !== '0'; } catch { return true; } })();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const nuevoId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -233,6 +234,7 @@ function render() {
   const hayCurso = pendientes.length > 0 && enCursoDe(pendientes[0]);
   const lineaHtml = `<span class="lh-hora" data-hora-actual>${A.horaActual()}</span><span class="lh-raya"></span>`;
   const conLinea = (html) => html.replace(/<\/li>\s*$/, `<span class="linea-en-bloque" aria-label="Hora actual"><span class="lh-raya"></span></span></li>`).replace('class="tarea', 'class="con-linea tarea');
+  document.body.classList.toggle('avanzada', avanzada);
   const hora = ultima ? new Date(ultima).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
   const estadoCorto = { inicial: '', conectar: 'Conectar', cargando: '', ok: hora, error: 'Sin conexión' }[estado];
   app.innerHTML = `
@@ -243,6 +245,7 @@ function render() {
       ${conectadoAhora ? '<button class="agregar" data-a="agregar" aria-label="Agregar" title="Agregar">+</button>' : ''}
       ${pendientes.filter((t) => !E.esEvento(t)).length ? `<span class="contador">${pendientes.filter((t) => !E.esEvento(t)).length}</span>` : ''}
       ${conectadoAhora && pendientes.length > 1 ? `<button class="ver-huecos ${verHuecos ? 'on' : ''}" data-a="verHuecos" aria-label="${verHuecos ? 'Ocultar' : 'Mostrar'} huecos libres" aria-pressed="${verHuecos}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="3" width="16" height="5" rx="1.5"/><path d="M4 12h2M9 12h2M14 12h2M19 12h1"/><rect x="4" y="16" width="16" height="5" rx="1.5"/></svg></button><button class="orden-hora ${hz?.desordenado ? 'sugerido' : ''}" data-a="ordenarPorHora" aria-label="Ordenar por hora" title="Ordenar por hora">⇅</button>` : ''}
+      <button class="modo-vista ${avanzada ? 'on' : ''}" data-a="cambiarVista" aria-pressed="${avanzada}" aria-label="${avanzada ? 'Vista avanzada (tocá para la simple)' : 'Vista simple (tocá para la avanzada)'}" title="${avanzada ? 'Vista avanzada' : 'Vista simple'}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
       <button class="estado ${estado}" data-a="${conectadoAhora ? 'refrescar' : 'conectar'}" title="${esc(textoEstado)}" aria-label="${esc(textoEstado)}">
         <span class="punto"></span>${esc(estadoCorto)}
       </button>
@@ -467,11 +470,11 @@ async function sincronizar() {
     const remoto = await sync.leer(); // solo lo que cambió desde la última vez
     const tareas = sync.fusionar(remoto.tareas, datos.tareas);
     const sesiones = sync.fusionar(remoto.sesiones, datos.sesiones);
-    const imagenes = sync.fusionar(datos.imagenes || [], remoto.imagenes).filter((m) => !m.borrada && sync.idValido(m.driveId));
+    const imagenes = sync.fusionar(datos.imagenes || [], remoto.imagenes).filter((m) => sync.idValido(m.driveId));
     datos = { tareas, sesiones, imagenes };
     guardarLocal();
     sync.confirmar(); // lo traído ya quedó guardado en el teléfono
-    await sync.escribir({ tareas, sesiones }); // sube solo lo que cambió acá
+    await sync.escribir({ tareas, sesiones, imagenes }); // sube solo lo que cambió acá (incluye imágenes agregadas o quitadas acá)
     estado = 'ok';
     ultima = Date.now();
   } catch (e) {
@@ -681,6 +684,12 @@ const acciones = {
     }
   },
   refrescar: () => sincronizar(),
+  cambiarVista: () => {
+    avanzada = !avanzada;
+    try { localStorage.setItem('vistaMovil', avanzada ? 'avanzada' : 'simple'); } catch {}
+    render();
+    avisoMovil(avanzada ? 'Vista avanzada · tocá una tarea' : 'Vista simple', () => acciones.cambiarVista(), 'Volver');
+  },
   agregar: () => abrirAgregar(),
   verHuecos: () => { verHuecos = !verHuecos; try { localStorage.setItem('verHuecos', verHuecos ? '1' : '0'); } catch {} render(); },
   // Orden rápido: lo que tiene hora arriba por hora de inicio; el resto queda como estaba. Con "Deshacer".
@@ -747,6 +756,10 @@ const acciones = {
 
 // Títulos largos: se ven en dos renglones; al tocar el título se ve completo (y al volver a tocarlo, se recorta).
 app.addEventListener('click', (e) => {
+  if (avanzada && !e.target.closest('[data-a], button, input, .asa')) {
+    const li = e.target.closest('.lista > .tarea');
+    if (li?.dataset.id && !li.classList.contains('deslizada')) return abrirFicha(li.dataset.id);
+  }
   const tit = !e.target.closest('[data-a]') && e.target.closest('.tarea .titulo');
   if (tit) {
     const li = tit.closest('.tarea');
@@ -763,10 +776,10 @@ app.addEventListener('click', (e) => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); });
 setInterval(() => { if (!document.hidden && sync.conectado()) sincronizar(); }, 60_000);
 
-// ---------- Imágenes (se agregan desde la compu; acá solo se ven) ----------
+// ---------- Imágenes (en la vista avanzada también se agregan y se quitan) ----------
 
 const ICONO_IMG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>';
-const fotos = (tareaId) => (datos.imagenes || []).filter((m) => m.tareaId === tareaId).sort((a, b) => a.creada - b.creada);
+const fotos = (tareaId) => (datos.imagenes || []).filter((m) => m.tareaId === tareaId && !m.borrada).sort((a, b) => a.creada - b.creada);
 
 // Las imágenes ya vistas quedan guardadas en el teléfono para no volver a bajarlas.
 async function imagenEnCache(driveId) {
@@ -821,6 +834,257 @@ function abrirVisor(tareaId) {
 }
 // El botón "atrás" del teléfono cierra el visor.
 window.addEventListener('popstate', () => { if (document.getElementById('visor')) cerrarVisor(); });
+
+// ---------- Vista avanzada: ficha completa de una tarea, rutina, cita o información ----------
+// Se abre al tocar una fila (solo en la vista avanzada). Cada cambio se guarda en el momento y se sincroniza.
+
+const FRECUENCIAS = [['diaria', 'Todos los días'], ['semanal', 'Algunos días'], ['cadaN', 'Cada N días'], ['mensual', 'Una vez por mes']];
+const LETRAS_DIA = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
+
+function caminoDe(t) {
+  const partes = [];
+  let p = t?.padreId ? tarea(t.padreId) : null;
+  while (p) { if (!p.sistema) partes.unshift(p.titulo); p = p.padreId ? tarea(p.padreId) : null; }
+  return partes.join(' › ');
+}
+const fechaTexto = (iso) => {
+  if (!iso) return '';
+  if (iso === hoyISO()) return 'Hoy';
+  if (iso === mananaISO()) return 'Mañana';
+  return new Date(`${iso}T12:00`).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' });
+};
+// Achica la foto antes de subirla (lado mayor 1600 px, JPEG).
+async function achicarFoto(archivo) {
+  try {
+    const bmp = await createImageBitmap(archivo);
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise((r) => c.toBlob((b) => r(b || archivo), 'image/jpeg', 0.85));
+  } catch { return archivo; }
+}
+
+let notasPendientes = null;
+const guardarYSubir = () => { guardarLocal(); render(); sincronizar(); };
+
+function abrirFicha(idFila) {
+  const esOcurrencia = idFila.startsWith('r:');
+  const id = esOcurrencia ? idFila.split(':')[1] : idFila;
+  const t0 = tarea(id);
+  if (!t0) return;
+  document.getElementById('hoja-ficha')?.remove();
+  const el = document.createElement('div');
+  el.id = 'hoja-ficha';
+  el.className = 'hoja-fondo';
+  document.body.appendChild(el);
+  let verRegla = t0.estado === 'rutina';
+  let eligiendoObjetivo = false;
+
+  const cerrar = () => {
+    if (notasPendientes) { clearTimeout(notasPendientes); notasPendientes = null; guardarYSubir(); }
+    el.remove();
+  };
+  const dibujar = () => {
+    const t = tarea(id);
+    if (!t) return cerrar();
+    const evento = E.esEvento(t);
+    const rutina = t.estado === 'rutina';
+    const tipo = rutina ? 'Rutina' : t.tipo === 'cita' ? 'Cita' : t.tipo === 'info' ? 'Información' : t.estado === 'posible' ? 'Posible' : 'Tarea';
+    const ini = evento ? t.inicio : t.hora, fin = evento ? t.fin : t.horaFin;
+    const dia = evento ? t.fecha : rutina ? null : t.compromiso;
+    const cuando = rutina
+      ? (ini ? `${ini}${fin ? `–${fin}` : ''} · todos los días que toca` : 'Sin hora')
+      : [fechaTexto(dia), ini ? `${ini}${fin ? `–${fin}` : ''}` : ''].filter(Boolean).join(' · ') || 'Sin fecha';
+    const g = t.regla || { frecuencia: 'diaria', clase: 'tilde' };
+    const fs = fotos(id);
+    el.innerHTML = `<div class="hoja hoja-ficha" role="dialog" aria-label="Ficha">
+        <div class="fi-cab"><span class="fi-tipo">${rutina ? '🔁 ' : ''}${tipo}</span><button type="button" class="fi-cerrar" data-cerrar aria-label="Cerrar">×</button></div>
+        <textarea class="fi-titulo" name="titulo" rows="1" enterkeyhint="done" aria-label="Título"></textarea>
+        ${eligiendoObjetivo ? selectorObjetivo(t) : `
+        <div class="fi-filas">
+          ${evento ? '' : `<button type="button" class="fi-fila" data-objetivo><span class="fi-etq">Objetivo</span><span class="fi-val">${esc(caminoDe(t) || 'Sin ámbito')}</span><span class="fi-flecha">›</span></button>`}
+          <button type="button" class="fi-fila" data-horario><span class="fi-etq">${rutina ? 'Horario' : 'Fecha y hora'}</span><span class="fi-val">${esc(cuando)}</span><span class="fi-flecha">›</span></button>
+          ${evento || rutina ? '' : `
+          <label class="fi-fila"><span class="fi-etq">Vence</span><input type="date" name="hasta" value="${t.hasta || ''}" />${t.hasta ? '<button type="button" class="fi-x" data-quitar="hasta" aria-label="Quitar vencimiento">×</button>' : ''}</label>
+          <label class="fi-fila"><span class="fi-etq">Desde</span><input type="date" name="desde" value="${t.desde || ''}" />${t.desde ? '<button type="button" class="fi-x" data-quitar="desde" aria-label="Quitar desde">×</button>' : ''}</label>`}
+        </div>
+        ${verRegla ? `<div class="fi-regla">
+            <p class="fi-sub">${rutina ? 'Se repite' : 'Convertir en rutina: ¿cada cuánto?'}</p>
+            <div class="fi-chips">${FRECUENCIAS.map(([v, txt]) => `<button type="button" class="hh-chip ${(g.frecuencia || 'diaria') === v ? 'on' : ''}" data-frec="${v}">${txt}</button>`).join('')}</div>
+            <div class="fi-dias" ${g.frecuencia === 'semanal' ? '' : 'hidden'}>${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button type="button" class="fi-dia ${(g.dias || []).includes(d) ? 'on' : ''}" data-dia="${d}">${LETRAS_DIA[d]}</button>`).join('')}</div>
+            <label class="fi-num" ${g.frecuencia === 'cadaN' ? '' : 'hidden'}>Cada <input type="number" name="cada" min="1" max="60" value="${g.cada || 2}" inputmode="numeric" /> días</label>
+            <label class="fi-num" ${g.frecuencia === 'mensual' ? '' : 'hidden'}>El día <input type="number" name="diaMes" min="1" max="31" value="${g.diaMes || 1}" inputmode="numeric" /> de cada mes</label>
+            <div class="fi-chips"><button type="button" class="hh-chip ${(g.clase || 'tilde') === 'tilde' ? 'on' : ''}" data-clase="tilde">Con tilde</button><button type="button" class="hh-chip ${g.clase === 'bloque' ? 'on' : ''}" data-clase="bloque">Solo bloque</button></div>
+            ${rutina ? '' : '<div class="hoja-pie"><button type="button" data-cancelar-regla>Cancelar</button><button type="button" class="primario" data-hacer-rutina>Convertir en rutina</button></div>'}
+          </div>` : ''}
+        <p class="fi-sub">Notas</p>
+        <textarea class="fi-notas" name="notas" rows="4" placeholder="Anotá lo que haga falta (links, detalles, próximos pasos)…"></textarea>
+        ${evento ? '' : `<p class="fi-sub">Imágenes${fs.length ? ` · ${fs.length}` : ''}</p>
+        <div class="fi-fotos">${fs.map((m) => `<figure class="fi-foto" data-foto="${m.id}"><span class="fi-espera"></span><button type="button" class="fi-quitar" data-quitar-foto="${m.id}" aria-label="Quitar imagen">×</button></figure>`).join('')}
+          <label class="fi-sumar" title="Agregar desde la cámara o la galería">＋<small>Foto</small><input type="file" accept="image/*" multiple hidden data-sumar-foto /></label>
+        </div>`}
+        ${evento || rutina || verRegla ? '' : `<div class="fi-acciones">
+          ${t.estado === 'activa' ? '<button type="button" data-posible>Pasar a posible</button>' : t.estado === 'posible' ? '<button type="button" data-activar>Volver a activa</button>' : ''}
+          <button type="button" data-frecuente>★ Guardar como frecuente</button>
+          <button type="button" data-ver-regla>🔁 Convertir en rutina</button>
+        </div>`}`}
+      </div>`;
+    const tit = el.querySelector('[name="titulo"]');
+    if (tit) { tit.value = t.titulo; ajustarAlto(tit); }
+    const notas = el.querySelector('[name="notas"]');
+    if (notas) { notas.value = t.notas || ''; ajustarAlto(notas); }
+    fs.forEach(async (m) => {
+      const fig = el.querySelector(`[data-foto="${m.id}"]`);
+      try {
+        const blob = await imagenEnCache(m.driveId);
+        if (!blob || !fig?.isConnected) return;
+        const url = URL.createObjectURL(blob);
+        fig.style.backgroundImage = `url("${url}")`;
+        fig.querySelector('.fi-espera')?.remove();
+      } catch { /* sin conexión: queda el recuadro */ }
+    });
+    el.querySelector('.fi-buscar')?.focus();
+  };
+
+  const guardar = (cambios, aviso) => {
+    const antes = { ...tarea(id) };
+    cambiar(id, cambios);
+    guardarYSubir();
+    dibujar();
+    if (aviso) avisoMovil(aviso, () => { datos.tareas = datos.tareas.map((x) => (x.id === id ? { ...antes, actualizada: Date.now() } : x)); guardarYSubir(); if (el.isConnected) dibujar(); });
+  };
+  // Números escritos en la regla (cada N días, día del mes).
+  const numerosRegla = () => {
+    const v = (n) => el.querySelector(`[name="${n}"]`)?.value;
+    const out = {};
+    if (el.querySelector('[name="cada"]')) out.cada = Math.max(1, Number(v('cada')) || 2);
+    if (el.querySelector('[name="diaMes"]')) out.diaMes = Math.min(31, Math.max(1, Number(v('diaMes')) || 1));
+    return out;
+  };
+  const reglaActual = () => ({ ...(tarea(id).regla || { frecuencia: 'diaria', clase: 'tilde' }), ...numerosRegla() });
+  // En una rutina, cada toque en la regla se guarda; antes de convertir, solo se muestra.
+  let borradorRegla = null;
+  const cambiarRegla = (cambios) => {
+    const t = tarea(id);
+    const g = { ...(borradorRegla || reglaActual()), ...numerosRegla(), ...cambios };
+    if (t.estado === 'rutina') { borradorRegla = null; guardar({ regla: g }); }
+    else { borradorRegla = g; const tmp = t.regla; t.regla = g; dibujar(); t.regla = tmp; }
+  };
+
+  el.addEventListener('click', (e) => {
+    if (e.target === el || e.target.closest('[data-cerrar]')) return cerrar();
+    const b = e.target.closest('button');
+    if (!b) return;
+    const t = tarea(id);
+    if ('objetivo' in b.dataset) { eligiendoObjetivo = true; return dibujar(); }
+    if ('volverFicha' in b.dataset) { eligiendoObjetivo = false; return dibujar(); }
+    if (b.dataset.elegirObjetivo !== undefined) {
+      eligiendoObjetivo = false;
+      const destino = b.dataset.elegirObjetivo;
+      if (destino === t.padreId) return dibujar();
+      return guardar({ padreId: destino }, `Objetivo: ${destino === 'sueltas' ? 'Sin ámbito' : tarea(destino)?.titulo}`);
+    }
+    if ('horario' in b.dataset) { cerrar(); return abrirHorario(esOcurrencia ? idFila : (t.estado === 'rutina' ? `r:${id}:${hoyISO()}` : id)); }
+    if (b.dataset.quitar) return guardar({ [b.dataset.quitar]: null });
+    if ('posible' in b.dataset) return guardar({ estado: 'posible', compromiso: null, hora: null, horaFin: null }, 'Pasó a posibles (sale de hoy)');
+    if ('activar' in b.dataset) return guardar({ estado: 'activa' }, 'Volvió a activa');
+    if ('frecuente' in b.dataset) {
+      if (datos.tareas.some((x) => x.estado === 'frecuente' && normal(x.titulo) === normal(t.titulo))) return avisoMovil('Ya está en el banco de frecuentes', () => {}, 'OK');
+      const ahora = Date.now();
+      const f = { id: nuevoId(), titulo: t.titulo, estado: 'frecuente', padreId: t.padreId || 'sueltas', usos: 0, ultimoUso: null, creada: ahora, actualizada: ahora };
+      datos.tareas = [...datos.tareas, f];
+      guardarYSubir();
+      return avisoMovil('Guardada en el banco de frecuentes ★', () => { datos.tareas = datos.tareas.map((x) => (x.id === f.id ? { ...x, estado: 'descartada', actualizada: Date.now() } : x)); guardarYSubir(); });
+    }
+    if ('verRegla' in b.dataset) { verRegla = true; borradorRegla = { frecuencia: 'diaria', clase: 'tilde' }; const tmp = t.regla; t.regla = borradorRegla; dibujar(); t.regla = tmp; return; }
+    if ('cancelarRegla' in b.dataset) { verRegla = false; borradorRegla = null; return dibujar(); }
+    if (b.dataset.frec) return cambiarRegla({ frecuencia: b.dataset.frec, ...(b.dataset.frec === 'semanal' && !(borradorRegla || t.regla)?.dias?.length ? { dias: [new Date().getDay()] } : {}) });
+    if (b.dataset.dia) {
+      const g = borradorRegla || reglaActual();
+      const d = Number(b.dataset.dia);
+      const dias = (g.dias || []).includes(d) ? g.dias.filter((x) => x !== d) : [...(g.dias || []), d];
+      if (!dias.length) return avisoMovil('Elegí al menos un día', () => {}, 'OK');
+      return cambiarRegla({ dias });
+    }
+    if (b.dataset.clase) return cambiarRegla({ clase: b.dataset.clase });
+    if ('hacerRutina' in b.dataset) {
+      const g = { ...(borradorRegla || { frecuencia: 'diaria', clase: 'tilde' }), ...numerosRegla(), desde: hoyISO() };
+      borradorRegla = null; verRegla = true;
+      return guardar({ estado: 'rutina', regla: g, compromiso: null }, 'Ahora es una rutina 🔁');
+    }
+    if (b.dataset.quitarFoto) {
+      const fid = b.dataset.quitarFoto;
+      const marcar = (borrada) => { datos.imagenes = (datos.imagenes || []).map((m) => (m.id === fid ? { ...m, borrada, actualizada: Date.now() } : m)); guardarYSubir(); if (el.isConnected) dibujar(); };
+      marcar(true);
+      return avisoMovil('Imagen quitada', () => marcar(false));
+    }
+  });
+  el.addEventListener('input', (e) => {
+    const c = e.target;
+    if (c.name === 'notas') {
+      ajustarAlto(c);
+      cambiar(id, { notas: c.value });
+      guardarLocal();
+      clearTimeout(notasPendientes);
+      notasPendientes = setTimeout(() => { notasPendientes = null; render(); sincronizar(); }, 900);
+    } else if (c.name === 'titulo') ajustarAlto(c);
+    else if (c.classList.contains('fi-buscar')) {
+      const q = normal(c.value);
+      el.querySelectorAll('[data-elegir-objetivo]').forEach((b) => { b.hidden = q && !normal(b.textContent).includes(q); });
+    }
+  });
+  el.addEventListener('keydown', (e) => { if (e.target.name === 'titulo' && e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+  el.addEventListener('change', async (e) => {
+    const c = e.target;
+    const t = tarea(id);
+    if (c.name === 'titulo') {
+      const v = c.value.replace(/\s+/g, ' ').trim();
+      if (!v) { c.value = t.titulo; return; }
+      if (v !== t.titulo) guardar({ titulo: v }, 'Título cambiado');
+    } else if (c.name === 'hasta' || c.name === 'desde') guardar({ [c.name]: c.value || null });
+    else if (c.name === 'cada' || c.name === 'diaMes') cambiarRegla({});
+    else if ('sumarFoto' in c.dataset && c.files?.length) {
+      if (!sync.conectado()) return avisoMovil('Entrá con GitHub para agregar imágenes', () => {}, 'OK');
+      const archivos = [...c.files];
+      avisoMovil(`Subiendo ${archivos.length} imagen${archivos.length === 1 ? '' : 'es'}…`, () => {}, 'OK');
+      try {
+        const ahora = Date.now();
+        for (const [i, f] of archivos.entries()) {
+          const fid = nuevoId();
+          const blob = await achicarFoto(f);
+          const ref = await sync.subirImagen(blob, f.name, fid);
+          if ('caches' in window) await caches.open('hoy-imagenes').then((ca) => ca.put(new Request(`/__imagenes/${ref}`), new Response(blob))).catch(() => {});
+          datos.imagenes = [...(datos.imagenes || []), { id: fid, tareaId: id, nombre: f.name, creada: ahora + i, actualizada: ahora, driveId: ref }];
+        }
+        guardarYSubir();
+        if (el.isConnected) dibujar();
+        avisoMovil(`${archivos.length === 1 ? 'Imagen agregada' : `${archivos.length} imágenes agregadas`}`, () => {}, 'OK');
+      } catch {
+        avisoMovil('No se pudo subir la imagen', () => {}, 'OK');
+      }
+    }
+  });
+  dibujar();
+}
+
+function ajustarAlto(ta) { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight}px`; }
+
+// Lista de objetivos para elegir, con búsqueda. Se ve el camino completo de cada uno.
+function selectorObjetivo(t) {
+  const conHijas = new Set(datos.tareas.filter((x) => x.padreId && x.estado !== 'descartada').map((x) => x.padreId));
+  const objetivos = datos.tareas
+    .filter((x) => x.estado === 'activa' && !x.sistema && (x.objetivo || conHijas.has(x.id)) && !E.esEvento(x) && x.id !== t.id)
+    .map((x) => ({ id: x.id, camino: [caminoDe(x), x.titulo].filter(Boolean).join(' › '), ambito: !!x.ambito }))
+    .sort((a, b) => a.camino.localeCompare(b.camino, 'es'));
+  return `<div class="fi-selector">
+      <div class="fi-sel-cab"><button type="button" class="fi-volver" data-volver-ficha aria-label="Volver">‹</button><input class="fi-buscar hoja-input" placeholder="Buscar objetivo…" autocomplete="off" /></div>
+      <div class="fi-sel-lista">
+        <button type="button" class="fi-op ${t.padreId === 'sueltas' || !t.padreId ? 'on' : ''}" data-elegir-objetivo="sueltas">Sin ámbito</button>
+        ${objetivos.map((o) => `<button type="button" class="fi-op ${o.id === t.padreId ? 'on' : ''}" data-elegir-objetivo="${o.id}">${o.ambito ? '◇ ' : '◎ '}${esc(o.camino)}</button>`).join('')}
+      </div>
+    </div>`;
+}
 
 // ---------- Inicio ----------
 
