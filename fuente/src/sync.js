@@ -14,8 +14,12 @@ const CONFIG = {
 const TABLAS = ['tareas', 'sesiones', 'imagenes'];
 const BUCKET = 'imagenes';
 const CLAVE_CONECTADO = 'sb-conectado';
-const CLAVE_CURSOR = 'sb-cursor'; // última marca de servidor ya traída
-const CLAVE_SUBIDO = 'sb-subido'; // { "tabla:id": actualizada } de lo que el servidor ya tiene
+// El tablero y la página del celular comparten dirección (y almacenamiento del navegador), pero cada uno guarda
+// sus datos aparte: cada página lleva su propia marca de "hasta dónde traje" y de "qué subí".
+const PAGINA_SYNC = /movil/.test(location.pathname) ? 'movil' : 'tablero';
+const CLAVE_CURSOR = `sb-cursor-${PAGINA_SYNC}`; // última marca de servidor ya traída
+const CLAVE_SUBIDO = `sb-subido-${PAGINA_SYNC}`; // { "tabla:id": actualizada } de lo que el servidor ya tiene
+const CLAVE_TRAER = `sb-traer-${PAGINA_SYNC}`; // registros que el servidor rechazó por tener una versión más nueva
 const MARGEN = 2 * 60 * 1000; // se vuelve a pedir un poco hacia atrás, por si una escritura llegó tarde
 const PAGINA = 1000;
 
@@ -25,6 +29,8 @@ let cursorPendiente = null;
 
 const leerJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 let subido = leerJSON(CLAVE_SUBIDO, {});
+let traer = leerJSON(CLAVE_TRAER, []); // ids "tabla:id"
+try { localStorage.removeItem('sb-cursor'); localStorage.removeItem('sb-subido'); } catch { /* claves viejas compartidas */ }
 const guardarSubido = () => { try { localStorage.setItem(CLAVE_SUBIDO, JSON.stringify(subido)); } catch { /* lleno: se vuelve a subir */ } };
 
 // Se llama al abrir la app. Si se vuelve del inicio de sesión de GitHub, acá se completa.
@@ -63,7 +69,7 @@ export async function desconectar() {
   await cliente?.auth.signOut();
   sesion = null;
   subido = {};
-  [CLAVE_CONECTADO, CLAVE_CURSOR, CLAVE_SUBIDO].forEach((k) => localStorage.removeItem(k));
+  [CLAVE_CONECTADO, CLAVE_CURSOR, CLAVE_SUBIDO, CLAVE_TRAER, 'sb-cursor', 'sb-subido'].forEach((k) => localStorage.removeItem(k));
 }
 
 function revisar(error) {
@@ -92,15 +98,31 @@ export async function leer() {
     }
     if (data.length < PAGINA) break;
   }
+  // Lo que el servidor rechazó la última vez (tenía una versión más nueva) se pide directamente.
+  if (traer.length) {
+    const ids = [...new Set(traer.map((k) => k.slice(k.indexOf(':') + 1)))];
+    const { data, error } = await cliente.from('registros').select('tabla,id,datos,actualizada,modificado').in('id', ids);
+    revisar(error);
+    const yaVino = new Set([...TABLAS.flatMap((t) => salida[t].map((x) => `${t}:${x.id}`))]);
+    for (const f of data) {
+      const k = `${f.tabla}:${f.id}`;
+      if (!traer.includes(k) || yaVino.has(k)) continue;
+      if (salida[f.tabla]) salida[f.tabla].push(f.datos);
+      subido[k] = Number(f.actualizada) || 0;
+    }
+    traerPendiente = true;
+  }
   guardarSubido();
   cursorPendiente = maximo;
   return salida;
 }
 
 // Se llama cuando lo traído ya quedó guardado en este dispositivo: la próxima vez se pide desde ahí.
+let traerPendiente = false;
 export function confirmar() {
   if (cursorPendiente) localStorage.setItem(CLAVE_CURSOR, cursorPendiente);
   cursorPendiente = null;
+  if (traerPendiente) { traer = []; localStorage.removeItem(CLAVE_TRAER); traerPendiente = false; }
 }
 
 // Sube los registros que cambiaron desde la última subida (recibe la lista completa ya unida).
@@ -118,10 +140,17 @@ export async function escribir(datos) {
   }
   for (let i = 0; i < filas.length; i += 500) {
     const lote = filas.slice(i, i + 500);
-    const { error } = await cliente.from('registros').upsert(lote, { onConflict: 'user_id,tabla,id' });
+    const { data, error } = await cliente.from('registros').upsert(lote, { onConflict: 'user_id,tabla,id' }).select('tabla,id');
     revisar(error);
-    for (const f of lote) subido[`${f.tabla}:${f.id}`] = f.actualizada;
+    // El servidor ignora una versión más vieja que la que ya tiene: esas filas no vuelven, y se traen en la próxima lectura.
+    const aceptadas = new Set((data || []).map((f) => `${f.tabla}:${f.id}`));
+    for (const f of lote) {
+      const k = `${f.tabla}:${f.id}`;
+      if (aceptadas.has(k)) subido[k] = f.actualizada;
+      else if (!traer.includes(k)) traer.push(k);
+    }
     guardarSubido();
+    try { localStorage.setItem(CLAVE_TRAER, JSON.stringify(traer)); } catch { /* sin lugar */ }
   }
   return filas.length;
 }
