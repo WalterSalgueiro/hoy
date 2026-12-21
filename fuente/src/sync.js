@@ -1,122 +1,129 @@
-// Sincronización con Google Drive.
-// Los datos viven en un archivo oculto (app-tareas.json) dentro de la carpeta privada de la app en tu Drive
-// ("appDataFolder"): no aparece entre tus archivos y solo esta app puede leerlo.
-// La compu y el celular leen y escriben ese mismo archivo. Al juntar cambios, por cada tarea gana la versión
-// modificada más recientemente (campo "actualizada").
+// Sincronización con Supabase.
+// Cada registro local (tarea, sesión, imagen) se guarda como una fila de la tabla "registros" de tu proyecto,
+// visible solo para tu usuario. Se entra con GitHub una vez por dispositivo y la sesión se renueva sola.
+// Al juntar cambios, por cada registro gana la versión modificada más recientemente (campo "actualizada");
+// el servidor además ignora una versión más vieja que la guardada.
+// Solo viaja lo que cambió: se traen las filas modificadas desde la última vez y se suben las que cambiaron acá.
 
-const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
-const NOMBRE = 'app-tareas.json';
-const CLAVE_TOKEN = 'drive-token';
-const CLAVE_CONECTADO = 'drive-conectado';
+const CONFIG = {
+  url: 'https://ulclegdqtromavbzoimw.supabase.co',
+  clave: 'sb_publishable_lX5d5fnSnSuont7c3xuJWA_c07gAShr',
+  ...(window.APP_TAREAS_CONFIG?.supabase || {}),
+};
 
-let token = null;
-let vence = 0;
-let tokenClient = null;
-let fileId = null;
+const TABLAS = ['tareas', 'sesiones', 'imagenes'];
+const BUCKET = 'imagenes';
+const CLAVE_CONECTADO = 'sb-conectado';
+const CLAVE_CURSOR = 'sb-cursor'; // última marca de servidor ya traída
+const CLAVE_SUBIDO = 'sb-subido'; // { "tabla:id": actualizada } de lo que el servidor ya tiene
+const MARGEN = 2 * 60 * 1000; // se vuelve a pedir un poco hacia atrás, por si una escritura llegó tarde
+const PAGINA = 1000;
 
-function cargarGoogle() {
-  return new Promise((resolve, reject) => {
-    if (window.google?.accounts?.oauth2) return resolve();
-    const s = document.createElement('script');
-    s.src = 'https://accounts.google.com/gsi/client';
-    s.async = true;
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error('No se pudo cargar el inicio de sesión de Google'));
-    document.head.appendChild(s);
+let cliente = null;
+let sesion = null;
+let cursorPendiente = null;
+
+const leerJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+let subido = leerJSON(CLAVE_SUBIDO, {});
+const guardarSubido = () => { try { localStorage.setItem(CLAVE_SUBIDO, JSON.stringify(subido)); } catch { /* lleno: se vuelve a subir */ } };
+
+// Se llama al abrir la app. Si se vuelve del inicio de sesión de GitHub, acá se completa.
+export async function preparar() {
+  const { createClient } = await import('@supabase/supabase-js');
+  cliente = createClient(CONFIG.url, CONFIG.clave, {
+    auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
   });
+  const { data } = await cliente.auth.getSession();
+  sesion = data.session;
+  cliente.auth.onAuthStateChange((_e, s) => { sesion = s; });
+  if (sesion) localStorage.setItem(CLAVE_CONECTADO, '1');
+  // Se limpia de la dirección el código que deja el inicio de sesión.
+  const u = new URL(location.href);
+  if (u.searchParams.has('code') || u.searchParams.has('error')) {
+    ['code', 'error', 'error_code', 'error_description'].forEach((p) => u.searchParams.delete(p));
+    history.replaceState(history.state, '', u.toString());
+  }
 }
 
-// Se llama al abrir la app: deja todo listo para que "Conectar" abra la ventana de Google al instante.
-export async function preparar(clientId) {
-  await cargarGoogle();
-  try {
-    const guardado = JSON.parse(localStorage.getItem(CLAVE_TOKEN) || 'null');
-    if (guardado && guardado.vence > Date.now() + 60_000) {
-      token = guardado.token;
-      vence = guardado.vence;
-    }
-  } catch { /* token guardado ilegible: se pide otro */ }
-  tokenClient = window.google.accounts.oauth2.initTokenClient({ client_id: clientId, scope: SCOPE, callback: () => {} });
-}
-
-export const listo = () => !!tokenClient;
-export const conectado = () => !!token && vence > Date.now() + 30_000;
+export const listo = () => !!cliente;
+export const conectado = () => !!sesion;
 export const conectadoAntes = () => localStorage.getItem(CLAVE_CONECTADO) === '1';
+export const usuario = () => sesion?.user?.user_metadata?.user_name || sesion?.user?.email || '';
 
-// Abre la ventana de Google. Tiene que llamarse directamente desde un clic (si no, el navegador la bloquea).
-export function conectar() {
-  return new Promise((resolve, reject) => {
-    if (!tokenClient) return reject(new Error('Google todavía no cargó'));
-    tokenClient.callback = (r) => {
-      if (r.error) return reject(new Error(r.error));
-      token = r.access_token;
-      vence = Date.now() + Number(r.expires_in || 3600) * 1000;
-      localStorage.setItem(CLAVE_TOKEN, JSON.stringify({ token, vence }));
-      localStorage.setItem(CLAVE_CONECTADO, '1');
-      resolve();
-    };
-    tokenClient.error_callback = (e) => reject(new Error(e?.type || 'cancelado'));
-    tokenClient.requestAccessToken({ prompt: conectadoAntes() ? '' : 'consent' });
-  });
+// Lleva a la página de GitHub; al volver, preparar() deja la sesión abierta.
+export async function conectar() {
+  if (!cliente) throw new Error('Supabase todavía no cargó');
+  const destino = location.origin + location.pathname + location.search;
+  const { error } = await cliente.auth.signInWithOAuth({ provider: 'github', options: { redirectTo: destino } });
+  if (error) throw error;
+  return new Promise(() => {}); // el navegador se va a GitHub
 }
 
-export function desconectar() {
-  token = null;
-  vence = 0;
-  fileId = null;
-  localStorage.removeItem(CLAVE_TOKEN);
-  localStorage.removeItem(CLAVE_CONECTADO);
+export async function desconectar() {
+  await cliente?.auth.signOut();
+  sesion = null;
+  subido = {};
+  [CLAVE_CONECTADO, CLAVE_CURSOR, CLAVE_SUBIDO].forEach((k) => localStorage.removeItem(k));
 }
 
-async function api(url, opciones = {}) {
-  const r = await fetch(url, { ...opciones, headers: { Authorization: `Bearer ${token}`, ...(opciones.headers || {}) } });
-  if (r.status === 401) {
-    token = null;
-    localStorage.removeItem(CLAVE_TOKEN);
-    throw new Error('sesion');
-  }
-  if (!r.ok) throw new Error(`Drive respondió ${r.status}`);
-  return r;
+function revisar(error) {
+  if (!error) return;
+  const m = `${error.message || ''} ${error.code || ''} ${error.status || ''}`;
+  if (/JWT|401|403|not authenticated|PGRST301/i.test(m)) throw new Error('sesion');
+  throw new Error(error.message || 'Supabase respondió con un error');
 }
 
-async function buscarArchivo() {
-  if (fileId) return fileId;
-  const q = encodeURIComponent(`name='${NOMBRE}'`);
-  const r = await api(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id)`);
-  const j = await r.json();
-  fileId = j.files?.[0]?.id || null;
-  return fileId;
-}
-
+// Trae lo que cambió en el servidor desde la última vez. Devuelve { tareas, sesiones, imagenes } (solo lo cambiado).
 export async function leer() {
-  const id = await buscarArchivo();
-  if (!id) return null;
-  const r = await api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`);
-  return r.json();
+  if (!sesion) throw new Error('sesion');
+  const cursor = localStorage.getItem(CLAVE_CURSOR);
+  const desde = cursor ? new Date(new Date(cursor).getTime() - MARGEN).toISOString() : null;
+  const salida = { tareas: [], sesiones: [], imagenes: [] };
+  let maximo = cursor;
+  for (let a = 0; ; a += PAGINA) {
+    let q = cliente.from('registros').select('tabla,id,datos,actualizada,modificado').order('modificado').order('id').range(a, a + PAGINA - 1);
+    if (desde) q = q.gt('modificado', desde);
+    const { data, error } = await q;
+    revisar(error);
+    for (const f of data) {
+      if (salida[f.tabla]) salida[f.tabla].push(f.datos);
+      subido[`${f.tabla}:${f.id}`] = Number(f.actualizada) || 0;
+      if (!maximo || new Date(f.modificado) > new Date(maximo)) maximo = f.modificado;
+    }
+    if (data.length < PAGINA) break;
+  }
+  guardarSubido();
+  cursorPendiente = maximo;
+  return salida;
 }
 
+// Se llama cuando lo traído ya quedó guardado en este dispositivo: la próxima vez se pide desde ahí.
+export function confirmar() {
+  if (cursorPendiente) localStorage.setItem(CLAVE_CURSOR, cursorPendiente);
+  cursorPendiente = null;
+}
+
+// Sube los registros que cambiaron desde la última subida (recibe la lista completa ya unida).
 export async function escribir(datos) {
-  const id = await buscarArchivo();
-  const cuerpo = JSON.stringify(datos);
-  if (id) {
-    await api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: cuerpo,
-    });
-    return;
+  if (!sesion) throw new Error('sesion');
+  const uid = sesion.user.id;
+  const filas = [];
+  for (const tabla of TABLAS) {
+    for (const r of datos[tabla] || []) {
+      const act = Number(r.actualizada) || 0;
+      if (subido[`${tabla}:${r.id}`] === act) continue;
+      const { blob, ...limpio } = r;
+      filas.push({ user_id: uid, tabla, id: String(r.id), datos: limpio, actualizada: act });
+    }
   }
-  const limite = 'app-tareas-limite';
-  const meta = { name: NOMBRE, parents: ['appDataFolder'], mimeType: 'application/json' };
-  const body =
-    `--${limite}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n` +
-    `--${limite}\r\nContent-Type: application/json\r\n\r\n${cuerpo}\r\n--${limite}--`;
-  const r = await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
-    method: 'POST',
-    headers: { 'Content-Type': `multipart/related; boundary=${limite}` },
-    body,
-  });
-  fileId = (await r.json()).id;
+  for (let i = 0; i < filas.length; i += 500) {
+    const lote = filas.slice(i, i + 500);
+    const { error } = await cliente.from('registros').upsert(lote, { onConflict: 'user_id,tabla,id' });
+    revisar(error);
+    for (const f of lote) subido[`${f.tabla}:${f.id}`] = f.actualizada;
+    guardarSubido();
+  }
+  return filas.length;
 }
 
 // Junta dos listas por id. Gana la versión con "actualizada" más reciente; en empate, la de la segunda lista.
@@ -130,28 +137,30 @@ export function fusionar(a = [], b = []) {
 }
 
 // ---------- Imágenes ----------
-// Cada imagen es un archivo aparte en la misma carpeta privada de la app; app-tareas.json guarda la lista.
+// Cada imagen es un archivo en la carpeta privada del usuario: imagenes/<usuario>/<id de la imagen>.
+// En los registros queda la referencia "sb:<ruta>" (el campo se sigue llamando driveId).
 
-export async function subirImagen(blob, nombre = 'imagen') {
-  const form = new FormData();
-  const meta = { name: `img-${nombre}`, parents: ['appDataFolder'] };
-  form.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
-  form.append('file', blob);
-  const r = await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', body: form });
-  const { id } = await r.json();
-  if (!id) throw new Error('Drive no devolvió el archivo');
-  return id;
+export const idValido = (ref) => typeof ref === 'string' && ref.startsWith('sb:');
+
+export async function subirImagen(blob, nombre = 'imagen', id = crypto.randomUUID()) {
+  if (!sesion) throw new Error('sesion');
+  const ruta = `${sesion.user.id}/${id}`;
+  const { error } = await cliente.storage.from(BUCKET).upload(ruta, blob, { upsert: true, contentType: blob.type || 'application/octet-stream' });
+  revisar(error);
+  return `sb:${ruta}`;
 }
 
-export async function bajarImagen(driveId) {
-  const r = await api(`https://www.googleapis.com/drive/v3/files/${driveId}?alt=media`);
-  return r.blob();
+export async function bajarImagen(ref) {
+  if (!idValido(ref)) throw new Error('imagen sin copia en la nube');
+  const { data, error } = await cliente.storage.from(BUCKET).download(ref.slice(3));
+  revisar(error);
+  return data;
 }
 
-export async function borrarArchivo(driveId) {
-  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${driveId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
-  if (r.status === 401) { token = null; localStorage.removeItem(CLAVE_TOKEN); throw new Error('sesion'); }
-  if (!r.ok && r.status !== 404) throw new Error(`Drive respondió ${r.status}`);
+export async function borrarArchivo(ref) {
+  if (!idValido(ref)) return; // referencia vieja de Drive: no hay nada que borrar acá
+  const { error } = await cliente.storage.from(BUCKET).remove([ref.slice(3)]);
+  revisar(error);
 }
 
 // Firma barata para saber si dos conjuntos de datos son iguales sin compararlos enteros.

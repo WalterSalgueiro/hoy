@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "dexie": "^4.0.10",
     "sortablejs": "^1.15.6"
   },

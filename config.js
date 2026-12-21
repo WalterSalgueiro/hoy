@@ -1,1 +1,4 @@
-window.APP_TAREAS_CONFIG = { googleClientId: '569446745704-6rjiifj76790cf28ukq3uft0e6vfhrqd.apps.googleusercontent.com' };
+// Configuración de la app. Este archivo no se compila: se puede editar también en la versión publicada.
+// La sincronización usa Supabase (proyecto "hoy"); la dirección y la clave pública están en src/sync.js.
+// Para usar otro proyecto: window.APP_TAREAS_CONFIG = { supabase: { url: '...', clave: '...' } };
+window.APP_TAREAS_CONFIG = {};

@@ -1,5 +1,5 @@
 // Vista del celular: las tareas Planificadas HOY, para tildarlas y medir el tiempo con un timer.
-// Lee y escribe el mismo archivo de Google Drive que el tablero de la compu.
+// Lee y escribe los mismos datos en la nube (Supabase) que el tablero de la compu.
 import { MODO_PRUEBA, franjaPrueba } from './prueba.js'; // primero: en modo prueba cambia el reloj
 import './movil.css';
 import * as sync from './sync.js';
@@ -8,10 +8,10 @@ import * as E from './eventos.js';
 import * as A from './agenda.js';
 import { normHora } from './horas.js';
 
-const CLIENT_ID = window.APP_TAREAS_CONFIG?.googleClientId || '';
+const CLIENT_ID = true; // la configuración de Supabase está en sync.js
 const app = document.getElementById('app');
 
-// En modo prueba se usa una copia aparte de lo guardado en el teléfono, y no se toca Drive.
+// En modo prueba se usa una copia aparte de lo guardado en el teléfono, y no se sincroniza.
 const SUF = MODO_PRUEBA ? '-prueba' : '';
 if (MODO_PRUEBA && !localStorage.getItem('hoy-cache-prueba')) localStorage.setItem('hoy-cache-prueba', localStorage.getItem('hoy-cache') || '');
 let datos = leerLocal('hoy-cache' + SUF, { tareas: [], sesiones: [] });
@@ -112,7 +112,7 @@ function tiempoHoy(tareaId) {
 // Mensaje cuando no hay nada pendiente, según el motivo.
 function vacio(hayHechas) {
   if (!sync.conectado() || estado === 'cargando') return '';
-  if (!datos.tareas.length) return '<li class="vacio">Todavía no hay tareas en Drive.<br>En la compu, abrí el tablero y tocá <b>Conectar Drive</b>.</li>';
+  if (!datos.tareas.length) return '<li class="vacio">Todavía no hay tareas en la nube.<br>En la compu, abrí el tablero y tocá <b>Entrar con GitHub</b>.</li>';
   if (hayHechas) return '<li class="vacio">¡Todo lo de hoy está hecho!</li>';
   return '<li class="vacio">Nada planificado para hoy.<br>Marcá ☀ en una tarea desde la compu.</li>';
 }
@@ -218,12 +218,10 @@ function render() {
   };
 
   let cuerpo;
-  if (!CLIENT_ID) {
-    cuerpo = `<div class="aviso-grande">Falta configurar el ID de cliente de Google en <code>config.js</code>.</div>`;
-  } else if (!conectadoAhora && estado !== 'cargando') {
+  if (!conectadoAhora && estado !== 'cargando') {
     cuerpo = `<div class="aviso-grande">
-        <p>Conectá tu cuenta de Google para ver tus tareas de hoy.</p>
-        <button class="primario grande" data-a="conectar">Conectar con Google Drive</button>
+        <p>Entrá con tu cuenta de GitHub para ver tus tareas de hoy.</p>
+        <button class="primario grande" data-a="conectar">Entrar con GitHub</button>
         ${datos.tareas.length ? '<p class="sub">Abajo se ve la última copia guardada en este teléfono.</p>' : ''}
       </div>`;
   } else {
@@ -263,6 +261,7 @@ function render() {
 // Orden manual con el tirador, con animación. Se guarda en "ordenHoy", el mismo orden que usa la compu.
 function activarArrastre() {
   ordenable?.destroy();
+  ordenable = null; // destruirlo dos veces falla
   const lista = app.querySelector('.lista.pendientes');
   if (!lista || lista.children.length < 2) return;
   ordenable = Sortable.create(lista, {
@@ -456,7 +455,7 @@ setInterval(() => {
 let ocupado = false;
 let otraVez = false;
 
-// Trae lo de Drive, lo junta con lo de este teléfono y, si hay algo nuevo de acá, lo sube.
+// Trae lo que cambió en la nube, lo junta con lo de este teléfono y sube lo nuevo de acá.
 async function sincronizar() {
   if (MODO_PRUEBA) { estado = 'ok'; return render(); }
   if (!CLIENT_ID || !sync.conectado()) { estado = 'conectar'; return render(); }
@@ -465,15 +464,14 @@ async function sincronizar() {
   estado = 'cargando';
   render();
   try {
-    const remoto = (await sync.leer()) || { tareas: [], sesiones: [] };
+    const remoto = await sync.leer(); // solo lo que cambió desde la última vez
     const tareas = sync.fusionar(remoto.tareas, datos.tareas);
     const sesiones = sync.fusionar(remoto.sesiones, datos.sesiones);
-    const imagenes = (remoto.imagenes || []).filter((m) => !m.borrada && m.driveId);
-    if (sync.firma(tareas, sesiones) !== sync.firma(remoto.tareas, remoto.sesiones)) {
-      await sync.escribir({ ...remoto, app: 'app-tareas', version: 1, actualizado: Date.now(), tareas, sesiones });
-    }
+    const imagenes = sync.fusionar(datos.imagenes || [], remoto.imagenes).filter((m) => !m.borrada && sync.idValido(m.driveId));
     datos = { tareas, sesiones, imagenes };
     guardarLocal();
+    sync.confirmar(); // lo traído ya quedó guardado en el teléfono
+    await sync.escribir({ tareas, sesiones }); // sube solo lo que cambió acá
     estado = 'ok';
     ultima = Date.now();
   } catch (e) {
@@ -676,8 +674,7 @@ function avisoMovil(texto, accion, etiqueta = 'Deshacer') {
 const acciones = {
   conectar: async () => {
     try {
-      await sync.conectar();
-      await sincronizar();
+      await sync.conectar(); // va a GitHub; al volver, la sesión queda abierta
     } catch {
       estado = 'conectar';
       render();
@@ -818,7 +815,7 @@ function abrirVisor(tareaId) {
       urlsVisor.push(url);
       fig.innerHTML = `<img src="${url}" alt="Imagen ${i + 1} de ${lista.length}" />`;
     } catch {
-      if (fig.isConnected) fig.querySelector('.visor-espera').textContent = 'No se pudo bajar de Drive';
+      if (fig.isConnected) fig.querySelector('.visor-espera').textContent = 'No se pudo bajar la imagen';
     }
   });
 }
@@ -830,7 +827,7 @@ window.addEventListener('popstate', () => { if (document.getElementById('visor')
 render();
 if (CLIENT_ID && !MODO_PRUEBA) {
   sync
-    .preparar(CLIENT_ID)
+    .preparar()
     .then(() => (sync.conectado() ? sincronizar() : ((estado = 'conectar'), render())))
-    .catch(() => { estado = 'error'; mensajeError = 'No se pudo cargar Google'; render(); });
+    .catch(() => { estado = 'error'; mensajeError = 'No se pudo conectar con la nube'; render(); });
 }

@@ -197,20 +197,20 @@ function etiquetas(t, idx) {
 const camino = (lista) =>
   lista.length ? `<div class="camino">${lista.map((a) => esc(a.titulo)).join(' › ')}</div>` : '';
 
-// ---------- Sincronización con Google Drive ----------
-// Las tareas se guardan en el navegador (IndexedDB) y, si hay conexión con Drive, también en un archivo
-// privado de la app en tu Drive. El celular usa ese mismo archivo.
+// ---------- Sincronización con Supabase ----------
+// Las tareas se guardan en el navegador (IndexedDB) y, con la sesión abierta, también en tu proyecto de
+// Supabase (se entra con GitHub). El celular usa esos mismos datos.
 
-const CLIENT_ID = window.APP_TAREAS_CONFIG?.googleClientId || '';
+const CLIENT_ID = true; // la configuración de Supabase está en sync.js
 const estadoSync = { fase: 'apagado', ultima: null }; // apagado | conectando | sincronizando | ok | reconectar | error
 let firmaSubida = '';
 let sincronizando = false;
 let sincronizarOtraVez = false;
 
 async function iniciarSync() {
-  if (!CLIENT_ID || MODO_PRUEBA) return; // en modo prueba no se toca Drive
+  if (!CLIENT_ID || MODO_PRUEBA) return; // en modo prueba no se sincroniza
   try {
-    await sync.preparar(CLIENT_ID);
+    await sync.preparar();
     if (sync.conectado()) await sincronizar(true);
     else if (sync.conectadoAntes()) { estadoSync.fase = 'reconectar'; pintarSync(); }
   } catch {
@@ -220,16 +220,16 @@ async function iniciarSync() {
 }
 
 function botonDrive() {
-  if (MODO_PRUEBA) return '<span class="boton-drive apagado" title="En modo prueba no se sincroniza">Drive apagado (prueba)</span>';
+  if (MODO_PRUEBA) return '<span class="boton-drive apagado" title="En modo prueba no se sincroniza">Nube apagada (prueba)</span>';
   if (!CLIENT_ID) return '';
   const hora = estadoSync.ultima ? new Date(estadoSync.ultima).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
   const vistas = {
-    apagado: ['', 'Conectar Drive', 'Sincronizar las tareas con Google Drive (para verlas en el celular)'],
-    conectando: ['', 'Conectando…', ''],
+    apagado: ['', 'Entrar con GitHub', 'Sincronizar las tareas en la nube (para verlas en el celular)'],
+    conectando: ['', 'Abriendo GitHub…', ''],
     sincronizando: ['on', 'Sincronizando…', ''],
-    ok: ['on', `Drive ✓ ${hora}`, `Sincronizado a las ${hora}. Clic para sincronizar ahora.`],
-    reconectar: ['pendiente', 'Reconectar Drive', 'La sesión de Google venció: clic para reconectar'],
-    error: ['pendiente', 'Drive: error', 'No se pudo sincronizar. Clic para reintentar.'],
+    ok: ['on', `Nube ✓ ${hora}`, `Sincronizado a las ${hora}${sync.usuario() ? ` (${sync.usuario()})` : ''}. Clic para sincronizar ahora.`],
+    reconectar: ['pendiente', 'Volver a entrar', 'Se cerró la sesión: clic para entrar con GitHub'],
+    error: ['pendiente', 'Nube: error', 'No se pudo sincronizar. Clic para reintentar.'],
   };
   const [clase, texto, titulo] = vistas[estadoSync.fase];
   return `<button class="boton-drive ${clase}" data-a="conectarDrive" title="${titulo}">${ICONO.nube}${texto}</button>`;
@@ -241,7 +241,7 @@ function pintarSync() {
   if (el) el.outerHTML = botonDrive();
 }
 
-// Junta lo local con lo de Drive (gana lo modificado más recientemente) y sube el resultado si cambió algo.
+// Trae lo que cambió en la nube, lo junta con lo local (gana lo modificado más recientemente) y sube lo cambiado acá.
 async function sincronizar(forzar = false) {
   if (MODO_PRUEBA) return;
   if (!CLIENT_ID || !sync.conectado()) {
@@ -270,9 +270,8 @@ async function sincronizar(forzar = false) {
       await db.reemplazar(tUnidas, sUnidas);
       await db.fusionarImagenes(iUnidas);
     }
-    if (firmaUnida !== sync.firma(remoto.tareas, remoto.sesiones, remoto.imagenes || [])) {
-      await sync.escribir({ app: 'app-tareas', version: 1, actualizado: Date.now(), tareas: tUnidas, sesiones: sUnidas, imagenes: iUnidas });
-    }
+    sync.confirmar(); // lo traído ya quedó guardado acá
+    await sync.escribir({ tareas: tUnidas, sesiones: sUnidas, imagenes: iUnidas }); // sube solo lo que cambió
     firmaSubida = firmaUnida;
     estadoSync.fase = 'ok';
     estadoSync.ultima = Date.now();
@@ -286,11 +285,12 @@ async function sincronizar(forzar = false) {
   }
 }
 
-// Sube a Drive las imágenes nuevas y borra de Drive las eliminadas. Devuelve la lista (sin archivos) actualizada.
+// Sube a la nube las imágenes nuevas (y las que solo estaban en Drive) y borra las eliminadas.
+// Devuelve la lista (sin archivos) actualizada.
 async function subirImagenesPendientes() {
   for (const r of await db.todasLasImagenes()) {
-    if (!r.borrada && r.blob && !r.driveId) {
-      const driveId = await sync.subirImagen(r.blob, r.nombre);
+    if (!r.borrada && r.blob && !sync.idValido(r.driveId)) {
+      const driveId = await sync.subirImagen(r.blob, r.nombre, r.id);
       await db.cambiarImagen(r.id, { driveId, actualizada: Date.now() });
     } else if (r.borrada && r.driveId) {
       await sync.borrarArchivo(r.driveId);
@@ -300,7 +300,7 @@ async function subirImagenesPendientes() {
   return db.metaImagenes();
 }
 
-// Después de cada cambio se sube a Drive (con una pequeña espera para agrupar cambios seguidos).
+// Después de cada cambio se sube a la nube (con una pequeña espera para agrupar cambios seguidos).
 function programarSubida() {
   if (!CLIENT_ID || !sync.conectado()) return;
   clearTimeout(programarSubida.t);
@@ -3107,17 +3107,12 @@ const acciones = {
     avisoDeshacer(quitar ? 'Compromiso de hoy quitado' : activar ? `Disponible desde el ${fechaDesde(t.desde)}: la activé y la planifiqué` : 'Comprometida para hoy');
   },
   conectarDrive: () => {
-    if (!CLIENT_ID) return aviso('Falta el ID de cliente de Google en config.js');
     if (sync.conectado()) return sincronizar(true);
-    if (!sync.listo()) return aviso('Cargando Google… probá de nuevo en un segundo');
+    if (!sync.listo()) return aviso('Cargando… probá de nuevo en un segundo');
     estadoSync.fase = 'conectando';
     pintarSync();
-    // La ventana de Google se abre directamente desde el clic (si no, el navegador la bloquea).
-    sync
-      .conectar()
-      .then(() => sincronizar(true))
-      .then(() => aviso('Conectado con Google Drive'))
-      .catch(() => { estadoSync.fase = sync.conectadoAntes() ? 'reconectar' : 'apagado'; pintarSync(); });
+    // Se va a la página de GitHub; al volver, la sesión queda abierta y se sincroniza sola.
+    sync.conectar().catch(() => { estadoSync.fase = sync.conectadoAntes() ? 'reconectar' : 'apagado'; pintarSync(); aviso('No se pudo abrir el inicio de sesión'); });
   },
   dia: ({ v }) => irADia(v),
   recopiarPrueba: async () => { await db.prepararPrueba(true); await render(); aviso('Copia de prueba renovada con tus datos reales'); },
@@ -3705,7 +3700,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------- Imágenes en las tareas (solo en la compu) ----------
-// Se arrastran archivos de imagen sobre una tarea. Se guardan en el navegador y, con Drive conectado, también en Drive.
+// Se arrastran archivos de imagen sobre una tarea. Se guardan en el navegador y, con la sesión abierta, también en la nube.
 
 const esArchivos = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
 const destinoImagen = (e) => e.target.closest?.('.item[data-drag-id]:not(.evento)');
@@ -3765,10 +3760,10 @@ function teclasVisor(e) {
   }
 }
 
-// Si una imagen se agregó en otro navegador, se baja de Drive la primera vez que se ve.
+// Si una imagen se agregó en otro navegador, se baja de la nube la primera vez que se ve.
 async function blobDe(im) {
   if (im.blob) return im.blob;
-  if (!im.driveId || !sync.conectado()) return null;
+  if (!sync.idValido(im.driveId) || !sync.conectado()) return null;
   try {
     const blob = await sync.bajarImagen(im.driveId);
     await db.guardarBlob(im.id, blob);
@@ -3805,7 +3800,7 @@ async function abrirVisor(tareaId, posicion = 0) {
     const fig = el.querySelector(`[data-foto="${im.id}"]`);
     if (!fig) return;
     fig.classList.remove('cargando');
-    if (!blob) { fig.querySelector('.visor-espera').textContent = sync.conectado() ? 'No se pudo bajar de Drive' : 'Conectá Drive para verla'; return; }
+    if (!blob) { fig.querySelector('.visor-espera').textContent = sync.conectado() ? 'No se pudo bajar la imagen' : 'Entrá con GitHub para verla'; return; }
     const url = URL.createObjectURL(blob);
     urlsVisor.push(url);
     fig.querySelector('.visor-espera').outerHTML = `<img src="${url}" alt="Imagen ${i + 1} de ${imgs.length}" />`;
