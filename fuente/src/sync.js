@@ -195,7 +195,7 @@ export async function borrarArchivo(ref) {
 // Firma barata para saber si dos conjuntos de datos son iguales sin compararlos enteros.
 export function firma(tareas = [], sesiones = [], imagenes = []) {
   const t = tareas.map((x) => `${x.id}:${x.actualizada || 0}`).sort().join('|');
-  const s = sesiones.map((x) => x.id).sort().join('|');
+  const s = sesiones.map((x) => `${x.id}:${x.actualizada || 0}`).sort().join('|');
   const i = imagenes.map((x) => `${x.id}:${x.actualizada || 0}`).sort().join('|');
   return `${t}#${s}#${i}`;
 }

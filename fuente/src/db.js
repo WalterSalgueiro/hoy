@@ -247,10 +247,15 @@ export function reactivarTarea(id) {
 // ---------- Sesiones (bitácora) ----------
 
 export async function guardarSesion({ tareaId, inicio, fin, hecho, proximo }) {
-  const sesion = { id: nuevoId(), tareaId, inicio, fin, hecho: hecho.trim(), proximo: proximo.trim() };
+  const sesion = { id: nuevoId(), tareaId, inicio, fin, hecho: (hecho || '').trim(), proximo: (proximo || '').trim(), actualizada: Date.now() };
   await db.sesiones.add(sesion);
   await guardarTarea(tareaId, {});
   return sesion;
+}
+
+// Corregir un tramo de trabajo (inicio, fin) o borrarlo. Lo borrado queda marcado, para que no vuelva desde la nube.
+export async function cambiarSesion(id, cambios) {
+  await db.sesiones.update(id, { ...cambios, actualizada: Date.now() });
 }
 
 export const sesionesDe = (tareaIds) => db.sesiones.where('tareaId').anyOf(tareaIds).toArray();

@@ -396,3 +396,19 @@ button.cuenta.toca { font: inherit; font-size: 0.74rem; cursor: pointer; backgro
 button.cuenta.toca::after { content: '▾'; margin-left: 3px; font-size: 0.6rem; opacity: 0.8; }
 .ec-sub { margin: 6px 0 0; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--suave); }
 body:has(#hoja-en-curso, #hoja-horario) .aviso-movil { display: none; }
+
+/* ---------- Tiempo trabajado: avances, ficha, menú en curso ---------- */
+.hora-avance { color: var(--acento); border-right-color: var(--borde) !important; }
+.hora-avance b { font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+.hora-avance small { color: var(--suave); font-size: 0.66rem; }
+.lista.diario > .tarea.avance { opacity: 0.72; cursor: pointer; }
+.lista.diario > .tarea.avance .texto { padding-left: 6px; }
+.fi-tramos { display: flex; flex-direction: column; gap: 6px; }
+.fi-tramo { display: flex; align-items: center; gap: 6px; }
+.fi-tramo input[type="time"] { font: inherit; color: inherit; background: var(--fondo); border: 1px solid var(--borde); border-radius: 8px; padding: 6px; color-scheme: dark; }
+.fi-dur { flex: 1; color: var(--suave); font-size: 0.85rem; }
+.fi-chips-etq { align-self: center; color: var(--suave); font-size: 0.8rem; }
+.ec-registrar { display: flex; align-items: center; gap: 8px; font-size: 0.86rem; padding: 4px 2px; }
+.ec-registrar input { width: 18px; height: 18px; accent-color: var(--acento); }
+button.cuenta.demas { color: #f0b45a !important; border-color: #f0b45a !important; }
+.medio { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; background: linear-gradient(90deg, currentColor 50%, transparent 50%); margin-right: 4px; vertical-align: -1px; box-sizing: content-box; }

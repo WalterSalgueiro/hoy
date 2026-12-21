@@ -1198,3 +1198,19 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .item:has(.sin-hora[data-a="horario"]) .acciones-item .ico-horario { display: none; }
 .atr-acciones .atr-hora { color: var(--suave); border-style: dashed; }
 .atr-acciones .atr-hora:hover { color: var(--acento); border-color: var(--acento); }
+
+/* ---------- Tiempo trabajado: ficha, avances en Hecho hoy, sesión ---------- */
+.fi-tiempo { margin-top: 10px; border-top: 1px solid var(--borde); padding-top: 8px; display: flex; flex-direction: column; gap: 5px; }
+.fi-tiempo-tit { margin: 0; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--suave); }
+.fi-tramo { display: flex; align-items: center; gap: 6px; font-size: 0.82rem; }
+.fi-tramo input[type="time"] { font: inherit; color: inherit; background: var(--fondo); border: 1px solid var(--borde); border-radius: 6px; padding: 2px 4px; color-scheme: dark; }
+.fi-tramo span { color: var(--suave); margin-left: 4px; flex: 1; }
+.fi-sumar-tiempo { display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--suave); }
+.fi-sumar-tiempo button { padding: 2px 8px; border-radius: 6px; border: 1px dashed var(--borde); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.fi-sumar-tiempo button:hover { color: var(--acento); border-color: var(--acento); }
+.fila-hecha.avance { opacity: 0.85; }
+.fila-hecha.avance .item-texto { text-decoration: none !important; }
+.hecha-avance { width: 18px; text-align: center; color: var(--acento); font-size: 0.95rem; flex-shrink: 0; }
+.sesion-atras { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--suave); font-size: 0.85rem; }
+.chip-atras { padding: 2px 8px; border-radius: 6px; border: 1px solid var(--borde); background: transparent; color: inherit; cursor: pointer; }
+.medio { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; background: linear-gradient(90deg, currentColor 50%, transparent 50%); margin-right: 4px; vertical-align: -1px; box-sizing: content-box; }

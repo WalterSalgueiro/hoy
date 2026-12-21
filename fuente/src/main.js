@@ -68,6 +68,25 @@ function aviso(texto) {
   aviso.t = setTimeout(() => el.classList.remove('visible'), 2600);
 }
 
+// Una sesión olvidada abierta se cierra sola a las 3 horas o a la medianoche del día en que empezó.
+const TOPE_SESION = 3 * 60 * 60 * 1000;
+function limiteSesion(sa) {
+  const finDia = new Date(sa.inicio); finDia.setHours(23, 59, 59, 0);
+  return Math.min(sa.inicio + TOPE_SESION, finDia.getTime());
+}
+async function revisarSesionOlvidada() {
+  const sa = datos.sesionActiva;
+  if (!sa || Date.now() <= limiteSesion(sa)) return;
+  const fin = limiteSesion(sa);
+  await db.guardarSesion({ tareaId: sa.tareaId, inicio: sa.inicio, fin, hecho: '', proximo: '' });
+  await db.guardarAjuste('sesionActiva', null);
+  datos.sesionActiva = null;
+  datos.sesiones = (await db.todasLasSesiones()).filter((x) => !x.borrada);
+  const t = datos.tareas.find((x) => x.id === sa.tareaId);
+  setTimeout(() => aviso(`La sesión de "${t?.titulo || 'una tarea'}" quedó abierta y se cerró sola a las ${horaDe(fin)}. Podés ajustarla en su ficha (📝).`), 600);
+}
+setInterval(async () => { if (datos.sesionActiva && Date.now() > limiteSesion(datos.sesionActiva)) { await revisarSesionOlvidada(); render(); } }, 60_000);
+
 async function cargar() {
   await db.asegurarSueltas();
   const [tareas, sesiones, costos, sesionActiva, horaFija, bannerDescartado] = await Promise.all([
@@ -78,7 +97,8 @@ async function cargar() {
     db.leerAjuste('horaFija', '20:00'),
     db.leerAjuste('bannerDescartado'),
   ]);
-  datos = { tareas, sesiones, costos, sesionActiva, horaFija, bannerDescartado, imagenes: await db.conteoImagenes() };
+  datos = { tareas, sesiones: sesiones.filter((s) => !s.borrada), costos, sesionActiva, horaFija, bannerDescartado, imagenes: await db.conteoImagenes() };
+  await revisarSesionOlvidada();
 }
 
 async function render() {
@@ -1640,6 +1660,7 @@ async function abrirFicha(id, ancla) {
     <textarea class="fi-notas" placeholder="Notas… (podés pegar texto o imágenes con Ctrl+V)" aria-label="Notas"></textarea>
     <div class="fi-links"></div>
     <div class="fi-imgs"></div>
+    ${E.esEvento(t) ? '' : '<div class="fi-tiempo"></div>'}
     <p class="sd-ayuda chica">Se guarda solo. Ctrl+V con una imagen la agrega a la tarea.</p>`;
   el.querySelector('.fi-tit').textContent = t.titulo;
   const ta = el.querySelector('.fi-notas');
@@ -1662,8 +1683,42 @@ async function abrirFicha(id, ancla) {
   ta.dispatchEvent(new Event('input'));
   clearTimeout(temporizador); temporizador = null;
   await pintarImagenesFicha(id);
+  pintarTiempoFicha(id);
+  el.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-sumar-tiempo], [data-borrar-ses]');
+    if (!b) return;
+    if (b.dataset.sumarTiempo) {
+      const fin = Date.now();
+      await db.guardarSesion({ tareaId: id, inicio: fin - Number(b.dataset.sumarTiempo) * 60000, fin, hecho: '', proximo: '' });
+    } else await db.cambiarSesion(b.dataset.borrarSes, { borrada: true });
+    await cargar(); await render(); pintarTiempoFicha(id);
+  });
+  el.addEventListener('change', async (e) => {
+    const c = e.target.closest('[data-ses]');
+    if (!c) return;
+    const x = datos.sesiones.find((y) => y.id === c.dataset.ses);
+    if (!x || !c.value) return pintarTiempoFicha(id);
+    const [hh, mm] = c.value.split(':').map(Number);
+    const base = new Date(x.inicio); base.setHours(hh, mm, 0, 0);
+    const cambios = c.dataset.campo === 'inicio' ? { inicio: base.getTime() } : { fin: base.getTime() };
+    const ini = cambios.inicio ?? x.inicio, fin = cambios.fin ?? x.fin;
+    if (fin <= ini) { aviso('El fin tiene que ser después del inicio'); return pintarTiempoFicha(id); }
+    await db.cambiarSesion(x.id, cambios);
+    await cargar(); await render(); pintarTiempoFicha(id);
+  });
   ta.focus();
   ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+// Ficha: los tramos trabajados hoy, para ajustarlos o borrarlos, y botones para sumar tiempo a mano.
+function pintarTiempoFicha(id) {
+  const caja = document.querySelector(`.ficha[data-tarea="${CSS.escape(id)}"] .fi-tiempo`);
+  if (!caja) return;
+  const desde = new Date(); desde.setHours(0, 0, 0, 0);
+  const tramos = datos.sesiones.filter((x) => x.tareaId === id && !x.borrada && x.fin >= desde.getTime()).sort((a, b) => a.inicio - b.inicio);
+  const total = tramos.reduce((acc, x) => acc + (x.fin - x.inicio), 0);
+  caja.innerHTML = `<p class="fi-tiempo-tit">Tiempo trabajado hoy${total ? ` · ${esc(minutosTexto(total))}` : ''}</p>
+    ${tramos.map((x) => `<div class="fi-tramo"><input type="time" data-ses="${x.id}" data-campo="inicio" value="${horaDe(x.inicio)}" aria-label="Inicio" />–<input type="time" data-ses="${x.id}" data-campo="fin" value="${horaDe(x.fin)}" aria-label="Fin" /><span>${esc(minutosTexto(x.fin - x.inicio))}</span><button type="button" class="ico" data-borrar-ses="${x.id}" title="Borrar este tramo" aria-label="Borrar este tramo">×</button></div>`).join('')}
+    <div class="fi-sumar-tiempo">${[15, 30, 60].map((m) => `<button type="button" data-sumar-tiempo="${m}">+${m < 60 ? `${m}′` : '1 h'}</button>`).join('')}<span>trabajados</span></div>`;
 }
 async function pintarImagenesFicha(id) {
   const caja = document.querySelector(`.ficha[data-tarea="${CSS.escape(id)}"] .fi-imgs`);
@@ -1760,6 +1815,15 @@ function colorHecha(t, idx) {
 
 function filaHecha(e, idx, { panorama = false } = {}) {
   const { t } = e;
+  if (e.tipo === 'avance') {
+    const anc = L.ancestros(t, idx).filter((a) => !a.sistema);
+    return `<div class="item hecha fila-hecha avance" title="Avance: ${esc(minutosTexto(e.s.fin - e.s.inicio))} trabajados">
+        <span class="hecha-avance" aria-label="Avance"><i class="medio"></i></span>
+        <span class="item-texto">${esc(t.titulo)}</span>
+        <span class="punto-obj" style="background:${colorHecha(t, idx)}" title="${esc(anc.map((a) => a.titulo).join(' › ') || 'Suelta')}"></span>
+        <span class="hecha-hora">${horaDe(e.s.inicio)}–${horaDe(e.s.fin)} · ${esc(minutosTexto(e.s.fin - e.s.inicio))}</span>
+      </div>`;
+  }
   const hora = e.cuando ? horaDe(e.cuando) : '';
   const caja = e.tipo === 'logro'
     ? `<span class="hecha-logro" title="Objetivo logrado">${ICONO.logro}</span>`
@@ -1779,11 +1843,23 @@ function filaHecha(e, idx, { panorama = false } = {}) {
     </div>`;
 }
 
+// Tramos trabajados hoy (cronómetro o sesión) que no terminaron la tarea: se ven como avances ◐.
+function avancesDeHoy() {
+  const desde = new Date(); desde.setHours(0, 0, 0, 0);
+  return datos.sesiones
+    .filter((x) => !x.borrada && x.fin >= desde.getTime())
+    .map((x) => ({ x, t: porId(x.tareaId) }))
+    .filter(({ x, t }) => t && !(t.estado === 'completada' && t.completada && x.fin >= t.completada - 60000))
+    .map(({ x, t }) => ({ tipo: 'avance', t, s: x, cuando: x.fin, dia: L.hoyISO() }));
+}
+const minutosTexto = (ms) => L.formatoMinutos(Math.max(1, Math.round(ms / 60000)));
+
 function marcoHecho(idx) {
-  const hoy = hechasEntradas(idx).filter((e) => e.dia === L.hoyISO());
+  const terminadas = hechasEntradas(idx).filter((e) => e.dia === L.hoyISO());
+  const hoy = [...terminadas, ...avancesDeHoy()].sort((a, b) => (b.tipo === 'logro') - (a.tipo === 'logro') || b.cuando - a.cuando);
   return `<section class="columna columna-hecho">
       <div class="hecho-cab">
-        <h2 class="titulo-zona">${ICONO.check} Hecho hoy${hoy.length ? ` <span class="contador">${hoy.length}</span>` : ''}</h2>
+        <h2 class="titulo-zona">${ICONO.check} Hecho hoy${terminadas.length ? ` <span class="contador">${terminadas.length}</span>` : ''}</h2>
         <button type="button" class="boton-panorama" data-a="abrirPanorama" title="Ver todo lo completado" aria-label="Ver todo lo completado">${ICONO_AMPLIAR}</button>
       </div>
       <div class="items hecho-lista" data-vacio="Todavía nada hoy.">${hoy.map((e) => filaHecha(e, idx)).join('')}</div>
@@ -2723,6 +2799,7 @@ function vistaSesion() {
       <h2>${esc(t.titulo)}</h2>
       ${ult ? `<p class="proximo">Donde quedaste: ${esc(ult.proximo)}</p>` : ''}
       <p class="reloj">Llevás <span id="reloj">${tiempoSesion()}</span></p>
+      <p class="sesion-atras">¿Empezaste antes? ${[5, 10, 15, 30].map((m) => `<button type="button" class="chip-atras" data-a="atrasarSesion" data-m="${m}">−${m}′</button>`).join('')}</p>
       <form data-form="cerrarSesion" class="formulario">
         <label>¿Qué hiciste?<textarea name="hecho" rows="3" placeholder="Una o dos líneas alcanzan"></textarea></label>
         <label>Próximo paso<input name="proximo" placeholder="Por dónde vas a retomar" /></label>
@@ -3047,6 +3124,13 @@ const acciones = {
     if (!datos.sesionActiva) await db.guardarAjuste('sesionActiva', { tareaId: id, inicio: Date.now() });
     state.vista = 'sesion';
     render();
+  },
+  atrasarSesion: async ({ m }) => {
+    const sa = datos.sesionActiva;
+    if (!sa) return;
+    await db.guardarAjuste('sesionActiva', { ...sa, inicio: sa.inicio - Number(m) * 60000 });
+    await render();
+    aviso(`Sesión desde las ${horaDe(sa.inicio - Number(m) * 60000)}`);
   },
   cancelarSesion: async () => {
     await db.guardarAjuste('sesionActiva', null);

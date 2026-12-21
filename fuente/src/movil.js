@@ -71,6 +71,8 @@ function duracion(ms) {
 let choques = new Map();
 const marcaChoque = (id) => { const o = choques.get(id); return o ? `<span class="marca-choque" title="${esc(A.textoChoque(o))}">⚠</span>` : ''; };
 
+const minAhora = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const aMinHH = (x) => { const [a, b] = x.split(':').map(Number); return a * 60 + b; };
 function listas() {
   const hoy = hoyISO();
   choques = A.superposiciones(A.franjasDelDia(datos.tareas, hoy, E.esEvento));
@@ -108,8 +110,15 @@ function listas() {
     if (t.virtual) { const r = porId.get(t.rutinaId); const ms = t.hecha && r?.hechaA?.[t.fecha]; return ms ? minDe(ms) : (t.hecha ? aMin(t.hora) : aMin(t.horaFin) ?? aMin(t.hora)) ?? 0; }
     return t.completada ? minDe(t.completada) : aMin(t.hora) ?? 0;
   };
-  const diario = [...pasadas.map((t) => ({ t, hecha: false })), ...hechas.map((t) => ({ t, hecha: true }))]
-    .map((x) => ({ ...x, min: cuandoPaso(x.t) }))
+  // Tramos trabajados hoy que no terminaron la tarea (avances ◐).
+  const inicioHoy = new Date(); inicioHoy.setHours(0, 0, 0, 0);
+  const avances = datos.sesiones
+    .filter((x) => !x.borrada && x.fin >= inicioHoy.getTime())
+    .map((x) => ({ x, t: porId.get(x.tareaId) }))
+    .filter(({ x, t }) => t && !E.esEvento(t) && !(t.estado === 'completada' && t.completada && x.fin >= t.completada - 60000))
+    .map(({ x, t }) => ({ t, avance: x, min: minDe(x.fin) }));
+  const diario = [...pasadas.map((t) => ({ t, hecha: false })), ...hechas.map((t) => ({ t, hecha: true })), ...avances]
+    .map((x) => (x.avance ? x : { ...x, min: cuandoPaso(x.t) }))
     .sort((a, b) => a.min - b.min);
   return { pendientes: ordenados, pasadas, atrasadas, hechas, diario, camino };
 }
@@ -117,7 +126,7 @@ function listas() {
 function tiempoHoy(tareaId) {
   const desde = inicioDelDia();
   let total = 0;
-  for (const s of datos.sesiones) if (s.tareaId === tareaId && s.fin >= desde) total += s.fin - Math.max(s.inicio, desde);
+  for (const s of datos.sesiones) if (s.tareaId === tareaId && !s.borrada && s.fin >= desde) total += s.fin - Math.max(s.inicio, desde);
   if (timer && timer.tareaId === tareaId) total += Date.now() - timer.inicio;
   return total;
 }
@@ -193,6 +202,22 @@ function render() {
     return `<div class="hora-cita hora-hecha"><b>✓ ${hhmm(x.min)}</b>${plan ? `<small>plan ${plan}</small>` : ''}${tiempo >= 60000 ? `<small>▶ ${compacto(A.duracionTexto(Math.round(tiempo / 60000)))}</small>` : ''}</div>`;
   };
   const masHora = (t, id) => (avanzada && !t.hora && !t.inicio ? `<button type="button" class="mas-hora" data-a="horario" data-id="${id}" aria-label="Ponerle horario">+ hora</button>` : '');
+  // Avance: un tramo trabajado de una tarea que sigue abierta (o que se terminó más tarde).
+  const filaAvance = (x) => {
+    const { t, avance: v } = x;
+    const hm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    const mins = Math.max(1, Math.round((v.fin - v.inicio) / 60000));
+    const sigue = t.estado === 'completada' ? 'después la terminaste'
+      : t.estado !== 'activa' ? ''
+      : !t.compromiso ? 'sigue sin fecha'
+      : t.compromiso === hoyISO() ? (t.hora ? `sigue a las ${t.hora}` : 'sigue hoy')
+      : t.compromiso === mananaISO() ? 'sigue mañana'
+      : `sigue el ${t.compromiso.split('-').reverse().slice(0, 2).join('/')}`;
+    return `<li class="tarea avance con-hora" data-id="${t.id}" data-a="fichaAvance">
+        <div class="hora-cita hora-avance"><b><i class="medio" aria-label="avance"></i>${hm(v.inicio)}</b><small>${hm(v.fin)}</small></div>
+        <div class="texto"><span class="titulo">${esc(t.titulo)}</span><span class="camino">${compacto(A.duracionTexto(mins))} trabajados${sigue ? ` · ${sigue}` : ''}</span></div>
+      </li>`;
+  };
   const asaHtml = '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>';
   const filaRutina = (o, hecha) => {
     const e = o.hora ? A.estadoHora(o) : null;
@@ -228,7 +253,7 @@ function render() {
           <span class="titulo">${esc(t.titulo)}</span>
           ${camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : ''}
         </div>
-        ${hecha ? '' : marcaChoque(t.id) + (A.estadoHora(t)?.estado === 'atrasada' ? `<button class="ahora-rapido" data-a="moverAhora" data-id="${t.id}" aria-label="Mover a la hora actual">⟳ Ahora</button>` : pastillaHora(t))}
+        ${hecha ? '' : marcaChoque(t.id) + (A.estadoHora(t)?.estado === 'atrasada' && corriendo ? `<button type="button" class="cuenta ahora toca demas" data-a="enCurso" data-id="${t.id}" aria-label="El bloque terminó: extender, más tarde o parar">⏱ +${compacto(A.duracionTexto(Math.max(1, minAhora() - aMinHH(t.horaFin || t.hora))))}</button>` : A.estadoHora(t)?.estado === 'atrasada' ? `<button class="ahora-rapido" data-a="moverAhora" data-id="${t.id}" aria-label="Mover a la hora actual">⟳ Ahora</button>` : pastillaHora(t))}
         ${t.notas?.trim() ? `<button class="chip-nota" data-a="verNotas" data-id="${t.id}" aria-label="Ver notas">📝</button>` : ''}
         ${fotos(t.id).length ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" aria-label="Ver imágenes">${ICONO_IMG}${fotos(t.id).length}</button>` : ''}
         ${hecha ? '' : masHora(t, t.id)}
@@ -268,7 +293,7 @@ function render() {
       ${pendientes.filter((t) => !E.esEvento(t)).length ? `<span class="contador">${pendientes.filter((t) => !E.esEvento(t)).length}</span>` : ''}
       ${conectadoAhora && pendientes.length > 1 ? `<button class="ver-huecos ${verHuecos ? 'on' : ''}" data-a="verHuecos" aria-label="${verHuecos ? 'Ocultar' : 'Mostrar'} huecos libres" aria-pressed="${verHuecos}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="3" width="16" height="5" rx="1.5"/><path d="M4 12h2M9 12h2M14 12h2M19 12h1"/><rect x="4" y="16" width="16" height="5" rx="1.5"/></svg></button><button class="orden-hora ${hz?.desordenado ? 'sugerido' : ''}" data-a="ordenarPorHora" aria-label="Ordenar por hora" title="Ordenar por hora">⇅</button>` : ''}`;
   const cuerpoHoy = `
-    ${diario.length ? `<ul class="lista pasadas diario">${diario.map((x) => fila(x.t, x.hecha ? x : false)).join('')}</ul>` : ''}
+    ${diario.length ? `<ul class="lista pasadas diario">${diario.map((x) => (x.avance ? filaAvance(x) : fila(x.t, x.hecha ? x : false))).join('')}</ul>` : ''}
     ${atrasadas.length ? `<ul class="lista atrasadas">${atrasadas.map((t) => fila(t, false)).join('')}</ul>` : ''}
     ${datos.tareas.length ? (hayCurso ? `<div class="hora-sobre-bloque"><span class="lh-hora" data-hora-actual>${A.horaActual()}</span></div>` : `<div class="linea-hora" aria-label="Hora actual">${lineaHtml}</div>`) : ''}
     <ul class="lista pendientes">${(hz?.arriba ? filaHueco(hz.arriba) : '') + pendientes.map((t, i) => (i === 0 && hayCurso ? conLinea(fila(t, false)) : fila(t, false)) + (hz?.despues.has(i) ? filaHueco(hz.despues.get(i)) : '')).join('') || vacio(hechas.length)}</ul>
@@ -551,11 +576,32 @@ function cambiar(id, cambios) {
   datos.tareas = datos.tareas.map((t) => (t.id === id ? { ...t, ...cambios, actualizada: Date.now() } : t));
 }
 
+// Arranca el cronómetro (o lo arranca "hacia atrás": empecé hace N minutos). Si había otro corriendo, se guarda su tramo.
+function iniciarTimer(id, inicio = Date.now()) {
+  const anterior = timer && timer.tareaId !== id ? tarea(timer.tareaId) : null;
+  detenerTimer();
+  timer = { tareaId: id, inicio };
+  guardarLocal(); render(); sincronizar();
+  if (anterior) avisoMovil(`Pausé "${anterior.titulo}" y arranqué esta`, () => {}, 'OK');
+}
+// Un cronómetro olvidado se para solo a las 3 horas o a la medianoche del día en que arrancó.
+const TOPE_TIMER = 3 * 60 * 60 * 1000;
+function limiteTimer(tm) { const f = new Date(tm.inicio); f.setHours(23, 59, 59, 0); return Math.min(tm.inicio + TOPE_TIMER, f.getTime()); }
+function revisarTimer() {
+  if (!timer || Date.now() <= limiteTimer(timer)) return;
+  const fin = limiteTimer(timer);
+  const id = timer.tareaId;
+  datos.sesiones = [...datos.sesiones, { id: nuevoId(), tareaId: id, inicio: timer.inicio, fin, hecho: '', proximo: '', origen: 'movil', actualizada: Date.now() }];
+  timer = null;
+  guardarLocal(); render(); sincronizar();
+  const hh = new Date(fin);
+  avisoMovil(`El cronómetro de "${tarea(id)?.titulo || 'una tarea'}" se paró solo a las ${String(hh.getHours()).padStart(2, '0')}:${String(hh.getMinutes()).padStart(2, '0')}`, () => abrirFicha(id), 'Ajustar');
+}
 function detenerTimer() {
   if (!timer) return;
   const fin = Date.now();
   if (fin - timer.inicio >= 5000) {
-    datos.sesiones = [...datos.sesiones, { id: nuevoId(), tareaId: timer.tareaId, inicio: timer.inicio, fin, hecho: '', proximo: '', origen: 'movil' }];
+    datos.sesiones = [...datos.sesiones, { id: nuevoId(), tareaId: timer.tareaId, inicio: timer.inicio, fin, hecho: '', proximo: '', origen: 'movil', actualizada: fin }];
   }
   timer = null;
 }
@@ -679,7 +725,7 @@ function eliminarMovil(id) {
   avisoMovil(`Eliminada: ${antes.titulo}`, () => reemplazar(antes));
 }
 app.addEventListener('pointerdown', (e) => {
-  const li = e.target.closest('.lista.pendientes > .tarea, .lista.atrasadas > .tarea, .lista.pasadas > .tarea');
+  const li = e.target.closest('.lista.pendientes > .tarea, .lista.atrasadas > .tarea, .lista.pasadas > .tarea:not(.avance)');
   if (!document.getElementById('fondo-borrar')?.contains(e.target)) { if (!li?.classList.contains('deslizada')) cerrarDeslizado(); }
   if (!li || arrastrando || e.target.closest('.asa, button, input') || (li.dataset.id || '').startsWith('r:')) return;
   deslizando = { li, x: e.clientX, y: e.clientY, dx: 0, activo: false };
@@ -811,13 +857,11 @@ const acciones = {
     sincronizar();
   },
   timer: ({ id }) => {
-    const mismo = timer?.tareaId === id;
-    detenerTimer();
-    if (!mismo) timer = { tareaId: id, inicio: Date.now() };
-    guardarLocal();
-    render();
-    if (mismo) sincronizar(); // al pausar se guarda la sesión
+    if (Date.now() - toqueLargo < 800) return; // fue un toque largo: ya se abrió "empecé hace…"
+    if (timer?.tareaId === id) { detenerTimer(); guardarLocal(); render(); sincronizar(); return; } // al pausar se guarda el tramo
+    iniciarTimer(id);
   },
+  fichaAvance: ({ id }) => abrirFicha(id),
 };
 
 // Títulos largos: se ven en dos renglones; al tocar el título se ve completo (y al volver a tocarlo, se recorta).
@@ -840,7 +884,44 @@ app.addEventListener('click', (e) => {
   if (el) acciones[el.dataset.a]?.(el.dataset);
 });
 
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { ubicarEnLinea = true; sincronizar(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { ubicarEnLinea = true; revisarTimer(); sincronizar(); } });
+setInterval(revisarTimer, 30_000);
+setTimeout(revisarTimer, 1500); // al abrir: si quedó corriendo de más, se para en su límite
+
+// Toque largo en ▶: "empecé hace 5′ · 10′ · 15′ · 30′".
+let toqueLargo = 0;
+let esperaLargo = null;
+app.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('.timer[data-a="timer"]');
+  if (!b || b.classList.contains('on')) return;
+  clearTimeout(esperaLargo);
+  esperaLargo = setTimeout(() => { toqueLargo = Date.now(); abrirEmpeceHace(b.dataset.id); }, 500);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => app.addEventListener(ev, () => clearTimeout(esperaLargo)));
+app.addEventListener('contextmenu', (e) => { if (e.target.closest('.timer')) e.preventDefault(); });
+function abrirEmpeceHace(id) {
+  const t = tarea(id);
+  if (!t) return;
+  navigator.vibrate?.(15);
+  document.getElementById('hoja-empece')?.remove();
+  const el = document.createElement('div');
+  el.id = 'hoja-empece';
+  el.className = 'hoja-fondo';
+  el.innerHTML = `<div class="hoja" role="dialog" aria-label="Empecé antes">
+      <p class="hoja-titulo">Empecé hace…</p>
+      <p class="hoja-de">${esc(t.titulo)}</p>
+      <div class="hh-rapido">${[5, 10, 15, 30].map((m) => `<button type="button" class="hh-chip" data-hace="${m}">${m}′</button>`).join('')}</div>
+      <div class="hoja-pie"><button type="button" data-cerrar>Cancelar</button></div>
+    </div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', (e) => {
+    if (e.target === el || e.target.closest('[data-cerrar]')) return el.remove();
+    const b = e.target.closest('[data-hace]');
+    if (!b) return;
+    el.remove();
+    iniciarTimer(id, Date.now() - Number(b.dataset.hace) * 60000);
+  });
+}
 setInterval(() => { if (!document.hidden && sync.conectado()) sincronizar(); }, 60_000);
 
 // ---------- Imágenes (en la vista avanzada también se agregan y se quitan) ----------
@@ -985,6 +1066,7 @@ function abrirFicha(idFila) {
             <div class="fi-chips"><button type="button" class="hh-chip ${(g.clase || 'tilde') === 'tilde' ? 'on' : ''}" data-clase="tilde">Con tilde</button><button type="button" class="hh-chip ${g.clase === 'bloque' ? 'on' : ''}" data-clase="bloque">Solo bloque</button></div>
             ${rutina ? '' : '<div class="hoja-pie"><button type="button" data-cancelar-regla>Cancelar</button><button type="button" class="primario" data-hacer-rutina>Convertir en rutina</button></div>'}
           </div>` : ''}
+        ${evento || rutina ? '' : tiempoFicha(id)}
         <p class="fi-sub">Notas</p>
         <textarea class="fi-notas" name="notas" rows="4" placeholder="Anotá lo que haga falta (links, detalles, próximos pasos)…"></textarea>
         ${evento ? '' : `<p class="fi-sub">Imágenes${fs.length ? ` · ${fs.length}` : ''}</p>
@@ -1083,6 +1165,17 @@ function abrirFicha(idFila) {
       borradorRegla = null; verRegla = true;
       return guardar({ estado: 'rutina', regla: g, compromiso: null, padreId: t.padreId || 'sueltas' }, 'Ahora es una rutina 🔁');
     }
+    if (b.dataset.sumarTiempo) {
+      const fin = Date.now();
+      datos.sesiones = [...datos.sesiones, { id: nuevoId(), tareaId: id, inicio: fin - Number(b.dataset.sumarTiempo) * 60000, fin, hecho: '', proximo: '', origen: 'movil', actualizada: fin }];
+      guardarYSubir(); return dibujar();
+    }
+    if (b.dataset.borrarSes) {
+      const sid = b.dataset.borrarSes;
+      const marcar = (borrada) => { datos.sesiones = datos.sesiones.map((x) => (x.id === sid ? { ...x, borrada, actualizada: Date.now() } : x)); guardarYSubir(); if (el.isConnected) dibujar(); };
+      marcar(true);
+      return avisoMovil('Tramo borrado', () => marcar(false));
+    }
     if (b.dataset.quitarFoto) {
       const fid = b.dataset.quitarFoto;
       const marcar = (borrada) => { datos.imagenes = (datos.imagenes || []).map((m) => (m.id === fid ? { ...m, borrada, actualizada: Date.now() } : m)); guardarYSubir(); if (el.isConnected) dibujar(); };
@@ -1114,6 +1207,16 @@ function abrirFicha(idFila) {
       if (v !== t.titulo) guardar({ titulo: v }, 'Título cambiado');
     } else if (c.name === 'hasta' || c.name === 'desde') guardar({ [c.name]: c.value || null });
     else if (c.name === 'cada' || c.name === 'diaMes') cambiarRegla({});
+    else if (c.dataset.ses) {
+      const x = datos.sesiones.find((y) => y.id === c.dataset.ses);
+      if (!x || !c.value) return dibujar();
+      const [hh, mm] = c.value.split(':').map(Number);
+      const base = new Date(x.inicio); base.setHours(hh, mm, 0, 0);
+      const nuevo = c.dataset.campo === 'inicio' ? { inicio: base.getTime() } : { fin: base.getTime() };
+      if ((nuevo.fin ?? x.fin) <= (nuevo.inicio ?? x.inicio)) { avisoMovil('El fin tiene que ser después del inicio', () => {}, 'OK'); return dibujar(); }
+      datos.sesiones = datos.sesiones.map((y) => (y.id === x.id ? { ...y, ...nuevo, actualizada: Date.now() } : y));
+      guardarYSubir(); dibujar();
+    }
     else if ('sumarFoto' in c.dataset && c.files?.length) {
       if (!sync.conectado()) return avisoMovil('Entrá con GitHub para agregar imágenes', () => {}, 'OK');
       const archivos = [...c.files];
@@ -1136,6 +1239,23 @@ function abrirFicha(idFila) {
     }
   });
   dibujar();
+}
+
+// Ficha: tramos trabajados hoy (ajustar o borrar) y sumar tiempo a mano.
+function tramosDeHoy(id) {
+  const desde = new Date(); desde.setHours(0, 0, 0, 0);
+  return datos.sesiones.filter((x) => x.tareaId === id && !x.borrada && x.fin >= desde.getTime()).sort((a, b) => a.inicio - b.inicio);
+}
+function tiempoFicha(id) {
+  const hm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const tramos = tramosDeHoy(id);
+  const total = tramos.reduce((a, x) => a + (x.fin - x.inicio), 0);
+  const corre = timer?.tareaId === id;
+  return `<p class="fi-sub">Tiempo trabajado hoy${total ? ` · ${compacto(A.duracionTexto(Math.max(1, Math.round(total / 60000))))}` : ''}${corre ? ' · ▶ corriendo' : ''}</p>
+    <div class="fi-tramos">
+      ${tramos.map((x) => `<div class="fi-tramo"><input type="time" data-ses="${x.id}" data-campo="inicio" value="${hm(x.inicio)}" aria-label="Inicio" /><span>–</span><input type="time" data-ses="${x.id}" data-campo="fin" value="${hm(x.fin)}" aria-label="Fin" /><span class="fi-dur">${compacto(A.duracionTexto(Math.max(1, Math.round((x.fin - x.inicio) / 60000))))}</span><button type="button" class="fi-x" data-borrar-ses="${x.id}" aria-label="Borrar este tramo">×</button></div>`).join('')}
+      <div class="fi-chips">${[15, 30, 60].map((m) => `<button type="button" class="hh-chip" data-sumar-tiempo="${m}">+${m < 60 ? `${m}′` : '1 h'}</button>`).join('')}<span class="fi-chips-etq">trabajados</span></div>
+    </div>`;
 }
 
 function ajustarAlto(ta) { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight}px`; }
@@ -1165,7 +1285,11 @@ function abrirEnCurso(id) {
   const d = new Date();
   const ahora = d.getHours() * 60 + d.getMinutes();
   const finMin = h.fin ? aM(h.fin) : Math.max(aM(h.ini), ahora);
-  const falta = Math.max(15, finMin - ahora); // lo que queda del bloque (mínimo 15′)
+  const falta = finMin > ahora ? Math.max(15, finMin - ahora) : 30; // lo que queda del bloque (mínimo 15′; si ya terminó, 30′)
+  const corre = timer?.tareaId === id;
+  // Sin cronómetro, se ofrece registrar como trabajado el bloque desde su inicio hasta ahora.
+  const registrable = !corre && h.tipo === 'tarea' && aM(h.ini) < ahora;
+  const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   const txt = (m) => (m < 60 ? `${m}′` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`);
   const el = document.createElement('div');
   el.id = 'hoja-en-curso';
@@ -1176,12 +1300,22 @@ function abrirEnCurso(id) {
       <p class="ec-sub">Sigo ahora: extender el bloque</p>
       <div class="hh-rapido">${[15, 30, 60].map((m) => `<button type="button" class="hh-chip" data-extender="${m}">+${m < 60 ? `${m}′` : '1 h'}</button>`).join('')}</div>
       <p class="ec-sub">Lo retomo más tarde · ${txt(falta)} que faltan</p>
+      ${registrable ? `<label class="ec-registrar"><input type="checkbox" name="registrar" checked /> Registrar ${h.ini}–${hhmm(ahora)} como trabajado</label>` : ''}
       <button type="button" class="hh-hueco" data-despues><span>⤓ Próximo hueco</span><small>al siguiente espacio libre del día</small></button>
       <button type="button" class="hh-hueco" data-elegir><span>🕑 Elegir hora</span><small>hoy u otro día</small></button>
-      <div class="hoja-pie"><button type="button" data-cerrar>Cancelar</button></div>
+      <div class="hoja-pie">${corre ? '<button type="button" data-parar>■ Parar cronómetro</button>' : ''}<button type="button" data-cerrar>Cancelar</button></div>
     </div>`;
   document.body.appendChild(el);
   const cerrar = () => el.remove();
+  // Al dejarla para más tarde: se cierra el tramo del cronómetro, o se registra el bloque trabajado.
+  const cerrarTramo = () => {
+    if (corre) { detenerTimer(); return; }
+    if (registrable && el.querySelector('[name="registrar"]')?.checked) {
+      const base = new Date(); base.setHours(Math.floor(aM(h.ini) / 60), aM(h.ini) % 60, 0, 0);
+      const fin = Date.now();
+      if (fin - base.getTime() >= 60000) datos.sesiones = [...datos.sesiones, { id: nuevoId(), tareaId: id, inicio: base.getTime(), fin, hecho: '', proximo: '', origen: 'movil', actualizada: fin }];
+    }
+  };
   el.addEventListener('click', (e) => {
     if (e.target === el || e.target.closest('[data-cerrar]')) return cerrar();
     const b = e.target.closest('button');
@@ -1191,14 +1325,17 @@ function abrirEnCurso(id) {
       cerrar();
       return guardarHorario(h, { fecha: h.fecha, ini: h.ini, fin: sumarMin('00:00', nuevoFin) });
     }
+    if ('parar' in b.dataset) { cerrar(); detenerTimer(); guardarLocal(); render(); sincronizar(); return; }
     if ('despues' in b.dataset) {
       // Se busca desde dentro de 15′ como mínimo, para que "más tarde" no la deje donde está.
       const ini = proximoHueco(h, hoyISO(), falta, Math.max(ahora + 15, finMin));
+      cerrarTramo();
       cerrar();
-      if (!ini) return avisoMovil('No queda un hueco libre hoy: elegí la hora', () => abrirHorario(id), 'Elegir');
+      if (!ini) { guardarLocal(); render(); sincronizar(); return avisoMovil('No queda un hueco libre hoy: elegí la hora', () => abrirHorario(id), 'Elegir'); }
       return guardarHorario(h, { fecha: hoyISO(), ini, fin: sumarMin(ini, falta) });
     }
     if ('elegir' in b.dataset) {
+      cerrarTramo(); guardarLocal(); render(); sincronizar();
       cerrar();
       abrirHorario(id);
       const hoja = document.querySelector('#hoja-horario');
