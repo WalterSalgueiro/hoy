@@ -747,7 +747,7 @@ const acciones = {
     render();
     scrollTo(0, 0);
   },
-  diagnostico: () => { const d = diagnostico(); avisoMovil(`Ancho ${d.ancho} · pantalla ${d.pantalla} · x${d.dpr} · escala ${d.escala} · zoom ${d.zoom}${d.instalada ? ' · app' : ''}`, () => {}, 'OK'); },
+  diagnostico: () => { const d = diagnostico(); avisoMovil(`Cuenta: ${sync.usuario() || 'sin sesión'} · ${datos.tareas.length} registros · ancho ${d.ancho}${d.zoom !== '1' ? ` · zoom ${d.zoom}` : ''}${d.instalada ? ' · app' : ''}`, () => {}, 'OK'); },
   cambiarVista: () => {
     avanzada = !avanzada;
     try { localStorage.setItem('vistaMovil', avanzada ? 'avanzada' : 'simple'); } catch {}
