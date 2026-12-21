@@ -388,3 +388,11 @@ body.con-pestanas .aviso-movil { bottom: calc(84px + env(safe-area-inset-bottom)
 .lista.diario > .tarea.hecha { opacity: 0.62; }
 .lista.diario > .tarea.hecha .titulo { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--suave) 70%, transparent); }
 .hora-cita.hora-hecha { border-right-color: var(--borde); }
+
+/* ---------- Vista avanzada: "+ hora" en filas sin hora · tarea en curso ---------- */
+.mas-hora { flex-shrink: 0; padding: 3px 8px; border-radius: 8px; border: 1px dashed var(--borde); background: transparent; color: var(--suave); font: inherit; font-size: 0.72rem; white-space: nowrap; opacity: 0.8; }
+.mas-hora:active { color: var(--acento); border-color: var(--acento); }
+button.cuenta.toca { font: inherit; font-size: 0.74rem; cursor: pointer; background-color: transparent; -webkit-appearance: none; appearance: none; }
+button.cuenta.toca::after { content: '▾'; margin-left: 3px; font-size: 0.6rem; opacity: 0.8; }
+.ec-sub { margin: 6px 0 0; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--suave); }
+body:has(#hoja-en-curso, #hoja-horario) .aviso-movil { display: none; }

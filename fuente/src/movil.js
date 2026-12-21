@@ -171,7 +171,7 @@ function render() {
     return `<li class="tarea evento info ${termino ? 'terminada' : ''} ${t.inicio ? 'con-hora-col' : ''}${curso}" data-id="${t.id}">
         ${t.inicio ? `<div class="hora-cita hora-info-col" data-a="horario" data-id="${t.id}">${colHora(t.inicio, t.fin)}</div>` : '<svg class="ico-info" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>'}
         <span class="titulo">${esc(t.titulo)}</span>
-        ${marcaChoque(t.id)}${pastilla}
+        ${marcaChoque(t.id)}${pastilla}${masHora(t, t.id)}
         ${asa}
       </li>`;
   };
@@ -183,6 +183,7 @@ function render() {
   };
   const pastillaHora = (t) => {
     const e = t.hora && A.estadoHora(t);
+    if (e && e.texto && e.estado === 'curso' && !t.virtual) return `<button type="button" class="cuenta ahora toca" data-a="enCurso" data-id="${t.id}" data-cuenta-hora="${t.id}" aria-label="Extender o seguir más tarde"><span class="punto" aria-label="en curso"></span>${compacto(e.texto.replace(/^quedan /, ''))}</button>`;
     return e && e.texto ? `<span class="cuenta ${e.estado === 'curso' ? 'ahora' : e.estado}" data-cuenta-hora="${t.id}">${e.estado === 'curso' ? `<span class="punto" aria-label="en curso"></span>${compacto(e.texto.replace(/^quedan /, ''))}` : compacto(e.texto.replace('atrasada ', '+').replace(/^en /, ''))}</span>` : '';
   };
   const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
@@ -191,6 +192,7 @@ function render() {
     const tiempo = !x.t.virtual ? tiempoHoy(x.t.id) : 0;
     return `<div class="hora-cita hora-hecha"><b>✓ ${hhmm(x.min)}</b>${plan ? `<small>plan ${plan}</small>` : ''}${tiempo >= 60000 ? `<small>▶ ${compacto(A.duracionTexto(Math.round(tiempo / 60000)))}</small>` : ''}</div>`;
   };
+  const masHora = (t, id) => (avanzada && !t.hora && !t.inicio ? `<button type="button" class="mas-hora" data-a="horario" data-id="${id}" aria-label="Ponerle horario">+ hora</button>` : '');
   const asaHtml = '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>';
   const filaRutina = (o, hecha) => {
     const e = o.hora ? A.estadoHora(o) : null;
@@ -199,7 +201,7 @@ function render() {
       return `<li class="tarea rutina-bloque ${e?.estado === 'termino' ? 'terminada' : ''}${curso}" data-id="${o.id}">
           ${bloqueHora(o)}
           <div class="texto"><span class="titulo">🔁 ${esc(o.titulo)}</span>${camino(o) ? `<span class="camino">${esc(camino(o))}</span>` : ''}</div>
-          ${marcaChoque(o.id)}${pastillaHora(o)}
+          ${marcaChoque(o.id)}${pastillaHora(o)}${masHora(o, o.id)}
           ${asaHtml}
         </li>`;
     }
@@ -207,7 +209,7 @@ function render() {
         ${hecha ? colHecha(hecha) : bloqueHora(o)}
         <button class="caja ${hecha ? 'marcada' : ''}" data-a="tildarRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" aria-label="${hecha ? 'Marcar como no hecha' : 'Hecha'}">${hecha ? '✓' : ''}</button>
         <div class="texto"><span class="titulo">${esc(o.titulo)} <span class="mini-rutina">🔁</span></span>${camino(o) ? `<span class="camino">${esc(camino(o))}</span>` : ''}</div>
-        ${hecha ? '' : marcaChoque(o.id) + pastillaHora(o)}
+        ${hecha ? '' : marcaChoque(o.id) + pastillaHora(o) + masHora(o, o.id)}
         ${hecha ? '' : asaHtml}
       </li>`;
   };
@@ -229,6 +231,7 @@ function render() {
         ${hecha ? '' : marcaChoque(t.id) + (A.estadoHora(t)?.estado === 'atrasada' ? `<button class="ahora-rapido" data-a="moverAhora" data-id="${t.id}" aria-label="Mover a la hora actual">⟳ Ahora</button>` : pastillaHora(t))}
         ${t.notas?.trim() ? `<button class="chip-nota" data-a="verNotas" data-id="${t.id}" aria-label="Ver notas">📝</button>` : ''}
         ${fotos(t.id).length ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" aria-label="Ver imágenes">${ICONO_IMG}${fotos(t.id).length}</button>` : ''}
+        ${hecha ? '' : masHora(t, t.id)}
         ${hecha
           ? ''
           : `<button class="timer ${corriendo ? 'on' : ''}" data-a="timer" data-id="${t.id}" aria-label="${corriendo ? 'Pausar' : 'Iniciar'} timer">
@@ -389,12 +392,12 @@ function guardarHorario(h, { fecha, ini, fin, sinFecha = false }) {
 }
 const mananaISO = () => { const d = new Date(); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 // Primer espacio libre del día (desde ahora si es hoy) donde entra la duración, sin pisar bloques ni momentos.
-function proximoHueco(h, dia, dur) {
+function proximoHueco(h, dia, dur, desde = null) {
   const aM = (x) => { const [a, b] = x.split(':').map(Number); return a * 60 + b; };
   const clave = h.tipo === 'rutina' ? `r:${h.id}:${h.fecha}` : h.id;
   const ocupados = A.franjasDelDia(datos.tareas, dia, E.esEvento).filter((f) => f.id !== clave && (f.horaFin || dur > 0)).map((f) => [aM(f.hora), f.horaFin ? aM(f.horaFin) : aM(f.hora) + 1]).sort((a, b) => a[0] - b[0]);
   const d = new Date();
-  let ini = Math.max(360, dia === hoyISO() ? d.getHours() * 60 + d.getMinutes() + 1 : 360);
+  let ini = Math.max(360, dia === hoyISO() ? d.getHours() * 60 + d.getMinutes() + 1 : 360, desde ?? 0);
   for (const [a, b] of ocupados) { if (ini + Math.max(dur, 1) <= a) break; if (b > ini) ini = b; }
   return ini + dur > 1439 ? null : sumarMin('00:00', ini);
 }
@@ -776,6 +779,7 @@ const acciones = {
   verImagenes: ({ id }) => abrirVisor(id),
   verNotas: ({ id }) => verNotas(id),
   horario: ({ id }) => abrirHorario(id),
+  enCurso: ({ id }) => abrirEnCurso(id),
   moverAhora: ({ id }) => {
     const h = horarioDe(id);
     if (!h) return;
@@ -1150,6 +1154,58 @@ function selectorObjetivo(t) {
         ${objetivos.map((o) => `<button type="button" class="fi-op ${o.id === t.padreId ? 'on' : ''}" data-elegir-objetivo="${o.id}">${o.ambito ? '◇ ' : '◎ '}${esc(o.camino)}</button>`).join('')}
       </div>
     </div>`;
+}
+
+// ---------- Tarea en curso: extender el bloque o seguir más tarde ----------
+function abrirEnCurso(id) {
+  const h = horarioDe(id);
+  if (!h || !h.ini) return;
+  document.getElementById('hoja-en-curso')?.remove();
+  const aM = (x) => { const [a, b] = x.split(':').map(Number); return a * 60 + b; };
+  const d = new Date();
+  const ahora = d.getHours() * 60 + d.getMinutes();
+  const finMin = h.fin ? aM(h.fin) : Math.max(aM(h.ini), ahora);
+  const falta = Math.max(15, finMin - ahora); // lo que queda del bloque (mínimo 15′)
+  const txt = (m) => (m < 60 ? `${m}′` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`);
+  const el = document.createElement('div');
+  el.id = 'hoja-en-curso';
+  el.className = 'hoja-fondo';
+  el.innerHTML = `<div class="hoja hoja-en-curso" role="dialog" aria-label="Tarea en curso">
+      <p class="hoja-titulo">En curso</p>
+      <p class="hoja-de">${esc(h.titulo)} · ${h.ini}${h.fin ? `–${h.fin}` : ''}</p>
+      <p class="ec-sub">Sigo ahora: extender el bloque</p>
+      <div class="hh-rapido">${[15, 30, 60].map((m) => `<button type="button" class="hh-chip" data-extender="${m}">+${m < 60 ? `${m}′` : '1 h'}</button>`).join('')}</div>
+      <p class="ec-sub">Lo retomo más tarde · ${txt(falta)} que faltan</p>
+      <button type="button" class="hh-hueco" data-despues><span>⤓ Próximo hueco</span><small>al siguiente espacio libre del día</small></button>
+      <button type="button" class="hh-hueco" data-elegir><span>🕑 Elegir hora</span><small>hoy u otro día</small></button>
+      <div class="hoja-pie"><button type="button" data-cerrar>Cancelar</button></div>
+    </div>`;
+  document.body.appendChild(el);
+  const cerrar = () => el.remove();
+  el.addEventListener('click', (e) => {
+    if (e.target === el || e.target.closest('[data-cerrar]')) return cerrar();
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.extender) {
+      const nuevoFin = Math.min(1439, finMin + Number(b.dataset.extender));
+      cerrar();
+      return guardarHorario(h, { fecha: h.fecha, ini: h.ini, fin: sumarMin('00:00', nuevoFin) });
+    }
+    if ('despues' in b.dataset) {
+      // Se busca desde dentro de 15′ como mínimo, para que "más tarde" no la deje donde está.
+      const ini = proximoHueco(h, hoyISO(), falta, Math.max(ahora + 15, finMin));
+      cerrar();
+      if (!ini) return avisoMovil('No queda un hueco libre hoy: elegí la hora', () => abrirHorario(id), 'Elegir');
+      return guardarHorario(h, { fecha: hoyISO(), ini, fin: sumarMin(ini, falta) });
+    }
+    if ('elegir' in b.dataset) {
+      cerrar();
+      abrirHorario(id);
+      const hoja = document.querySelector('#hoja-horario');
+      const [fi, ff] = [hoja?.querySelector('[name="ini"]'), hoja?.querySelector('[name="fin"]')];
+      if (fi && ff) { fi.value = ''; ff.value = ''; hoja.querySelector('.hoja-de').textContent = `${h.titulo} · faltan ${txt(falta)}`; fi.focus(); }
+    }
+  });
 }
 
 // ---------- A clasificar (vista avanzada) ----------
