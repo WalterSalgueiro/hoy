@@ -362,3 +362,21 @@ body.avanzada .lista > .tarea .texto, body.avanzada .lista > .tarea > .titulo { 
 @media (max-width: 430px) { .cab .estado:not(.conectar):not(.error) { font-size: 0; gap: 0; } .cab .fecha { font-size: 0.8rem; } }
 .hoja-ficha > * { flex-shrink: 0; }
 .aviso-movil { width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; }
+
+/* ---------- Vista avanzada: pestañas y A clasificar ---------- */
+body.con-pestanas #app { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+.pestanas { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: flex; justify-content: center; gap: 4px; padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--borde); }
+.pestanas button { position: relative; flex: 1; max-width: 200px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; border: none; border-radius: 12px; background: transparent; color: var(--suave); font: inherit; font-size: 0.72rem; font-weight: 600; }
+.pestanas button.on { color: var(--acento); background: color-mix(in srgb, var(--acento) 12%, transparent); }
+.pest-num { position: absolute; top: 2px; left: calc(50% + 8px); min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--acento); color: #fff; font-size: 0.68rem; line-height: 18px; text-align: center; }
+.cab-espacio { margin-left: auto; }
+.nueva-idea { display: flex; gap: 8px; margin: 0 0 10px; }
+.nueva-idea .hoja-input { flex: 1; min-width: 0; }
+.nueva-idea button { width: 46px; border-radius: 10px; border: none; background: var(--acento); color: #fff; font-size: 1.4rem; }
+.pista-gestos { margin: 0 0 10px; font-size: 0.74rem; color: var(--suave); text-align: center; }
+.lista.bandeja > .idea { min-height: 54px; padding-left: 14px; }
+.idea .idea-flecha { color: var(--suave); font-size: 1.3rem; padding: 0 6px; }
+.lista.bandeja > .idea.a-hoy { box-shadow: inset 4px 0 0 var(--verde); background: color-mix(in srgb, var(--verde) 14%, var(--panel)); }
+.lista.bandeja > .idea.a-descartar { box-shadow: inset -4px 0 0 var(--alerta); background: color-mix(in srgb, var(--alerta) 14%, var(--panel)); }
+.fi-falta { color: #f5c451; font-style: normal; }
+body.con-pestanas .aviso-movil { bottom: calc(84px + env(safe-area-inset-bottom)); }

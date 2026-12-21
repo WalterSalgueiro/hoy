@@ -37,6 +37,8 @@ const colHora = (ini, fin) => (fin
   : `<b>${ini || '—'}</b><small>momento</small>`);
 const expandidas = new Set(); // títulos largos que se tocaron para verlos completos
 let avanzada = (() => { try { return localStorage.getItem('vistaMovil') === 'avanzada'; } catch { return false; } })();
+let pestana = (() => { try { return localStorage.getItem('pestanaMovil') || 'hoy'; } catch { return 'hoy'; } })(); // vista avanzada: hoy | bandeja
+let borradorIdea = '';
 let verHuecos = (() => { try { return localStorage.getItem('verHuecos') !== '0'; } catch { return true; } })();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const nuevoId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -238,27 +240,49 @@ function render() {
   document.body.classList.toggle('avanzada', avanzada);
   const hora = ultima ? new Date(ultima).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
   const estadoCorto = { inicial: '', conectar: 'Conectar', cargando: '', ok: hora, error: 'Sin conexión' }[estado];
+  const enBandeja = avanzada && pestana === 'bandeja';
+  const ideas = datos.tareas.filter((t) => t.estado === 'sin_clasificar').sort((a, b) => (a.creada || 0) - (b.creada || 0));
+  const focoIdea = document.activeElement?.classList.contains('idea-input');
+  const cabHoy = `
+      ${conectadoAhora ? '<button class="agregar" data-a="agregar" aria-label="Agregar" title="Agregar">+</button>' : ''}
+      ${pendientes.filter((t) => !E.esEvento(t)).length ? `<span class="contador">${pendientes.filter((t) => !E.esEvento(t)).length}</span>` : ''}
+      ${conectadoAhora && pendientes.length > 1 ? `<button class="ver-huecos ${verHuecos ? 'on' : ''}" data-a="verHuecos" aria-label="${verHuecos ? 'Ocultar' : 'Mostrar'} huecos libres" aria-pressed="${verHuecos}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="3" width="16" height="5" rx="1.5"/><path d="M4 12h2M9 12h2M14 12h2M19 12h1"/><rect x="4" y="16" width="16" height="5" rx="1.5"/></svg></button><button class="orden-hora ${hz?.desordenado ? 'sugerido' : ''}" data-a="ordenarPorHora" aria-label="Ordenar por hora" title="Ordenar por hora">⇅</button>` : ''}`;
+  const cuerpoHoy = `
+    ${pasadas.length ? `<ul class="lista pasadas">${pasadas.map((t) => fila(t, false)).join('')}</ul>` : ''}
+    ${atrasadas.length ? `<ul class="lista atrasadas">${atrasadas.map((t) => fila(t, false)).join('')}</ul>` : ''}
+    ${datos.tareas.length ? (hayCurso ? `<div class="hora-sobre-bloque"><span class="lh-hora" data-hora-actual>${A.horaActual()}</span></div>` : `<div class="linea-hora" aria-label="Hora actual">${lineaHtml}</div>`) : ''}
+    <ul class="lista pendientes">${(hz?.arriba ? filaHueco(hz.arriba) : '') + pendientes.map((t, i) => (i === 0 && hayCurso ? conLinea(fila(t, false)) : fila(t, false)) + (hz?.despues.has(i) ? filaHueco(hz.despues.get(i)) : '')).join('') || vacio(hechas.length)}</ul>
+    ${hechas.length ? `<h2 class="sub-titulo">Hechas · ${hechas.length}</h2><ul class="lista hechas">${hechas.map((t) => fila(t, true)).join('')}</ul>` : ''}`;
+  const cuerpoBandeja = `
+    <form class="nueva-idea" data-form="idea"><input class="idea-input hoja-input" name="idea" placeholder="Anotá una idea…" autocomplete="off" enterkeyhint="done" aria-label="Nueva idea" /><button type="submit" class="primario" aria-label="Agregar idea">+</button></form>
+    ${ideas.length ? '<p class="pista-gestos">→ deslizá a la derecha para hoy · ← a la izquierda para descartar · tocá para clasificar</p>' : ''}
+    <ul class="lista bandeja">${ideas.map((t) => `<li class="tarea idea" data-id="${t.id}">
+        <div class="texto"><span class="titulo">${esc(t.titulo)}</span>${t.notas?.trim() ? '<span class="camino">📝 con notas</span>' : ''}</div>
+        <span class="idea-flecha" aria-hidden="true">›</span>
+      </li>`).join('') || '<li class="vacio">No hay ideas por clasificar.<br>Anotá una arriba.</li>'}</ul>`;
+  const barra = avanzada ? `<nav class="pestanas" aria-label="Secciones">
+      <button type="button" class="${enBandeja ? '' : 'on'}" data-a="pestana" data-p="hoy" aria-current="${!enBandeja}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span>Hoy</span></button>
+      <button type="button" class="${enBandeja ? 'on' : ''}" data-a="pestana" data-p="bandeja" aria-current="${enBandeja}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg><span>A clasificar</span>${ideas.length ? `<b class="pest-num">${ideas.length}</b>` : ''}</button>
+    </nav>` : '';
+  document.body.classList.toggle('con-pestanas', avanzada);
   app.innerHTML = `
     ${franjaPrueba()}
     <header class="cab">
-      <h1>Hoy</h1>
-      <span class="fecha">${fechaCorta()}</span>
-      ${conectadoAhora ? '<button class="agregar" data-a="agregar" aria-label="Agregar" title="Agregar">+</button>' : ''}
-      ${pendientes.filter((t) => !E.esEvento(t)).length ? `<span class="contador">${pendientes.filter((t) => !E.esEvento(t)).length}</span>` : ''}
-      ${conectadoAhora && pendientes.length > 1 ? `<button class="ver-huecos ${verHuecos ? 'on' : ''}" data-a="verHuecos" aria-label="${verHuecos ? 'Ocultar' : 'Mostrar'} huecos libres" aria-pressed="${verHuecos}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="3" width="16" height="5" rx="1.5"/><path d="M4 12h2M9 12h2M14 12h2M19 12h1"/><rect x="4" y="16" width="16" height="5" rx="1.5"/></svg></button><button class="orden-hora ${hz?.desordenado ? 'sugerido' : ''}" data-a="ordenarPorHora" aria-label="Ordenar por hora" title="Ordenar por hora">⇅</button>` : ''}
+      <h1>${enBandeja ? 'A clasificar' : 'Hoy'}</h1>
+      ${enBandeja ? '' : `<span class="fecha">${fechaCorta()}</span>`}
+      ${enBandeja ? '<span class="cab-espacio"></span>' : cabHoy}
       <button class="modo-vista ${avanzada ? 'on' : ''}" data-a="cambiarVista" aria-pressed="${avanzada}" aria-label="${avanzada ? 'Vista avanzada (tocá para la simple)' : 'Vista simple (tocá para la avanzada)'}" title="${avanzada ? 'Vista avanzada' : 'Vista simple'}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
       <button class="estado ${estado}" data-a="${conectadoAhora ? 'refrescar' : 'conectar'}" title="${esc(textoEstado)}" aria-label="${esc(textoEstado)}">
         <span class="punto"></span>${esc(estadoCorto)}
       </button>
     </header>
     ${cuerpo}
-    ${pasadas.length ? `<ul class="lista pasadas">${pasadas.map((t) => fila(t, false)).join('')}</ul>` : ''}
-    ${atrasadas.length ? `<ul class="lista atrasadas">${atrasadas.map((t) => fila(t, false)).join('')}</ul>` : ''}
-    ${datos.tareas.length ? (hayCurso ? `<div class="hora-sobre-bloque"><span class="lh-hora" data-hora-actual>${A.horaActual()}</span></div>` : `<div class="linea-hora" aria-label="Hora actual">${lineaHtml}</div>`) : ''}
-    <ul class="lista pendientes">${(hz?.arriba ? filaHueco(hz.arriba) : '') + pendientes.map((t, i) => (i === 0 && hayCurso ? conLinea(fila(t, false)) : fila(t, false)) + (hz?.despues.has(i) ? filaHueco(hz.despues.get(i)) : '')).join('') || vacio(hechas.length)}</ul>
-    ${hechas.length ? `<h2 class="sub-titulo">Hechas · ${hechas.length}</h2><ul class="lista hechas">${hechas.map((t) => fila(t, true)).join('')}</ul>` : ''}
+    ${enBandeja ? cuerpoBandeja : cuerpoHoy}
     <p class="version" data-a="diagnostico">v${__VERSION__}</p>
+    ${barra}
   `;
+  const campoIdea = app.querySelector('.idea-input');
+  if (campoIdea) { campoIdea.value = borradorIdea; if (focoIdea) campoIdea.focus(); }
   activarArrastre();
 }
 
@@ -318,13 +342,14 @@ function horarioDe(id) {
   if (E.esEvento(t)) return { tipo: t.tipo, id, titulo: t.titulo, fecha: t.fecha, ini: t.inicio || null, fin: t.fin || null };
   return { tipo: 'tarea', id, titulo: t.titulo, fecha: t.compromiso || null, ini: t.hora || null, fin: t.horaFin || null };
 }
+const antesEsIdea = (id) => datos.tareas.find((x) => x.id === id)?.estado === 'sin_clasificar';
 function guardarHorario(h, { fecha, ini, fin, sinFecha = false }) {
   if (ini && fin && fin <= ini) { alert('La hora de fin es anterior al inicio'); return false; }
   if (!ini) fin = null;
   if (h.tipo === 'cita' && !ini) { alert('Una cita necesita hora de inicio'); return false; }
   const antes = datos.tareas.find((x) => x.id === h.id);
   const cambios = h.tipo === 'rutina' ? { hora: ini, horaFin: fin }
-    : h.tipo === 'tarea' ? (sinFecha ? { hora: null, horaFin: null, compromiso: null } : { hora: ini, horaFin: fin, compromiso: fecha || h.fecha })
+    : h.tipo === 'tarea' ? (sinFecha ? { hora: null, horaFin: null, compromiso: null } : { hora: ini, horaFin: fin, compromiso: fecha || h.fecha || hoyISO(), ...(antesEsIdea(h.id) ? { estado: 'activa', padreId: 'sueltas' } : {}) })
     : { fecha: fecha || h.fecha, inicio: ini, fin };
   const reemplazar = (obj) => { datos.tareas = datos.tareas.map((x) => (x.id === h.id ? { ...obj, actualizada: Date.now() } : x)); guardarLocal(); render(); sincronizar(); };
   reemplazar({ ...antes, ...cambios });
@@ -629,7 +654,7 @@ app.addEventListener('pointerdown', (e) => {
   if (!li || arrastrando || e.target.closest('.asa, button, input') || (li.dataset.id || '').startsWith('r:')) return;
   deslizando = { li, x: e.clientX, y: e.clientY, dx: 0, activo: false };
 });
-app.addEventListener('pointermove', (e) => {
+document.addEventListener('pointermove', (e) => {
   if (!deslizando) return;
   const dx = e.clientX - deslizando.x, dy = e.clientY - deslizando.y;
   if (!deslizando.activo) {
@@ -659,8 +684,8 @@ const soltarDeslizado = () => {
   if (dx < -60) { li.classList.add('deslizada'); li.style.transform = 'translateX(-96px)'; }
   else { li.classList.add('volviendo'); cerrarDeslizado(); setTimeout(() => li.classList.remove('volviendo'), 250); }
 };
-app.addEventListener('pointerup', soltarDeslizado);
-app.addEventListener('pointercancel', soltarDeslizado);
+document.addEventListener('pointerup', soltarDeslizado);
+document.addEventListener('pointercancel', soltarDeslizado);
 
 // Aviso breve con un botón (por ejemplo, Deshacer). Vive fuera de la app para que no lo borre el redibujado.
 function avisoMovil(texto, accion, etiqueta = 'Deshacer') {
@@ -685,6 +710,13 @@ const acciones = {
     }
   },
   refrescar: () => sincronizar(),
+  pestana: ({ p }) => {
+    pestana = p;
+    try { localStorage.setItem('pestanaMovil', p); } catch {}
+    cerrarDeslizado();
+    render();
+    scrollTo(0, 0);
+  },
   diagnostico: () => { const d = diagnostico(); avisoMovil(`Ancho ${d.ancho} · pantalla ${d.pantalla} · x${d.dpr} · escala ${d.escala} · zoom ${d.zoom}${d.instalada ? ' · app' : ''}`, () => {}, 'OK'); },
   cambiarVista: () => {
     avanzada = !avanzada;
@@ -758,7 +790,8 @@ const acciones = {
 
 // Títulos largos: se ven en dos renglones; al tocar el título se ve completo (y al volver a tocarlo, se recorta).
 app.addEventListener('click', (e) => {
-  if (avanzada && !e.target.closest('[data-a], button, input, .asa')) {
+  if (avanzada && Date.now() - gestoReciente < 400) return;
+  if (avanzada && !e.target.closest('[data-a], button, input, .asa, form')) {
     const li = e.target.closest('.lista > .tarea');
     if (li?.dataset.id && !li.classList.contains('deslizada')) return abrirFicha(li.dataset.id);
   }
@@ -892,7 +925,7 @@ function abrirFicha(idFila) {
     if (!t) return cerrar();
     const evento = E.esEvento(t);
     const rutina = t.estado === 'rutina';
-    const tipo = rutina ? 'Rutina' : t.tipo === 'cita' ? 'Cita' : t.tipo === 'info' ? 'Información' : t.estado === 'posible' ? 'Posible' : 'Tarea';
+    const tipo = rutina ? 'Rutina' : t.tipo === 'cita' ? 'Cita' : t.tipo === 'info' ? 'Información' : t.estado === 'posible' ? 'Posible' : t.estado === 'sin_clasificar' ? 'Idea · a clasificar' : 'Tarea';
     const ini = evento ? t.inicio : t.hora, fin = evento ? t.fin : t.horaFin;
     const dia = evento ? t.fecha : rutina ? null : t.compromiso;
     const cuando = rutina
@@ -905,7 +938,7 @@ function abrirFicha(idFila) {
         <textarea class="fi-titulo" name="titulo" rows="1" enterkeyhint="done" aria-label="Título"></textarea>
         ${eligiendoObjetivo ? selectorObjetivo(t) : `
         <div class="fi-filas">
-          ${evento ? '' : `<button type="button" class="fi-fila" data-objetivo><span class="fi-etq">Objetivo</span><span class="fi-val">${esc(caminoDe(t) || 'Sin ámbito')}</span><span class="fi-flecha">›</span></button>`}
+          ${evento ? '' : `<button type="button" class="fi-fila" data-objetivo><span class="fi-etq">Objetivo</span><span class="fi-val">${t.estado === 'sin_clasificar' ? '<i class="fi-falta">Sin clasificar: elegí un objetivo</i>' : esc(caminoDe(t) || 'Sin ámbito')}</span><span class="fi-flecha">›</span></button>`}
           <button type="button" class="fi-fila" data-horario><span class="fi-etq">${rutina ? 'Horario' : 'Fecha y hora'}</span><span class="fi-val">${esc(cuando)}</span><span class="fi-flecha">›</span></button>
           ${evento || rutina ? '' : `
           <label class="fi-fila"><span class="fi-etq">Vence</span><input type="date" name="hasta" value="${t.hasta || ''}" />${t.hasta ? '<button type="button" class="fi-x" data-quitar="hasta" aria-label="Quitar vencimiento">×</button>' : ''}</label>
@@ -927,7 +960,8 @@ function abrirFicha(idFila) {
           <label class="fi-sumar" title="Agregar desde la cámara o la galería">＋<small>Foto</small><input type="file" accept="image/*" multiple hidden data-sumar-foto /></label>
         </div>`}
         ${evento || rutina || verRegla ? '' : `<div class="fi-acciones">
-          ${t.estado === 'activa' ? '<button type="button" data-posible>Pasar a posible</button>' : t.estado === 'posible' ? '<button type="button" data-activar>Volver a activa</button>' : ''}
+          ${t.estado === 'sin_clasificar' ? '<button type="button" data-para-hoy>☀ Planificar para hoy</button>' : ''}
+          ${t.estado === 'activa' || t.estado === 'sin_clasificar' ? '<button type="button" data-posible>Pasar a posible</button>' : t.estado === 'posible' ? '<button type="button" data-activar>Volver a activa</button>' : ''}
           <button type="button" data-frecuente>★ Guardar como frecuente</button>
           <button type="button" data-ver-regla>🔁 Convertir en rutina</button>
         </div>`}`}
@@ -985,11 +1019,13 @@ function abrirFicha(idFila) {
       eligiendoObjetivo = false;
       const destino = b.dataset.elegirObjetivo;
       if (destino === t.padreId) return dibujar();
-      return guardar({ padreId: destino }, `Objetivo: ${destino === 'sueltas' ? 'Sin ámbito' : tarea(destino)?.titulo}`);
+      const deBandeja = t.estado === 'sin_clasificar';
+      return guardar({ padreId: destino, ...(deBandeja ? { estado: 'activa' } : {}) }, `${deBandeja ? 'Clasificada en' : 'Objetivo:'} ${destino === 'sueltas' ? 'Sin ámbito' : tarea(destino)?.titulo}`);
     }
     if ('horario' in b.dataset) { cerrar(); return abrirHorario(esOcurrencia ? idFila : (t.estado === 'rutina' ? `r:${id}:${hoyISO()}` : id)); }
     if (b.dataset.quitar) return guardar({ [b.dataset.quitar]: null });
-    if ('posible' in b.dataset) return guardar({ estado: 'posible', compromiso: null, hora: null, horaFin: null }, 'Pasó a posibles (sale de hoy)');
+    if ('posible' in b.dataset) return guardar({ estado: 'posible', padreId: t.padreId || 'sueltas', compromiso: null, hora: null, horaFin: null }, t.estado === 'sin_clasificar' ? 'Pasó a posibles' : 'Pasó a posibles (sale de hoy)');
+    if ('paraHoy' in b.dataset) return guardar({ estado: 'activa', padreId: t.padreId || 'sueltas', compromiso: hoyISO() }, 'Planificada para hoy');
     if ('activar' in b.dataset) return guardar({ estado: 'activa' }, 'Volvió a activa');
     if ('frecuente' in b.dataset) {
       if (datos.tareas.some((x) => x.estado === 'frecuente' && normal(x.titulo) === normal(t.titulo))) return avisoMovil('Ya está en el banco de frecuentes', () => {}, 'OK');
@@ -1013,7 +1049,7 @@ function abrirFicha(idFila) {
     if ('hacerRutina' in b.dataset) {
       const g = { ...(borradorRegla || { frecuencia: 'diaria', clase: 'tilde' }), ...numerosRegla(), desde: hoyISO() };
       borradorRegla = null; verRegla = true;
-      return guardar({ estado: 'rutina', regla: g, compromiso: null }, 'Ahora es una rutina 🔁');
+      return guardar({ estado: 'rutina', regla: g, compromiso: null, padreId: t.padreId || 'sueltas' }, 'Ahora es una rutina 🔁');
     }
     if (b.dataset.quitarFoto) {
       const fid = b.dataset.quitarFoto;
@@ -1087,6 +1123,66 @@ function selectorObjetivo(t) {
       </div>
     </div>`;
 }
+
+// ---------- A clasificar (vista avanzada) ----------
+// Anotar una idea, y gestos: a la derecha = para hoy, a la izquierda = descartar (los dos con Deshacer).
+app.addEventListener('input', (e) => { if (e.target.classList?.contains('idea-input')) borradorIdea = e.target.value; });
+app.addEventListener('submit', (e) => {
+  if (e.target.dataset.form !== 'idea') return;
+  e.preventDefault();
+  const titulo = borradorIdea.replace(/\s+/g, ' ').trim();
+  if (!titulo) return;
+  const ahora = Date.now();
+  const idea = { id: nuevoId(), titulo, estado: 'sin_clasificar', padreId: null, notas: '', creada: ahora, actualizada: ahora, completada: null };
+  datos.tareas = [...datos.tareas, idea];
+  borradorIdea = '';
+  guardarLocal(); render(); sincronizar();
+  app.querySelector('.idea-input')?.focus();
+});
+
+let gestoIdea = null;
+let gestoReciente = 0;
+app.addEventListener('pointerdown', (e) => {
+  const li = e.target.closest('.lista.bandeja > .idea');
+  if (!li || e.target.closest('button, input')) return;
+  gestoIdea = { li, x: e.clientX, y: e.clientY, dx: 0, activo: false };
+});
+document.addEventListener('pointermove', (e) => {
+  if (!gestoIdea) return;
+  const dx = e.clientX - gestoIdea.x, dy = e.clientY - gestoIdea.y;
+  if (!gestoIdea.activo) {
+    if (Math.abs(dy) > 10) { gestoIdea = null; return; }
+    if (Math.abs(dx) > 12) gestoIdea.activo = true; else return;
+  }
+  gestoIdea.dx = dx;
+  const { li } = gestoIdea;
+  li.style.transition = 'none';
+  li.style.transform = `translateX(${dx}px)`;
+  li.classList.toggle('a-hoy', dx > 40);
+  li.classList.toggle('a-descartar', dx < -40);
+});
+const soltarIdea = () => {
+  if (!gestoIdea) return;
+  const { li, dx, activo } = gestoIdea;
+  gestoIdea = null;
+  if (!activo) return;
+  gestoReciente = Date.now();
+  const id = li.dataset.id;
+  const umbral = Math.min(110, li.offsetWidth * 0.3);
+  li.style.transition = 'transform 0.2s ease, opacity 0.2s ease';
+  if (Math.abs(dx) < umbral) { li.style.transform = ''; li.classList.remove('a-hoy', 'a-descartar'); return; }
+  li.style.transform = `translateX(${dx > 0 ? '110%' : '-110%'})`;
+  li.style.opacity = '0';
+  setTimeout(() => {
+    const antes = { ...tarea(id) };
+    const deshacer = () => { datos.tareas = datos.tareas.map((x) => (x.id === id ? { ...antes, actualizada: Date.now() } : x)); guardarLocal(); render(); sincronizar(); };
+    if (dx > 0) { cambiar(id, { estado: 'activa', padreId: 'sueltas', compromiso: hoyISO() }); avisoMovil(`Para hoy: ${antes.titulo}`, deshacer); }
+    else { cambiar(id, { estado: 'descartada' }); avisoMovil(`Descartada: ${antes.titulo}`, deshacer); }
+    guardarLocal(); render(); sincronizar();
+  }, 180);
+};
+document.addEventListener('pointerup', soltarIdea);
+document.addEventListener('pointercancel', soltarIdea);
 
 // ---------- Inicio ----------
 
