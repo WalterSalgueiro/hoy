@@ -412,3 +412,29 @@ body:has(#hoja-en-curso, #hoja-horario) .aviso-movil { display: none; }
 .ec-registrar input { width: 18px; height: 18px; accent-color: var(--acento); }
 button.cuenta.demas { color: #f0b45a !important; border-color: #f0b45a !important; }
 .medio { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; background: linear-gradient(90deg, currentColor 50%, transparent 50%); margin-right: 4px; vertical-align: -1px; box-sizing: content-box; }
+
+/* ---------- Hoja de Horario rediseñada: Empieza · Dura · Otro día u hora ---------- */
+.hoja-horario { gap: 10px; }
+.hh-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.hh-cab .hoja-titulo { margin: 0; }
+.hh-actual { font-size: 0.78rem; color: var(--suave); white-space: nowrap; }
+.hh-actual b { color: var(--acento); font-weight: 600; }
+.hoja-horario .hoja-de { margin-top: -4px; }
+.hh-etq { margin: 2px 0 -4px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--suave); }
+.hh-fila { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+.hh-fila.una { flex-wrap: nowrap; gap: 5px; }
+.hh-fila.una .hh-chip { padding: 0 8px; font-size: 0.86rem; }
+.hoja-horario .hh-chip { height: 38px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.hh-chip.go { border-color: var(--acento); color: color-mix(in srgb, var(--acento) 55%, #fff); }
+.hh-chip.hueco { border-color: color-mix(in srgb, #4ade80 60%, transparent); background: color-mix(in srgb, #4ade80 8%, transparent); color: #bbf7d0; }
+.hh-chip.hueco small { color: #4ade80; font-weight: 700; font-size: 0.8rem; }
+.hh-chip.hueco:disabled { opacity: 0.45; }
+.hh-chip.sec { border-style: dashed; }
+.hh-chip[hidden], .hh-mas[hidden] { display: none !important; }
+.hh-mas { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--borde); border-radius: 14px; background: color-mix(in srgb, var(--fondo) 60%, transparent); }
+.hh-mas .hoja-fila { gap: 8px; }
+.hh-mas .hoja-fila .primario { margin-left: auto; }
+.hh-otra { position: relative; overflow: hidden; }
+.hh-otra input { position: absolute; inset: 0; opacity: 0; width: 100%; }
+.hh-pie { display: flex; align-items: center; gap: 8px; }
+.hh-quitar { margin-left: auto; border: none; background: transparent; color: #f87171; font: inherit; font-size: 0.9rem; padding: 8px 4px; }

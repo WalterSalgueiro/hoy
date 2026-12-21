@@ -426,61 +426,101 @@ function proximoHueco(h, dia, dur, desde = null) {
   for (const [a, b] of ocupados) { if (ini + Math.max(dur, 1) <= a) break; if (b > ini) ini = b; }
   return ini + dur > 1439 ? null : sumarMin('00:00', ini);
 }
-// Hoja "Horario": lo rápido arriba (Ahora, duración, Próximo hueco), después horas y fecha, y al pie Sin hora / Sin fecha / Guardar.
-function abrirHorario(id) {
+// Hoja "Horario": Empieza (un toque guarda y cierra) · Dura (marca la duración) · Otro día u hora… · Quitar hora.
+function abrirHorario(id, { expandido = false, durInicial = null, nota = '' } = {}) {
   const h = horarioDe(id);
   if (!h) return;
   document.getElementById('hoja-horario')?.remove();
+  const DURS = [15, 30, 45, 60];
+  const durActual = h.ini && h.fin ? minEntre(h.ini, h.fin) : null;
+  let dur = durInicial || durActual || 30;
+  let durTocada = false;
+  let camposTocados = false;
+  const hoy = hoyISO();
+  const pasado = (() => { const d = new Date(); d.setDate(d.getDate() + 2); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+  const conDias = h.tipo !== 'rutina';
+  const diaTxt = (iso) => (iso === hoy ? 'hoy' : iso === mananaISO() ? 'mañana' : iso ? iso.split('-').reverse().slice(0, 2).join('/') : '');
+  const actual = h.ini ? `ahora: <b>${h.tipo === 'rutina' ? 'todos los días' : diaTxt(h.fecha)} ${h.ini}${h.fin ? `–${h.fin}` : ''}</b>` : 'sin hora';
   const campo = (n, v, etq) => `<input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="${n}" value="${v || ''}" aria-label="${etq}" />`;
   const el = document.createElement('div');
   el.id = 'hoja-horario';
   el.className = 'hoja-fondo';
   el.innerHTML = `<form class="hoja hoja-horario">
-      <p class="hoja-titulo">Horario</p>
+      <div class="hh-cab"><p class="hoja-titulo">Horario</p><span class="hh-actual">${actual}</span></div>
       <p class="hoja-de"></p>
-      <div class="hh-rapido"><button type="button" class="hh-chip" data-ahora>Ahora</button>${[15, 30, 60, 120].map((m) => `<button type="button" class="hh-chip" data-dur="${m}">${m < 60 ? `${m}′` : `${m / 60}h`}</button>`).join('')}</div>
-      <button type="button" class="hh-hueco" data-hueco><span>⤓ Próximo hueco</span><small>elegí una duración y ubicala en el primer espacio libre</small></button>
-      <div class="hoja-fila">Hora ${campo('ini', h.ini, 'Hora de inicio')} a ${campo('fin', h.fin, 'Hora de fin (opcional)')}</div>
-      ${h.tipo === 'rutina' ? '<p class="hoja-ayuda">🔁 Cambia la hora de todos los días.</p>' : `<div class="hoja-fila">Fecha <input type="date" name="fecha" value="${h.fecha || hoyISO()}" /><button type="button" class="hh-chip" data-manana>Mañana</button></div>`}
-      <div class="hoja-pie">
-        ${h.tipo !== 'cita' && h.ini ? '<button type="button" data-sinhora>Sin hora</button>' : ''}
-        ${h.tipo === 'tarea' && h.fecha ? '<button type="button" data-sinfecha>Sin fecha</button>' : ''}
-        <button type="submit" class="primario">Guardar</button>
+      <p class="hh-etq">Empieza</p>
+      <div class="hh-fila una">${[0, 5, 10, 15].map((m) => `<button type="button" class="hh-chip go" data-en="${m}">${m ? `en ${m}′` : 'Ahora'}</button>`).join('')}<button type="button" class="hh-chip hueco" data-hueco>⤓ Hueco <small></small></button></div>
+      <p class="hh-etq">Dura</p>
+      <div class="hh-fila">${DURS.map((m) => `<button type="button" class="hh-chip" data-dur="${m}">${m < 60 ? `${m}′` : '1 h'}</button>`).join('')}</div>
+      <div class="hh-mas" ${expandido ? '' : 'hidden'}>
+        ${conDias ? `<div class="hh-fila">${[['Hoy', hoy], ['Mañana', mananaISO()], ['Pasado', pasado]].map(([t, iso]) => `<button type="button" class="hh-chip ${(h.fecha || hoy) === iso ? 'on' : ''}" data-dia="${iso}">${t}</button>`).join('')}<label class="hh-chip hh-otra">📅<input type="date" name="fecha" value="${h.fecha || hoy}" aria-label="Otra fecha" /></label></div>` : '<p class="hoja-ayuda">🔁 Cambia la hora de todos los días.</p>'}
+        <div class="hoja-fila">Hora ${campo('ini', h.ini, 'Hora de inicio')} a ${campo('fin', h.fin, 'Hora de fin (opcional)')}<button type="submit" class="primario">Guardar</button></div>
+      </div>
+      <div class="hh-pie">
+        <button type="button" class="hh-chip sec" data-mas ${expandido ? 'hidden' : ''}>📅 Otro día u hora…</button>
+        ${h.tipo === 'tarea' && h.fecha ? `<button type="button" class="hh-chip sec" data-sinfecha ${expandido ? '' : 'hidden'}>Sin fecha</button>` : ''}
+        ${h.tipo !== 'cita' && h.ini ? '<button type="button" class="hh-quitar" data-sinhora>Quitar hora</button>' : ''}
       </div>
     </form>`;
-  el.querySelector('.hoja-de').textContent = h.titulo;
+  el.querySelector('.hoja-de').textContent = h.titulo + (nota ? ` · ${nota}` : '');
   document.body.appendChild(el);
   const form = el.querySelector('form');
-  let dur = null;
-  const marcar = () => el.querySelectorAll('[data-dur]').forEach((b) => b.classList.toggle('on', Number(b.dataset.dur) === dur));
-  const aplicar = () => { const ini = normHora(form.ini.value); if (dur && ini) { const f = sumarMin(ini, dur); if (f) { form.fin.value = f; form.fin.classList.add('auto'); } } };
-  const cerrar = () => el.remove();
-  form.ini.addEventListener('input', () => { if (dur && /^\d{2}:\d{2}$/.test(form.ini.value)) aplicar(); });
-  form.fin.addEventListener('input', () => { dur = null; marcar(); form.fin.classList.remove('auto'); });
+  const diaElegido = () => form.fecha?.value || h.fecha || hoy;
+  const ahoraMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+  const pintarHueco = () => {
+    const ini = proximoHueco(h, hoy, dur);
+    const b = el.querySelector('[data-hueco]');
+    b.querySelector('small').textContent = ini || '—';
+    b.disabled = !ini;
+  };
+  const marcar = () => { el.querySelectorAll('[data-dur]').forEach((b) => b.classList.toggle('on', Number(b.dataset.dur) === dur)); pintarHueco(); };
+  marcar();
+  const guardar = (o) => { if (guardarHorario(h, o)) el.remove(); };
+  const cerrar = () => {
+    // Si solo se cambió la duración de un bloque que ya tenía hora, se guarda al cerrar.
+    if (durTocada && h.ini && !camposTocados) { const fin = sumarMin(h.ini, dur); if (fin && fin !== h.fin) return guardar({ fecha: h.fecha, ini: h.ini, fin }); }
+    el.remove();
+  };
+  const aplicar = () => { const ini = normHora(form.ini.value); if (ini) { const f = sumarMin(ini, dur); if (f) { form.fin.value = f; form.fin.classList.add('auto'); } } };
+  form.ini.addEventListener('input', () => { camposTocados = true; if (/^\d{2}:\d{2}$/.test(form.ini.value)) aplicar(); });
+  form.fin.addEventListener('input', () => { camposTocados = true; form.fin.classList.remove('auto'); });
+  form.fecha?.addEventListener('change', () => {
+    el.querySelectorAll('[data-dia]').forEach((b) => b.classList.toggle('on', b.dataset.dia === form.fecha.value));
+    if (!camposTocados && form.fecha.value) guardar({ fecha: form.fecha.value, ini: h.ini, fin: h.fin });
+  });
   el.addEventListener('click', (e) => {
     if (e.target === el) return cerrar();
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.dur) { dur = Number(b.dataset.dur); marcar(); if (normHora(form.ini.value)) aplicar(); else form.ini.focus(); }
-    else if ('ahora' in b.dataset) { const d = new Date(); form.ini.value = sumarMin('00:00', Math.min(1435, Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5)); aplicar(); }
-    else if ('manana' in b.dataset) { form.fecha.value = mananaISO(); b.classList.add('on'); }
-    else if ('hueco' in b.dataset) {
-      const largo = dur || (normHora(form.ini.value) && normHora(form.fin.value) ? minEntre(normHora(form.ini.value), normHora(form.fin.value)) : 0);
-      const ini = proximoHueco(h, form.fecha?.value || h.fecha || hoyISO(), largo);
-      if (!ini) { b.querySelector('small').textContent = 'No hay un espacio libre para esa duración'; return; }
-      const fin = largo ? sumarMin(ini, largo) : null;
-      form.ini.value = ini; form.fin.value = fin || ''; form.fin.classList.toggle('auto', !!fin);
-      b.classList.add('on'); b.querySelector('small').outerHTML = `<b>→ ${ini}${fin ? `–${fin}` : ''}</b>`;
+    if (b.dataset.en !== undefined) {
+      const ini = Math.min(1439, ahoraMin() + Number(b.dataset.en));
+      const iniTxt = sumarMin('00:00', ini);
+      return guardar({ fecha: hoy, ini: iniTxt, fin: sumarMin(iniTxt, dur) });
     }
-    else if ('sinhora' in b.dataset) { cerrar(); guardarHorario(h, { fecha: form.fecha?.value || h.fecha, ini: null, fin: null }); }
-    else if ('sinfecha' in b.dataset) { cerrar(); guardarHorario(h, { sinFecha: true }); }
+    if ('hueco' in b.dataset) {
+      const ini = proximoHueco(h, hoy, dur);
+      if (ini) guardar({ fecha: hoy, ini, fin: sumarMin(ini, dur) });
+      return;
+    }
+    if (b.dataset.dur) { dur = Number(b.dataset.dur); durTocada = true; marcar(); if (normHora(form.ini.value) && camposTocados) aplicar(); return; }
+    if ('mas' in b.dataset) { el.querySelector('.hh-mas').hidden = false; b.hidden = true; el.querySelector('[data-sinfecha]')?.removeAttribute('hidden'); return; }
+    if (b.dataset.dia) {
+      if (form.fecha) form.fecha.value = b.dataset.dia;
+      el.querySelectorAll('[data-dia]').forEach((x) => x.classList.toggle('on', x === b));
+      // Sin horas escritas, el día guarda con un toque (a la misma hora); si se escribió una hora, se espera Guardar.
+      if (!camposTocados) guardar({ fecha: b.dataset.dia, ini: h.ini, fin: h.fin });
+      return;
+    }
+    if ('sinhora' in b.dataset) { el.remove(); guardarHorario(h, { fecha: h.fecha, ini: null, fin: null }); return; }
+    if ('sinfecha' in b.dataset) { el.remove(); guardarHorario(h, { sinFecha: true }); }
   });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const ini = normHora(form.ini.value) || null, fin = normHora(form.fin.value) || null;
-    if (ini === h.ini && fin === h.fin && (form.fecha?.value || h.fecha) === h.fecha) return cerrar();
-    if (guardarHorario(h, { fecha: form.fecha?.value || null, ini, fin })) cerrar();
+    if (ini === h.ini && fin === h.fin && diaElegido() === h.fecha) return el.remove();
+    guardar({ fecha: conDias ? diaElegido() : null, ini, fin });
   });
+  if (expandido) form.ini.focus();
 }
 
 function ofrecerReprogramar(id) {
@@ -1337,10 +1377,10 @@ function abrirEnCurso(id) {
     if ('elegir' in b.dataset) {
       cerrarTramo(); guardarLocal(); render(); sincronizar();
       cerrar();
-      abrirHorario(id);
+      abrirHorario(id, { expandido: true, durInicial: falta, nota: `faltan ${txt(falta)}` });
       const hoja = document.querySelector('#hoja-horario');
       const [fi, ff] = [hoja?.querySelector('[name="ini"]'), hoja?.querySelector('[name="fin"]')];
-      if (fi && ff) { fi.value = ''; ff.value = ''; hoja.querySelector('.hoja-de').textContent = `${h.titulo} · faltan ${txt(falta)}`; fi.focus(); }
+      if (fi && ff) { fi.value = ''; ff.value = ''; fi.focus(); }
     }
   });
 }
