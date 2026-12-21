@@ -302,3 +302,7 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 .hh-hueco.on { border-style: solid; border-color: #6fbf8f; background: rgb(111 191 143 / 0.08); }
 .hh-hueco b { color: #6fbf8f; }
 .campo-hora.auto { border-color: #6fbf8f !important; background: rgb(111 191 143 / 0.10); }
+
+/* Sin zoom: solo se desplaza (ni pellizco ni doble toque), y la página nunca se corre de costado. */
+html, body { touch-action: pan-x pan-y; overflow-x: clip; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
