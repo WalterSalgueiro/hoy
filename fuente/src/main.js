@@ -546,7 +546,8 @@ function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '', co
 function filaRutina(o) {
   const r = porId(o.rutinaId);
   const ch = chipObjetivo({ ...o, id: o.rutinaId });
-  const acciones = `<span class="acciones-item">
+  const reloj = o.hora ? '' : `<button class="ico ico-horario" data-a="horario" data-id="${o.id}" title="Ponerle horario (para todos los días)" aria-label="Ponerle horario">${ICONO.reloj}</button>`;
+  const acciones = `<span class="acciones-item">${reloj}
       <button class="ico" data-a="saltearRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" title="Saltear este día" aria-label="Saltear este día">${ICONO.saltear}</button>
       <label class="ico mover-rutina" title="Mover a otro día">${ICONO.calendario}<input type="date" data-mover-rutina="${o.rutinaId}" data-dia="${o.fecha}" min="${L.hoyISO()}" aria-label="Mover a otro día" /></label>
     </span>`;
