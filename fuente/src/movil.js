@@ -232,7 +232,7 @@ function render() {
     if (o.clase === 'bloque') {
       return `<li class="tarea rutina-bloque ${e?.estado === 'termino' ? 'terminada' : ''}${curso}" data-id="${o.id}">
           ${bloqueHora(o)}
-          <div class="texto"><span class="titulo">🔁 ${esc(o.titulo)}</span>${camino(o) ? `<span class="camino">${esc(camino(o))}</span>` : ''}</div>
+          <div class="texto"><span class="titulo">🔁 ${esc(o.titulo)}${o.cambiada ? `<span class="ru-cambiada">${o.fecha === hoyISO() ? 'solo hoy' : 'solo ese día'}</span>` : ''}</span>${camino(o) ? `<span class="camino">${esc(camino(o))}</span>` : ''}</div>
           ${marcaChoque(o.id)}${pastillaHora(o)}${masHora(o, o.id)}
           ${asaHtml}
         </li>`;
@@ -240,7 +240,7 @@ function render() {
     return `<li class="tarea ${hecha ? 'hecha con-hora' : ''} ${o.hora && !hecha ? 'con-hora' : ''} ${expandidas.has(o.id) ? 'expandida' : ''}${curso}" data-id="${o.id}">
         ${hecha ? colHecha(hecha) : bloqueHora(o)}
         <button class="caja ${hecha ? 'marcada' : ''}" data-a="tildarRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" aria-label="${hecha ? 'Marcar como no hecha' : 'Hecha'}">${hecha ? '✓' : ''}</button>
-        <div class="texto"><span class="titulo">${esc(o.titulo)} <span class="mini-rutina">🔁</span></span>${camino(o) ? `<span class="camino">${esc(camino(o))}</span>` : ''}</div>
+        <div class="texto"><span class="titulo">${esc(o.titulo)} <span class="mini-rutina">🔁</span>${o.cambiada ? `<span class="ru-cambiada">${o.fecha === hoyISO() ? 'solo hoy' : 'solo ese día'}</span>` : ''}</span>${camino(o) ? `<span class="camino">${esc(camino(o))}</span>` : ''}</div>
         ${hecha ? '' : marcaChoque(o.id) + pastillaHora(o) + masHora(o, o.id)}
         ${hecha ? '' : asaHtml}
       </li>`;
@@ -397,7 +397,9 @@ function horarioDe(id) {
   if (id?.startsWith('r:')) {
     const [, rid, iso] = id.split(':');
     const r = datos.tareas.find((x) => x.id === rid);
-    return r && { tipo: 'rutina', id: rid, titulo: r.titulo, fecha: iso, ini: r.hora || null, fin: r.horaFin || null };
+    if (!r) return null;
+    const hd = A.horaRutina(r, iso);
+    return { tipo: 'rutina', id: rid, titulo: r.titulo, fecha: iso, ini: hd.hora, fin: hd.horaFin, cambiada: hd.cambiada, alcance: 'dia' };
   }
   const t = datos.tareas.find((x) => x.id === id);
   if (!t) return null;
@@ -410,7 +412,10 @@ function guardarHorario(h, { fecha, ini, fin, sinFecha = false }) {
   if (!ini) fin = null;
   if (h.tipo === 'cita' && !ini) { alert('Una cita necesita hora de inicio'); return false; }
   const antes = datos.tareas.find((x) => x.id === h.id);
-  const cambios = h.tipo === 'rutina' ? { hora: ini, horaFin: fin }
+  const horasDia = h.tipo === 'rutina' ? { ...(antes.horasDia || {}) } : null;
+  if (horasDia) { if (h.alcance === 'dia') horasDia[h.fecha] = { hora: ini, horaFin: fin }; else delete horasDia[h.fecha]; }
+  if (h.alcance === 'volver') { ini = antes.hora || null; fin = antes.horaFin || null; }
+  const cambios = h.tipo === 'rutina' ? (h.alcance === 'todos' ? { hora: ini, horaFin: fin, horasDia } : { horasDia })
     : h.tipo === 'tarea' ? (sinFecha ? { hora: null, horaFin: null, compromiso: null } : { hora: ini, horaFin: fin, compromiso: fecha || h.fecha || hoyISO(), ...(antesEsIdea(h.id) ? { estado: 'activa', padreId: 'sueltas' } : {}) })
     : { fecha: fecha || h.fecha, inicio: ini, fin };
   const reemplazar = (obj) => { datos.tareas = datos.tareas.map((x) => (x.id === h.id ? { ...obj, actualizada: Date.now() } : x)); guardarLocal(); render(); sincronizar(); };
@@ -419,7 +424,8 @@ function guardarHorario(h, { fecha, ini, fin, sinFecha = false }) {
   const clave = h.tipo === 'rutina' ? `r:${h.id}:${h.fecha}` : h.id;
   const choque = ini && dia ? A.superposiciones(A.franjasDelDia(datos.tareas, dia, E.esEvento)).get(clave) : null;
   const otroDia = dia && dia !== hoyISO() ? ` · ${dia === mananaISO() ? 'mañana' : dia.split('-').reverse().slice(0, 2).join('/')}` : '';
-  avisoMovil(sinFecha ? 'Sin fecha: sigue en su objetivo' : (ini ? `Horario: ${ini}${fin ? `–${fin}` : ''}` : 'Sin hora') + otroDia + (choque ? ` · ⚠ choca con ${choque.map((o) => o.titulo).join(', ')}` : ''), () => reemplazar(antes));
+  const alcanceTxt = h.tipo !== 'rutina' ? '' : h.alcance === 'todos' ? ' · todos los días' : h.alcance === 'volver' ? ' · la de siempre' : ' · solo este día';
+  avisoMovil(sinFecha ? 'Sin fecha: sigue en su objetivo' : (ini ? `Horario: ${ini}${fin ? `–${fin}` : ''}` : 'Sin hora') + alcanceTxt + otroDia + (choque ? ` · ⚠ choca con ${choque.map((o) => o.titulo).join(', ')}` : ''), () => reemplazar(antes));
   return true;
 }
 const mananaISO = () => { const d = new Date(); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -447,7 +453,12 @@ function abrirHorario(id, { expandido = false, durInicial = null, nota = '' } = 
   const pasado = (() => { const d = new Date(); d.setDate(d.getDate() + 2); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
   const conDias = h.tipo !== 'rutina';
   const diaTxt = (iso) => (iso === hoy ? 'hoy' : iso === mananaISO() ? 'mañana' : iso ? iso.split('-').reverse().slice(0, 2).join('/') : '');
-  const actual = h.ini ? `ahora: <b>${h.tipo === 'rutina' ? 'todos los días' : diaTxt(h.fecha)} ${h.ini}${h.fin ? `–${h.fin}` : ''}</b>` : 'sin hora';
+  const actual = h.ini ? `ahora: <b>${h.tipo === 'rutina' ? (h.cambiada ? `${diaTxt(h.fecha)} (cambiada)` : 'todos los días') : diaTxt(h.fecha)} ${h.ini}${h.fin ? `–${h.fin}` : ''}</b>` : 'sin hora';
+  const rBase = h.tipo === 'rutina' ? datos.tareas.find((x) => x.id === h.id) : null;
+  const alcanceHtml = h.tipo === 'rutina' ? `<div class="hh-fila hh-alcance">
+      <button type="button" class="hh-chip ${h.alcance === 'dia' ? 'on' : ''}" data-alcance="dia">Solo ${h.fecha === hoy ? 'hoy' : 'este día'}</button>
+      <button type="button" class="hh-chip ${h.alcance === 'todos' ? 'on' : ''}" data-alcance="todos">Todos los días</button>
+    </div>${h.cambiada ? `<button type="button" class="hh-quitar hh-volver" data-volver>↺ Volver a la de siempre${rBase?.hora ? ` (${rBase.hora}${rBase.horaFin ? `–${rBase.horaFin}` : ''})` : ''}</button>` : ''}` : '';
   const campo = (n, v, etq) => `<input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="${n}" value="${v || ''}" aria-label="${etq}" />`;
   const el = document.createElement('div');
   el.id = 'hoja-horario';
@@ -455,12 +466,13 @@ function abrirHorario(id, { expandido = false, durInicial = null, nota = '' } = 
   el.innerHTML = `<form class="hoja hoja-horario">
       <div class="hh-cab"><p class="hoja-titulo">Horario</p><span class="hh-actual">${actual}</span></div>
       <p class="hoja-de"></p>
+      ${alcanceHtml}
       <p class="hh-etq">Empieza</p>
       <div class="hh-fila una">${[0, 5, 10, 15].map((m) => `<button type="button" class="hh-chip go" data-en="${m}">${m ? `en ${m}′` : 'Ahora'}</button>`).join('')}<button type="button" class="hh-chip hueco" data-hueco>⤓ Hueco <small></small></button></div>
       <p class="hh-etq">Dura</p>
       <div class="hh-fila">${DURS.map((m) => `<button type="button" class="hh-chip" data-dur="${m}">${m < 60 ? `${m}′` : '1 h'}</button>`).join('')}</div>
       <div class="hh-mas" ${expandido ? '' : 'hidden'}>
-        ${conDias ? `<div class="hh-fila">${[['Hoy', hoy], ['Mañana', mananaISO()], ['Pasado', pasado]].map(([t, iso]) => `<button type="button" class="hh-chip ${(h.fecha || hoy) === iso ? 'on' : ''}" data-dia="${iso}">${t}</button>`).join('')}<label class="hh-chip hh-otra">📅<input type="date" name="fecha" value="${h.fecha || hoy}" aria-label="Otra fecha" /></label></div>` : '<p class="hoja-ayuda">🔁 Cambia la hora de todos los días.</p>'}
+        ${conDias ? `<div class="hh-fila">${[['Hoy', hoy], ['Mañana', mananaISO()], ['Pasado', pasado]].map(([t, iso]) => `<button type="button" class="hh-chip ${(h.fecha || hoy) === iso ? 'on' : ''}" data-dia="${iso}">${t}</button>`).join('')}<label class="hh-chip hh-otra">📅<input type="date" name="fecha" value="${h.fecha || hoy}" aria-label="Otra fecha" /></label></div>` : ''}
         <div class="hoja-fila">Hora ${campo('ini', h.ini, 'Hora de inicio')} a ${campo('fin', h.fin, 'Hora de fin (opcional)')}<button type="submit" class="primario">Guardar</button></div>
       </div>
       <div class="hh-pie">
@@ -499,14 +511,17 @@ function abrirHorario(id, { expandido = false, durInicial = null, nota = '' } = 
     if (e.target === el) return cerrar();
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.alcance) { h.alcance = b.dataset.alcance; el.querySelectorAll('[data-alcance]').forEach((x) => x.classList.toggle('on', x === b)); return; }
+    if ('volver' in b.dataset) { el.remove(); h.alcance = 'volver'; guardarHorario(h, { fecha: h.fecha, ini: null, fin: null }); return; }
+    const diaR = h.tipo === 'rutina' ? h.fecha : hoy;
     if (b.dataset.en !== undefined) {
       const ini = Math.min(1439, ahoraMin() + Number(b.dataset.en));
       const iniTxt = sumarMin('00:00', ini);
-      return guardar({ fecha: hoy, ini: iniTxt, fin: sumarMin(iniTxt, dur) });
+      return guardar({ fecha: diaR, ini: iniTxt, fin: sumarMin(iniTxt, dur) });
     }
     if ('hueco' in b.dataset) {
       const ini = proximoHueco(h, hoy, dur);
-      if (ini) guardar({ fecha: hoy, ini, fin: sumarMin(ini, dur) });
+      if (ini) guardar({ fecha: diaR, ini, fin: sumarMin(ini, dur) });
       return;
     }
     if (b.dataset.dur) { dur = Number(b.dataset.dur); durTocada = true; marcar(); if (normHora(form.ini.value) && camposTocados) aplicar(); return; }

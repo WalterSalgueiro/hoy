@@ -15,7 +15,7 @@ const diasEntre = (a, b) => Math.round((new Date(`${b}T12:00`) - new Date(`${a}T
 export const LETRAS = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 
 // ¿Le toca a la rutina el día iso, según su regla? (sin contar salteos ni movidas)
-function tocaPorRegla(r, iso) {
+export function tocaPorRegla(r, iso) {
   const g = r.regla || { frecuencia: 'diaria' };
   const desde = g.desde || (r.creada ? new Date(r.creada - new Date(r.creada).getTimezoneOffset() * 60000).toISOString().slice(0, 10) : iso);
   if (iso < desde) return false;
@@ -27,7 +27,14 @@ function tocaPorRegla(r, iso) {
   }
 }
 
+// Hora de una rutina para un día: la propia de ese día (horasDia) o la de la regla.
+export function horaRutina(r, iso) {
+  const d = r.horasDia && Object.prototype.hasOwnProperty.call(r.horasDia, iso) ? r.horasDia[iso] : null;
+  return d ? { hora: d.hora || null, horaFin: d.horaFin || null, cambiada: true } : { hora: r.hora || null, horaFin: r.horaFin || null, cambiada: false };
+}
+
 export function tocaRutina(r, iso) {
+  if (r.pausada) return false;
   const reg = r.registro || {};
   const propio = reg[iso];
   const movidaAqui = Object.values(reg).some((v) => v && typeof v === 'object' && v.movida === iso);
@@ -48,8 +55,7 @@ export function ocurrencias(tareas, iso) {
       padreId: r.padreId,
       fecha: iso,
       compromiso: iso,
-      hora: r.hora || null,
-      horaFin: r.horaFin || null,
+      ...horaRutina(r, iso),
       clase: r.regla?.clase || 'tilde',
       hecha: (r.registro || {})[iso] === 'hecha',
       ordenHoy: r.ordenHoy ?? null,
@@ -236,4 +242,69 @@ export function resumenTiempo(t, sesiones, { timer = null, terminada = false, de
   if (plan) partes.push(`plan ${minCorto(plan)}`);
   const dif = terminada && plan ? total - plan : null;
   return { total, n, plan, dif, texto: partes.join(' · ') };
+}
+
+// ---------- Vista Rutinas ----------
+const isoMas = (iso, n) => { const d = new Date(`${iso}T12:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const minutosBloque = (a, b) => (a && b ? Math.max(0, aMin(b) - aMin(a)) : 0);
+
+// Últimos 7 días (el último es hoy): 'h' hecha, 's' salteada o movida, 'n' no hecha, 'x' no tocaba, 'p' hoy pendiente.
+// Un bloque cuenta como cumplido si no se salteó. Devuelve { dias, hechas, tocaban }.
+export function semanaRutina(r, hoy) {
+  const reg = r.registro || {};
+  const bloque = r.regla?.clase === 'bloque';
+  const dias = [];
+  let hechas = 0, tocaban = 0;
+  for (let i = 6; i >= 0; i--) {
+    const iso = isoMas(hoy, -i);
+    const v = reg[iso];
+    const movidaAca = Object.values(reg).some((x) => x && typeof x === 'object' && x.movida === iso);
+    let e;
+    if (v === 'salteada' || (v && typeof v === 'object' && v.movida)) e = 's';
+    else if (!movidaAca && !tocaPorRegla(r, iso)) e = 'x';
+    else if (v === 'hecha' || (bloque && iso < hoy)) e = 'h';
+    else e = iso === hoy ? 'p' : 'n';
+    if (e === 'h' || e === 'n') tocaban += 1;
+    if (e === 'h') hechas += 1;
+    dias.push(e);
+  }
+  return { dias, hechas, tocaban };
+}
+
+// Minutos fijos por día (promedio de los próximos 7 días) de un conjunto de rutinas.
+export function minutosFijos(rutinas, hoy) {
+  let total = 0;
+  for (let i = 0; i < 7; i++) {
+    const iso = isoMas(hoy, i);
+    for (const r of rutinas) if (!r.pausada && tocaPorRegla(r, iso)) { const h = horaRutina(r, iso); total += minutosBloque(h.hora, h.horaFin); }
+  }
+  return Math.round(total / 7);
+}
+
+// Momento del día según la hora de la regla.
+export function momentoRutina(r) {
+  if (r.pausada) return 'pausa';
+  if (!r.hora) return 'sin';
+  const m = aMin(r.hora);
+  return m < 720 ? 'manana' : m < 1140 ? 'tarde' : 'noche';
+}
+
+// Rutinas (de la regla) que se pisan con esta algún día de los próximos 7.
+export function choquesRutina(r, todas, hoy) {
+  if (!r.hora || r.pausada) return [];
+  const res = new Set();
+  for (let i = 0; i < 7; i++) {
+    const iso = isoMas(hoy, i);
+    if (!tocaPorRegla(r, iso)) continue;
+    const a = horaRutina(r, iso);
+    for (const o of todas) {
+      if (o.id === r.id || o.pausada || !o.hora || !tocaPorRegla(o, iso)) continue;
+      const b = horaRutina(o, iso);
+      if (!a.hora || !b.hora) continue;
+      const [a1, a2] = [aMin(a.hora), a.horaFin ? aMin(a.horaFin) : aMin(a.hora) + 1];
+      const [b1, b2] = [aMin(b.hora), b.horaFin ? aMin(b.horaFin) : aMin(b.hora) + 1];
+      if (a1 < b2 && b1 < a2) res.add(o.titulo);
+    }
+  }
+  return [...res];
 }

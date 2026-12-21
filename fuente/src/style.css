@@ -1262,3 +1262,64 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .fi-dia summary:hover { background: rgb(255 255 255 / 0.05); }
 .fi-tramo-viejo { display: flex; gap: 10px; font-size: 0.78rem; color: var(--suave); padding: 1px 4px 1px 22px; font-variant-numeric: tabular-nums; }
 .fi-tramo-viejo span { margin-left: auto; }
+
+/* Rutina: hora cambiada solo por un día */
+.hz-alcance { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0 8px; }
+.hz-volver { margin-left: auto; }
+.ru-cambiada { font-size: 0.66rem; font-weight: 600; color: #e0a43a; border: 1px solid color-mix(in srgb, #e0a43a 45%, transparent); border-radius: 5px; padding: 0 4px; margin-left: 6px; flex-shrink: 0; }
+
+/* ---------- Vista Rutinas ---------- */
+.selector-desde { z-index: 95; }
+.ru-ampliar { margin-left: auto; }
+.ru-resumen { font-size: 0.78rem; color: var(--suave); margin: 2px 2px 8px; font-variant-numeric: tabular-nums; }
+.ru-lista { display: flex; flex-direction: column; gap: 4px; }
+.ru-gt { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--suave); margin: 10px 2px 4px; }
+.ru-gt small { font-weight: 500; letter-spacing: 0; text-transform: none; opacity: 0.8; margin-left: 4px; }
+.ru-fila { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--borde); background: var(--panel); }
+.ru-fila.pausada { opacity: 0.55; }
+.ru-hz { width: 42px; flex-shrink: 0; font-size: 0.78rem; font-weight: 600; color: var(--acento); font-variant-numeric: tabular-nums; }
+.ra-fila .ru-hz { width: 92px; }
+.ru-hz.sin { color: var(--suave); font-weight: 500; }
+.ru-cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ru-cuerpo small { font-size: 0.72rem; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ru-nombre { all: unset; cursor: pointer; display: flex; align-items: center; gap: 7px; font-size: 0.88rem; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ru-nombre:hover { text-decoration: underline; text-decoration-color: var(--suave); }
+.ru-nombre .punto-obj { flex-shrink: 0; }
+.ru-choque { color: #e0a43a; font-size: 0.74rem; margin-left: 4px; }
+.ru-sem { display: inline-flex; gap: 3px; flex-shrink: 0; }
+.ru-sem i, .ra-ley i { width: 9px; height: 9px; border-radius: 3px; background: rgb(255 255 255 / 0.06); border: 1px solid rgb(255 255 255 / 0.08); box-sizing: border-box; display: inline-block; }
+.ra-fila .ru-sem i { width: 13px; height: 13px; border-radius: 4px; }
+.ru-sem i.h, .ra-ley i.h { background: #22c55e; border-color: #22c55e; }
+.ru-sem i.s, .ra-ley i.s { background: transparent; border: 1px dashed rgb(255 255 255 / 0.3); }
+.ru-sem i.n, .ra-ley i.n { background: #3a2326; border-color: #5a2f34; }
+.ru-sem i.x, .ra-ley i.x { opacity: 0.3; }
+.ru-sem i.hoy, .ra-ley i.hoy { outline: 1.5px solid var(--acento); outline-offset: 1px; }
+.ru-cumpl { width: 30px; flex-shrink: 0; text-align: right; font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--texto, #e7e9ee); }
+.ru-cumpl.baja { color: #e0a43a; }
+.ru-cumpl.nada { color: var(--suave); }
+.ru-menu { flex-shrink: 0; }
+.ru-vacio { color: var(--suave); font-size: 0.85rem; padding: 8px 2px; }
+.ru-nueva { margin-top: 10px; }
+.rutinas-amp .pan-cab .ru-resumen { margin: 0; }
+.ra-fila { display: grid; grid-template-columns: 100px minmax(0, 1fr) 190px 120px 40px 200px; align-items: center; gap: 12px; padding: 7px 10px; border-radius: 9px; }
+.ra-fila:hover { background: rgb(255 255 255 / 0.035); }
+.ra-fila.pausada { opacity: 0.6; }
+.ra-nom { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ra-amb { font-size: 0.74rem; color: var(--suave); white-space: nowrap; }
+.ra-regla { font-size: 0.8rem; color: var(--suave); }
+.ra-desde { grid-column: span 2; font-size: 0.78rem; color: var(--suave); }
+.ra-acc { display: flex; gap: 4px; justify-content: flex-end; opacity: 0; transition: opacity 0.1s; }
+.ra-fila:hover .ra-acc, .ra-fila.pausada .ra-acc, .ra-acc:focus-within { opacity: 1; }
+.ra-acc button { font-size: 0.74rem; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--borde); background: var(--panel); color: inherit; cursor: pointer; }
+.ra-ley { display: flex; gap: 14px; font-size: 0.74rem; color: var(--suave); margin: 14px 4px 4px; }
+.ra-ley span { display: inline-flex; align-items: center; gap: 5px; }
+.menu-rutina { width: 220px; display: flex; flex-direction: column; gap: 2px; }
+.menu-rutina button { all: unset; cursor: pointer; padding: 6px 8px; border-radius: 7px; font-size: 0.86rem; }
+.menu-rutina button:hover { background: rgb(255 255 255 / 0.06); }
+.menu-rutina .peligro { color: #f87171; }
+.rutinas-amp .pan-cuerpo { columns: auto; }
+.rutinas-amp .pan-grupo { display: block; }
+.ra-nom .ru-nombre { flex: 0 1 auto; }
+.ra-nom .ru-choque { white-space: nowrap; }
+.ra-fila { grid-template-columns: 96px minmax(220px, 1fr) 200px 120px 40px 220px; }
+.ra-nom { overflow: hidden; }
