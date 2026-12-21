@@ -8,7 +8,7 @@ import{M as Wa,c as ba,h as Zr,o as Ua,e as aa,a as yt,l as Wo,b as Dl,n as An,s
     ${Il('<button type="button" data-a="recopiarPrueba">Volver a copiar mis datos</button>')}
     <header class="top">
       <div class="barra-sup">
-        <h1>Tareas y objetivos <span class="version" title="Versión (año_mes_día_hora_minuto)">v2026_12_21_19_01</span></h1>
+        <h1>Tareas y objetivos <span class="version" title="Versión (año_mes_día_hora_minuto)">v2026_12_21_19_46</span></h1>
         ${v.vista==="inicio"?`<div class="herramientas">
               <label class="buscador">${V.buscar}<input id="busqueda" type="search" placeholder="Buscar" value="${R(v.busqueda)}" aria-label="Buscar" /></label>
               ${ps()}

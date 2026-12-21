@@ -1083,7 +1083,8 @@ function abrirFicha(idFila) {
   const id = esOcurrencia ? idFila.split(':')[1] : idFila;
   const t0 = tarea(id);
   if (!t0) return;
-  document.getElementById('hoja-ficha')?.remove();
+  const vieja = document.getElementById('hoja-ficha');
+  if (vieja) { removeEventListener('popstate', vieja._alVolver); vieja.remove(); }
   const el = document.createElement('div');
   el.id = 'hoja-ficha';
   el.className = 'hoja-fondo';
@@ -1091,10 +1092,17 @@ function abrirFicha(idFila) {
   let verRegla = t0.estado === 'rutina';
   let eligiendoObjetivo = false;
 
-  const cerrar = () => {
+  const cerrar = (porAtras = false) => {
     if (notasPendientes) { clearTimeout(notasPendientes); notasPendientes = null; guardarYSubir(); }
+    document.activeElement?.blur?.();
+    removeEventListener('popstate', el._alVolver);
     el.remove();
+    if (!porAtras && history.state?.ficha) history.back();
   };
+  // El botón Atrás del teléfono también cierra la ficha.
+  if (!history.state?.ficha) history.pushState({ ficha: true }, '');
+  el._alVolver = () => { if (!history.state?.ficha) cerrar(true); };
+  addEventListener('popstate', el._alVolver);
   const dibujar = () => {
     const t = tarea(id);
     if (!t) return cerrar();
@@ -1141,6 +1149,7 @@ function abrirFicha(idFila) {
           <button type="button" data-frecuente>★ Guardar como frecuente</button>
           <button type="button" data-ver-regla>🔁 Convertir en rutina</button>
         </div>`}`}
+        <div class="fi-pie"><span>Los cambios se guardan solos</span><button type="button" class="primario" data-cerrar>Listo</button></div>
       </div>`;
     const tit = el.querySelector('[name="titulo"]');
     if (tit) { tit.value = t.titulo; ajustarAlto(tit); }
