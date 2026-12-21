@@ -500,8 +500,9 @@ function fechasFila(t, { conDia = false, conDesde = true } = {}) {
 }
 
 // Bloque de hora a la izquierda de una tarea con hora (o una rutina), con su cuenta y su avance.
-function bloqueHora(t) {
-  if (!t.hora) return '';
+// vacia: sin hora se reserva igual la columna con "+ hora" (columna del día), para que los títulos queden alineados.
+function bloqueHora(t, { vacia = false, aviso = false } = {}) {
+  if (!t.hora) return vacia ? `<span class="f2-hora sin-hora ${aviso ? 'falta' : ''}" data-a="horario" data-id="${t.id}" title="${aviso ? 'Un bloque necesita horario: tocá para ponérselo' : 'Ponerle horario'}" role="button"><b>+ hora</b></span>` : '';
   const e = A.estadoHora(t);
   return `<span class="f2-hora ${e ? e.estado : ''}" data-hora-de="${t.id}" data-a="horario" data-id="${t.id}" title="Cambiar el horario" role="button"><b>${t.hora}</b>${t.horaFin ? `<small>${A.duracion(t.hora, t.horaFin)}</small>` : ''}</span>`;
 }
@@ -524,7 +525,7 @@ function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '', co
   const nueva = nuevaHoy(t) ? '<span class="chip-nueva" title="Se activó hoy">nueva hoy</span>' : '';
   return `<div class="item fila2 ${hoy ? 'comprometida' : ''} ${diferida(t) ? 'diferida' : ''} ${state.destello === t.id ? 'destello' : ''} ${clases}" data-drag-id="${t.id}" ${atributos}>
       <button class="caja" data-a="toggle" data-id="${t.id}" aria-label="Completar"></button>
-      ${conHora ? bloqueHora(t) : ''}
+      ${conHora ? bloqueHora(t, { vacia: true }) : ''}
       <span class="f2-cuerpo">
         <span class="f2-l1">
           ${titulo(t, 'item-texto')}
@@ -542,33 +543,26 @@ function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '', co
     </div>`;
 }
 
-// Ocurrencia de una rutina en la columna del día. Con tilde: casilla. Solo bloque: franja.
+// Ocurrencia de una rutina en la columna del día. Las dos clases comparten la fila:
+// casilla (o su lugar) → hora → ⟲ y título → objetivo abajo → pastilla → tirador.
+// Borde punteado = rutina; la de bloque, además, rayado de fondo (tiempo reservado, no se tilda).
 function filaRutina(o) {
   const r = porId(o.rutinaId);
   const ch = chipObjetivo({ ...o, id: o.rutinaId });
-  const reloj = o.hora ? '' : `<button class="ico ico-horario" data-a="horario" data-id="${o.id}" title="Ponerle horario (para todos los días)" aria-label="Ponerle horario">${ICONO.reloj}</button>`;
-  const acciones = `<span class="acciones-item">${reloj}
+  const bloque = o.clase === 'bloque';
+  const regla = esc(r ? A.resumenRegla(r) : '');
+  const e = o.hora ? A.estadoHora(o) : null;
+  const acciones = `<span class="acciones-item">
       <button class="ico" data-a="saltearRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" title="Saltear este día" aria-label="Saltear este día">${ICONO.saltear}</button>
       <label class="ico mover-rutina" title="Mover a otro día">${ICONO.calendario}<input type="date" data-mover-rutina="${o.rutinaId}" data-dia="${o.fecha}" min="${L.hoyISO()}" aria-label="Mover a otro día" /></label>
     </span>`;
-  const e = o.hora ? A.estadoHora(o) : null;
-  if (o.clase === 'bloque') {
-    return `<div class="item ocurrencia rutina-bloque ${e ? e.estado : ''}" data-drag-id="${o.id}">
-        ${bloqueHora(o)}
-        <span class="rb-ico">${ICONO.rutina}</span>
-        <span class="rb-texto"><span class="item-texto" title="${esc(r ? A.resumenRegla(r) : '')}">${esc(o.titulo)}</span>${ch ? `<span class="rb-obj">${ch}</span>` : ''}</span>
-        ${marcaChoque(o.id)}${pastillaHora(o)}
-        ${acciones}
-        ${asa}
-      </div>`;
-  }
-  return `<div class="item fila2 ocurrencia rutina-tilde ${o.hora ? `con-hora ${e?.estado || ''}` : ''}" data-drag-id="${o.id}">
-      <button class="caja" data-a="tildarRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" aria-label="Hecha"></button>
-      ${bloqueHora(o)}
+  return `<div class="item fila2 ocurrencia ${bloque ? 'rutina-bloque' : 'rutina-tilde'} ${o.hora ? `con-hora ${e?.estado || ''}` : 'sin-hora'}" data-drag-id="${o.id}">
+      ${bloque ? '<span class="lugar-caja" aria-hidden="true"></span>' : `<button class="caja" data-a="tildarRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" aria-label="Hecha"></button>`}
+      ${bloqueHora(o, { vacia: true, aviso: bloque })}
       <span class="f2-cuerpo">
         <span class="f2-l1">
-          <span class="item-texto" title="${esc(r ? A.resumenRegla(r) : '')}">${esc(o.titulo)}</span>
-          <span class="f2-chips">${marcaChoque(o.id)}${pastillaHora(o)}<span class="chip-rutina" title="${esc(r ? A.resumenRegla(r) : '')}">${ICONO.rutina}</span>${acciones}</span>
+          <span class="ru-tit" title="${regla}">${ICONO.rutina}<span class="item-texto">${esc(o.titulo)}</span></span>
+          <span class="f2-chips">${marcaChoque(o.id)}${pastillaHora(o)}${acciones}</span>
         </span>
         <span class="f2-l2"><span class="f2-izq">${ch || '<span class="chip-suelta">suelta</span>'}</span></span>
       </span>
@@ -719,8 +713,8 @@ function itemEventoBase(t, { referencia = '', compacto = false, soloHora = false
         ${asa}
       </div>`;
   }
-  return `<div class="${base} ${t.inicio ? 'con-hora-col' : ''}" data-drag-id="${t.id}">
-      ${t.inicio ? `<div class="hora-cita hora-info-col" data-a="horario" data-id="${t.id}" title="Cambiar el horario" role="button"><b>${t.inicio}</b><small>${E.duracionTexto(t) || 'momento'}</small></div>` : `<button type="button" class="ico-evento ico-horario" data-a="horario" data-id="${t.id}" title="Ponerle horario">${ICONO.info}</button>`}
+  return `<div class="${base} con-hora-col" data-drag-id="${t.id}">
+      ${t.inicio ? `<div class="hora-cita hora-info-col" data-a="horario" data-id="${t.id}" title="Cambiar el horario" role="button"><b>${t.inicio}</b><small>${E.duracionTexto(t) || 'momento'}</small></div>` : `<div class="hora-cita hora-info-col sin-hora" data-a="horario" data-id="${t.id}" title="Ponerle horario" role="button"><b>+ hora</b></div>`}
       ${titulo(t, 'item-texto')}
       ${marcaChoque(t.id)}${pastillaCuenta(t)}
       ${botonesEdicion(t)}
@@ -996,6 +990,7 @@ function abrirHorario(id, ancla, { focoFin = false } = {}) {
   cerrarSelectorDesde();
   const h = horarioDe(id);
   if (!h) return;
+  if (h.tipo === 'tarea' && h.fecha && h.fecha < L.hoyISO()) h.fecha = diaVista(); // atrasada: se propone el día que se mira
   const campo = (n, v, etq) => `<input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="${n}" value="${v || ''}" aria-label="${etq}" />`;
   const el = document.createElement('div');
   el.id = 'selector-desde';
@@ -2304,6 +2299,7 @@ function bloqueAtrasadas(idx) {
             <span class="atr-texto">${camino(t) ? `<span class="ref-camino">${camino(t)} ›</span>` : ''}<span>${esc(t.titulo)}</span></span>
             <span class="atr-cuando">${deCuando(t.compromiso)}</span>
             <span class="atr-acciones">
+              <button type="button" class="atr-hora" data-a="horario" data-id="${t.id}" title="Pasarla a hoy con horario">+ hora</button>
               <button type="button" data-a="atrasadaA" data-id="${t.id}" data-v="hoy" title="Pasarla a hoy">${ICONO.sol}Hoy</button>
               <label class="atr-otro" title="Pasarla a otro día">${ICONO.calendario}<input type="date" data-atrasada="${t.id}" min="${isoMasDe(L.hoyISO(), 1)}" aria-label="Pasarla a otro día" /></label>
               <button type="button" data-a="atrasadaA" data-id="${t.id}" data-v="" title="Quitarle la fecha (sigue en su objetivo)">Sin fecha</button>

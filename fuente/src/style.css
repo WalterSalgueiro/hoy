@@ -1176,3 +1176,25 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .obj-titulo.con-resultado::after { content: '◎'; margin-left: 6px; font-size: 0.72em; color: var(--suave); opacity: 0.7; vertical-align: 1px; }
 .mini-menu:not([hidden]) { flex-basis: 100%; order: 3; justify-content: flex-end; }
 .obj-cab .obj-meta { flex-direction: row !important; flex-wrap: nowrap; align-items: center; }
+
+/* ---------- Rutinas en el día: un solo esqueleto (tilde y bloque) ---------- */
+.item.fila2.ocurrencia { border: 1px dashed color-mix(in srgb, var(--acento) 45%, var(--borde)); border-radius: 10px; }
+.item.fila2.rutina-tilde { background: var(--panel); }
+.item.fila2.rutina-bloque { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--acento) 9%, transparent) 0 6px, color-mix(in srgb, var(--acento) 2%, transparent) 6px 12px); }
+.item.fila2.rutina-bloque.sin-hora { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--acento) 4%, transparent) 0 6px, transparent 6px 12px); }
+.lugar-caja { width: 18px; flex-shrink: 0; }
+.ru-tit { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.ru-tit > svg { width: 13px; height: 13px; color: var(--acento); flex-shrink: 0; }
+.ru-tit .item-texto { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* "+ hora": lugar de la hora reservado cuando todavía no tiene (solo escritorio, columna del día). */
+.f2-hora.sin-hora b, .hora-cita.sin-hora b { font-size: 0.68rem !important; font-weight: 500 !important; color: var(--suave); opacity: 0.55; border: 1px dashed var(--borde); border-radius: 6px; padding: 2px 5px; white-space: nowrap; transition: opacity 0.12s, color 0.12s, border-color 0.12s; text-decoration: none !important; }
+.item:hover .f2-hora.sin-hora b, .item:hover .hora-cita.sin-hora b { opacity: 1; color: var(--texto); border-color: var(--suave); }
+.f2-hora.sin-hora:hover b, .hora-cita.sin-hora:hover b { color: var(--acento); border-color: var(--acento); }
+.item .f2-hora.sin-hora.falta b, .item:hover .f2-hora.sin-hora.falta b { color: #f0b45a; border-color: color-mix(in srgb, #f0b45a 55%, transparent); opacity: 0.9; }
+.item:hover .f2-hora.sin-hora.falta b { opacity: 1; border-color: #f0b45a; }
+.hora-cita.sin-hora { border-right-color: var(--borde); }
+/* Con el lugar de la hora a la vista, el reloj de las acciones sobra. */
+.item:has(.sin-hora[data-a="horario"]) .acciones-item .ico-horario { display: none; }
+.atr-acciones .atr-hora { color: var(--suave); border-style: dashed; }
+.atr-acciones .atr-hora:hover { color: var(--acento); border-color: var(--acento); }
