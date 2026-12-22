@@ -471,3 +471,5 @@ button.cuenta.demas { color: #f0b45a !important; border-color: #f0b45a !importan
 /* Límite visible en la fila */
 .chip-limite { flex-shrink: 0; border: 1px solid var(--borde); background: transparent; color: var(--suave); border-radius: 999px; padding: 4px 8px; font-size: 0.72rem; font-variant-numeric: tabular-nums; }
 .lim-fila { flex-wrap: wrap; }
+.fi-tramo { flex-wrap: wrap; }
+.fi-pausas { flex-basis: 100%; font-size: 0.74rem; color: var(--suave); padding-left: 2px; }

@@ -1352,3 +1352,15 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .chip-limite { flex-shrink: 0; height: 22px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--borde); background: transparent; color: var(--suave); font-size: 0.72rem; cursor: pointer; font-variant-numeric: tabular-nums; }
 .chip-limite:hover { color: inherit; border-color: var(--acento); }
 .menu-limite { width: 280px; }
+.fi-tramo { flex-wrap: wrap; }
+.fi-pausas { flex-basis: 100%; font-size: 0.72rem; color: var(--suave); }
+/* Selector de destino (igual que el celular) */
+.selector-objetivo { width: 340px; display: flex; flex-direction: column; gap: 8px; }
+.so-buscar { background: var(--fondo, #0f1115); border: 1px solid var(--borde); border-radius: 8px; padding: 6px 9px; color: inherit; font: inherit; font-size: 0.86rem; }
+.so-lista { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; border: 1px solid var(--borde); border-radius: 10px; }
+.so-op { all: unset; cursor: pointer; padding: 8px 10px; font-size: 0.84rem; border-bottom: 1px solid var(--borde); }
+.so-op:last-child { border-bottom: 0; }
+.so-op:hover { background: rgb(255 255 255 / 0.05); }
+.so-op.on { color: var(--acento); font-weight: 600; }
+.so-op[hidden] { display: none; }
+.rutinas-amp .ra-sub h3 .pan-dia { padding-left: 14px; }

@@ -9,6 +9,21 @@ export function limiteOlvido(c) { const f = new Date(c.inicio); f.setHours(23, 5
 export const idSesion = (c) => `crono-${c.tareaId}-${c.inicio}`; // el mismo en los dos dispositivos: no se duplica
 export const corriendo = (c) => !!(c && c.tareaId);
 
+// Pausas: un tramo retomado dentro de los 10′ sigue siendo uno solo y guarda sus pausas, que no cuentan como trabajado.
+export const MARGEN_PAUSA = 10 * 60 * 1000;
+export const pausasMs = (s, desde = 0) => (s?.pausas || []).reduce((a, p) => a + Math.max(0, p.fin - Math.max(p.inicio, desde)), 0);
+export const durSesion = (s, desde = 0) => Math.max(0, s.fin - Math.max(s.inicio, desde) - pausasMs(s, desde));
+export const corridoMs = (c, ahora = Date.now(), desde = 0) => Math.max(0, ahora - Math.max(c.inicio, desde) - pausasMs(c, desde));
+// El último tramo de la tarea, si terminó hace menos de 10′ (y hoy): se retoma en vez de abrir uno nuevo.
+export function tramoParaSeguir(tareaId, sesiones, ahora = Date.now()) {
+  const desde = inicioDia(ahora);
+  let ult = null;
+  for (const s of sesiones) if (s.tareaId === tareaId && !s.borrada && s.fin <= ahora && s.inicio >= desde && (!ult || s.fin > ult.fin)) ult = s;
+  return ult && ahora - ult.fin <= MARGEN_PAUSA ? ult : null;
+}
+// Sesión a guardar al pausar/parar el cronómetro.
+export const sesionDe = (c, fin, origen) => ({ id: idSesion(c), tareaId: c.tareaId, inicio: c.inicio, fin, ...(c.pausas?.length ? { pausas: c.pausas } : {}), hecho: '', proximo: '', origen, actualizada: Date.now() });
+
 const inicioDia = (ahora = Date.now()) => { const d = new Date(ahora); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const hoyIso = (ahora = Date.now()) => { const d = new Date(ahora); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
@@ -16,8 +31,8 @@ const hoyIso = (ahora = Date.now()) => { const d = new Date(ahora); return `${d.
 export function trabajadoHoy(tareaId, sesiones, c, ahora = Date.now()) {
   const desde = inicioDia(ahora);
   let ms = 0;
-  for (const s of sesiones) if (s.tareaId === tareaId && !s.borrada && s.fin >= desde) ms += s.fin - Math.max(s.inicio, desde);
-  if (c && c.tareaId === tareaId) ms += Math.max(0, ahora - Math.max(c.inicio, desde));
+  for (const s of sesiones) if (s.tareaId === tareaId && !s.borrada && s.fin >= desde) ms += durSesion(s, desde);
+  if (c && c.tareaId === tareaId) ms += corridoMs(c, ahora, desde);
   return ms / 60000;
 }
 // Minutos que quedan hoy dentro del límite (null si la tarea no tiene límite). Sin contar el cronómetro en marcha.
@@ -38,13 +53,14 @@ export function opcionesEtapa(queda) {
   return { chips: base, todo: queda };
 }
 // Fin de la etapa al arrancar: el bloque horario (tope: lo que queda) o los minutos elegidos (tope: lo que queda).
-export function etapaAlEmpezar(t, sesiones, { minutos = null, inicio = Date.now() } = {}) {
-  const queda = quedaHoy(t, sesiones, inicio);
-  const bloque = finBloque(t, inicio);
-  if (queda == null) return bloque; // sin límite: el bloque (si hay) avisa cuando termina
-  const tope = inicio + queda * 60000;
+// c: el cronómetro que arranca (puede venir de antes: "empecé hace" o un tramo retomado).
+export function etapaAlEmpezar(t, sesiones, { minutos = null, c = null, ahora = Date.now() } = {}) {
+  const bloque = finBloque(t, ahora);
+  if (!t?.limite) return bloque; // sin límite: el bloque (si hay) avisa cuando termina
+  const queda = Math.max(0, t.limite - trabajadoHoy(t.id, sesiones, c, ahora));
+  const tope = ahora + queda * 60000;
   if (bloque && !minutos) return Math.min(bloque, tope);
-  return Math.min(minutos ? inicio + minutos * 60000 : tope, tope);
+  return Math.min(minutos ? ahora + minutos * 60000 : tope, tope);
 }
 // ¿Qué aviso toca ahora? null | 'aviso5' | 'fin'
 export function avisoPendiente(c, ahora = Date.now()) {

@@ -47,7 +47,7 @@ function adoptarCrono(remoto) {
   if (timer && !mismo && remoto.tareaId) {
     // El otro dispositivo arrancó otra tarea sin saber de esta: se guarda el tramo de acá hasta que arrancó aquella.
     const fin = Math.min(Date.now(), remoto.inicio);
-    if (fin - timer.inicio >= 5000) datos.sesiones = sync.fusionar(datos.sesiones, [{ id: C.idSesion(timer), tareaId: timer.tareaId, inicio: timer.inicio, fin, hecho: '', proximo: '', origen: 'movil', actualizada: Date.now() }]);
+    if (fin - timer.inicio >= 5000) datos.sesiones = sync.fusionar(datos.sesiones, [C.sesionDe(timer, fin, 'movil')]);
   }
   timer = remoto.tareaId ? { ...remoto } : null;
   cronoAct = remoto.actualizada;
@@ -157,8 +157,8 @@ function listas() {
 function tiempoHoy(tareaId) {
   const desde = inicioDelDia();
   let total = 0;
-  for (const s of datos.sesiones) if (s.tareaId === tareaId && !s.borrada && s.fin >= desde) total += s.fin - Math.max(s.inicio, desde);
-  if (timer && timer.tareaId === tareaId) total += Date.now() - timer.inicio;
+  for (const s of datos.sesiones) if (s.tareaId === tareaId && !s.borrada && s.fin >= desde) total += C.durSesion(s, desde);
+  if (timer && timer.tareaId === tareaId) total += C.corridoMs(timer, Date.now(), desde);
   return total;
 }
 
@@ -240,7 +240,7 @@ function render() {
   const filaAvance = (x) => {
     const { t, avance: v } = x;
     const hm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-    const mins = Math.max(1, Math.round((v.fin - v.inicio) / 60000));
+    const mins = Math.max(1, Math.round(C.durSesion(v) / 60000));
     const sigue = t.estado === 'completada' ? 'después la terminaste'
       : t.estado !== 'activa' ? ''
       : !t.compromiso ? 'sigue sin fecha'
@@ -684,7 +684,13 @@ function iniciarTimer(id, inicio = Date.now(), { minutos = null } = {}) {
   const anterior = timer && timer.tareaId !== id ? tarea(timer.tareaId) : null;
   detenerTimer({ publicar: false });
   const t = tarea(id);
-  timer = { tareaId: id, inicio, etapaFin: C.etapaAlEmpezar(t, datos.sesiones, { minutos, inicio }), aviso5: false, avisoFin: false, seguir: false };
+  // Retomar dentro de los 10′: sigue el mismo tramo y la pausa queda registrada (no cuenta como trabajado).
+  const previo = inicio >= Date.now() - 1000 ? C.tramoParaSeguir(id, datos.sesiones) : null;
+  if (previo) {
+    datos.sesiones = sync.fusionar(datos.sesiones, [{ ...previo, borrada: true, actualizada: Date.now() }]);
+    timer = { tareaId: id, inicio: previo.inicio, pausas: [...(previo.pausas || []), { inicio: previo.fin, fin: Date.now() }] };
+  } else timer = { tareaId: id, inicio };
+  Object.assign(timer, { etapaFin: C.etapaAlEmpezar(t, datos.sesiones, { minutos, c: timer }), aviso5: false, avisoFin: false, seguir: false });
   publicarCrono(); render(); sincronizar();
   if (anterior) avisoMovil(`Pausé "${anterior.titulo}" y arranqué esta`, () => {}, 'OK');
 }
@@ -699,7 +705,7 @@ function revisarTimer() {
   if (!timer || Date.now() <= limiteTimer(timer)) return;
   const fin = limiteTimer(timer);
   const id = timer.tareaId;
-  datos.sesiones = sync.fusionar(datos.sesiones, [{ id: C.idSesion(timer), tareaId: id, inicio: timer.inicio, fin, hecho: '', proximo: '', origen: 'movil', actualizada: Date.now() }]);
+  datos.sesiones = sync.fusionar(datos.sesiones, [C.sesionDe(timer, fin, 'movil')]);
   timer = null;
   publicarCrono(); render(); sincronizar();
   const hh = new Date(fin);
@@ -709,7 +715,7 @@ function detenerTimer({ publicar = true } = {}) {
   if (!timer) return;
   const fin = Date.now();
   if (fin - timer.inicio >= 5000) {
-    datos.sesiones = sync.fusionar(datos.sesiones, [{ id: C.idSesion(timer), tareaId: timer.tareaId, inicio: timer.inicio, fin, hecho: '', proximo: '', origen: 'movil', actualizada: fin }]);
+    datos.sesiones = sync.fusionar(datos.sesiones, [C.sesionDe(timer, fin, 'movil')]);
   }
   timer = null;
   document.getElementById('hoja-corte')?.remove();
@@ -1502,11 +1508,11 @@ function tramosDeHoy(id) {
 function tiempoFicha(id) {
   const hm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const tramos = tramosDeHoy(id);
-  const total = tramos.reduce((a, x) => a + (x.fin - x.inicio), 0);
+  const total = tramos.reduce((a, x) => a + C.durSesion(x), 0);
   const corre = timer?.tareaId === id;
   return `<p class="fi-sub">Tiempo trabajado hoy${total ? ` · ${compacto(A.duracionTexto(Math.max(1, Math.round(total / 60000))))}` : ''}${corre ? ' · ▶ corriendo' : ''}</p>
     <div class="fi-tramos">
-      ${tramos.map((x) => `<div class="fi-tramo"><input type="time" data-ses="${x.id}" data-campo="inicio" value="${hm(x.inicio)}" aria-label="Inicio" /><span>–</span><input type="time" data-ses="${x.id}" data-campo="fin" value="${hm(x.fin)}" aria-label="Fin" /><span class="fi-dur">${compacto(A.duracionTexto(Math.max(1, Math.round((x.fin - x.inicio) / 60000))))}</span><button type="button" class="fi-x" data-borrar-ses="${x.id}" aria-label="Borrar este tramo">×</button></div>`).join('')}
+      ${tramos.map((x) => `<div class="fi-tramo"><input type="time" data-ses="${x.id}" data-campo="inicio" value="${hm(x.inicio)}" aria-label="Inicio" /><span>–</span><input type="time" data-ses="${x.id}" data-campo="fin" value="${hm(x.fin)}" aria-label="Fin" /><span class="fi-dur">${compacto(A.duracionTexto(Math.max(1, Math.round(C.durSesion(x) / 60000))))}</span><button type="button" class="fi-x" data-borrar-ses="${x.id}" aria-label="Borrar este tramo">×</button>${x.pausas?.length ? `<small class="fi-pausas">${x.pausas.length} ${x.pausas.length === 1 ? 'pausa' : 'pausas'} · ${A.minCorto(Math.max(1, Math.round(C.pausasMs(x) / 60000)))}</small>` : ''}</div>`).join('')}
       <div class="fi-chips">${[15, 30, 60].map((m) => `<button type="button" class="hh-chip" data-sumar-tiempo="${m}">+${m < 60 ? `${m}′` : '1 h'}</button>`).join('')}<span class="fi-chips-etq">trabajados</span></div>
     </div>`;
 }

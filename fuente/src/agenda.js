@@ -232,9 +232,10 @@ export const minCorto = (min) => { const h = Math.floor(min / 60), m = min % 60;
 // Devuelve { total (min), n, texto, dif (min, solo terminadas con plan) } o null si no hay nada que mostrar.
 export function resumenTiempo(t, sesiones, { timer = null, terminada = false, desde, ahora = Date.now() } = {}) {
   const propias = sesiones.filter((s) => s.tareaId === t.id && !s.borrada && s.fin >= desde);
-  let ms = propias.reduce((acc, s) => acc + (s.fin - Math.max(s.inicio, desde)), 0);
+  const pausas = (x, d) => (x.pausas || []).reduce((a, p) => a + Math.max(0, p.fin - Math.max(p.inicio, d)), 0);
+  let ms = propias.reduce((acc, s) => acc + Math.max(0, s.fin - Math.max(s.inicio, desde) - pausas(s, desde)), 0);
   let n = propias.length;
-  if (timer && timer.tareaId === t.id) { ms += ahora - timer.inicio; n += 1; }
+  if (timer && timer.tareaId === t.id) { ms += Math.max(0, ahora - Math.max(timer.inicio, desde) - pausas(timer, desde)); if (!propias.some((s) => s.inicio === timer.inicio)) n += 1; }
   const total = Math.round(ms / 60000);
   const plan = t.hora && t.horaFin ? (() => { const [a, b] = [t.hora, t.horaFin].map((x) => { const [h, m] = x.split(':').map(Number); return h * 60 + m; }); return b > a ? b - a : 0; })() : 0;
   if (total < 1) return null;

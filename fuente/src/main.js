@@ -352,7 +352,7 @@ function publicarCrono() {
 }
 async function guardarTramo(c, fin = Date.now()) {
   if (fin - c.inicio < 5000) return;
-  await db.ponerSesion({ id: C.idSesion(c), tareaId: c.tareaId, inicio: c.inicio, fin, origen: 'tablero', actualizada: Date.now() });
+  await db.ponerSesion(C.sesionDe(c, fin, 'tablero'));
 }
 async function adoptarCrono(remoto) {
   if (!remoto || (remoto.actualizada || 0) <= cronoAct) return false;
@@ -368,8 +368,14 @@ async function iniciarCrono(id, { minutos = null, etapaFin } = {}) {
   const anterior = crono && crono.tareaId !== id ? porId(crono.tareaId) : null;
   if (crono) await guardarTramo(crono);
   const t = porId(id);
-  const inicio = Date.now();
-  crono = { tareaId: id, inicio, etapaFin: etapaFin !== undefined ? etapaFin : C.etapaAlEmpezar(t, datos.sesiones, { minutos, inicio }), aviso5: false, avisoFin: false, seguir: false };
+  // Retomar dentro de los 10′: sigue el mismo tramo y la pausa queda registrada (no cuenta como trabajado).
+  const previo = C.tramoParaSeguir(id, datos.sesiones);
+  if (previo) {
+    await db.ponerSesion({ ...previo, borrada: true, actualizada: Date.now() });
+    datos.sesiones = datos.sesiones.filter((x) => x.id !== previo.id);
+    crono = { tareaId: id, inicio: previo.inicio, pausas: [...(previo.pausas || []), { inicio: previo.fin, fin: Date.now() }] };
+  } else crono = { tareaId: id, inicio: Date.now() };
+  Object.assign(crono, { etapaFin: etapaFin !== undefined ? etapaFin : C.etapaAlEmpezar(t, datos.sesiones, { minutos, c: crono }), aviso5: false, avisoFin: false, seguir: false });
   publicarCrono();
   pedirPermisoNotif();
   await render();
@@ -400,13 +406,13 @@ const textoCrono = (id) => {
   if (crono?.tareaId !== id) { const m = Math.round(C.trabajadoHoy(id, datos.sesiones, null)); return m ? A.minCorto(m) : ''; }
   const te = C.textoEtapa(crono);
   if (te) return te.texto;
-  const s = Math.floor((Date.now() - crono.inicio) / 1000) + Math.round(C.trabajadoHoy(id, datos.sesiones, null) * 60);
+  const s = Math.round(C.trabajadoHoy(id, datos.sesiones, crono) * 60);
   return `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)}:` : ''}${String(Math.floor((s % 3600) / 60)).padStart(Math.floor(s / 3600) ? 2 : 1, '0')}:${String(s % 60).padStart(2, '0')}`;
 };
 function botonCrono(t) {
   const on = crono?.tareaId === t.id;
   const te = on ? C.textoEtapa(crono) : null;
-  return `<button type="button" class="crono ${on ? 'on' : ''} ${te ? 'etapa' : ''} ${te?.pasado ? 'pasado' : ''}" data-a="crono" data-id="${t.id}" title="${on ? 'Parar el cronómetro' : t.limite ? `Cronometrar (límite ${A.minCorto(t.limite)} por día)` : 'Cronometrar'}" aria-label="${on ? 'Parar' : 'Cronometrar'}"><span class="ci">${on ? '■' : '▶'}</span><span class="ct" data-crono-t="${t.id}">${textoCrono(t.id)}</span></button>`;
+  return `<button type="button" class="crono ${on ? 'on' : ''} ${te ? 'etapa' : ''} ${te?.pasado ? 'pasado' : ''}" data-a="crono" data-id="${t.id}" title="${on ? 'Pausar' : t.limite ? `Cronometrar (límite ${A.minCorto(t.limite)} por día)` : 'Cronometrar'}" aria-label="${on ? 'Pausar' : 'Cronometrar'}"><span class="ci">${on ? '❚❚' : '▶'}</span><span class="ct" data-crono-t="${t.id}">${textoCrono(t.id)}</span></button>`;
 }
 // Notificaciones del sistema: avisan aunque estés en otra ventana (con la pestaña abierta).
 function pedirPermisoNotif() { try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch { /* sin permiso */ } }
@@ -859,12 +865,12 @@ function gruposRutinas(lista, idx, agrupar) {
   if (agrupar === 'ambito') {
     const m = new Map();
     for (const x of lista) {
-      const anc = L.ancestros(x.r, idx).filter((a) => !a.sistema);
-      const k = x.r.pausada ? '~pausa' : anc[0]?.id || '~sin';
-      if (!m.has(k)) m.set(k, { k, etq: x.r.pausada ? 'En pausa' : anc[0]?.titulo || 'Sin ámbito', xs: [] });
+      const cam = caminoRu(x.r, idx);
+      const k = x.r.pausada ? '~pausa' : cam || '~sin';
+      if (!m.has(k)) m.set(k, { k, etq: x.r.pausada ? 'En pausa' : cam || 'Sin ámbito', sub: cam.includes(' › '), xs: [] });
       m.get(k).xs.push(x);
     }
-    return [...m.values()].sort((a, b) => (a.k.startsWith('~') - b.k.startsWith('~')) || (a.k === '~pausa') - (b.k === '~pausa') || a.etq.localeCompare(b.etq));
+    return [...m.values()].sort((a, b) => (a.k.startsWith('~') - b.k.startsWith('~')) || (a.k === '~pausa') - (b.k === '~pausa') || a.etq.localeCompare(b.etq, 'es'));
   }
   return MOMENTOS.map(([k, etq]) => ({ k, etq, xs: lista.filter((x) => x.momento === k) })).filter((g) => g.xs.length);
 }
@@ -880,7 +886,7 @@ function columnaRutinas(idx, coincide) {
           <span class="ru-hz ${x.r.hora ? '' : 'sin'}">${x.r.hora || '—'}</span>
           <span class="ru-cuerpo">
             <button type="button" class="ru-nombre" data-a="ficha" data-id="${x.r.id}" title="Abrir la ficha"><i class="punto-obj" style="background:${colorHecha(x.r, idx)}"></i>${esc(x.r.titulo)}${x.choques.length ? `<span class="ru-choque" title="Se pisa con ${esc(x.choques.join(', '))}">⚠</span>` : ''}</button>
-            <small>${esc(A.resumenRegla(x.r).replace(/ · \d\d:\d\d(–\d\d:\d\d)?/, ''))}${x.r.pausada ? ' · en pausa' : ''}</small>
+            <small title="${esc(caminoRu(x.r, idx) || 'Sin ámbito')}">${esc(A.resumenRegla(x.r).replace(/ · \d\d:\d\d(–\d\d:\d\d)?/, ''))}${x.r.pausada ? ' · en pausa' : ''}${caminoRu(x.r, idx) ? ` · ${esc(caminoRu(x.r, idx))}` : ''}</small>
           </span>
           ${x.r.pausada ? '' : semMini(x.sem)}${cumpl(x)}
           <button type="button" class="ico ru-menu" data-a="menuRutina" data-id="${x.r.id}" title="Opciones" aria-label="Opciones">⋯</button>
@@ -894,7 +900,7 @@ function vistaRutinasAmpliada() {
   const d = datosRutinas();
   const grupos = gruposRutinas(d.lista, idx, state.rutinasAgrupar);
   const seg = (v, t) => `<button type="button" class="pan-rango ${state.rutinasAgrupar === v ? 'on' : ''}" data-a="rutinasAgrupar" data-v="${v}">${t}</button>`;
-  const amb = (r) => L.ancestros(r, idx).filter((a) => !a.sistema)[0]?.titulo || '';
+  const amb = (r) => caminoRu(r, idx);
   return `<div class="panorama-fondo" data-a="cerrarRutinas"></div>
     <div class="panorama rutinas-amp" role="dialog" aria-label="Rutinas">
       <div class="pan-cab">
@@ -904,7 +910,7 @@ function vistaRutinasAmpliada() {
         <button type="button" class="pan-cerrar" data-a="cerrarRutinas" aria-label="Cerrar (Esc)" title="Cerrar (Esc)">✕</button>
       </div>
       <div class="pan-cuerpo">
-        ${grupos.map((g) => `<section class="pan-grupo"><h3><span class="pan-dia">${esc(g.etq)}</span><span class="pan-resumen">${state.rutinasAgrupar === 'momento' && g.k === 'pausa' ? 'no aparecen en Hoy; conservan su historia' : fijosGrupo(g)}</span></h3>
+        ${grupos.map((g) => `<section class="pan-grupo ${g.sub ? 'ra-sub' : ''}"><h3><span class="pan-dia">${esc(g.etq)}</span><span class="pan-resumen">${state.rutinasAgrupar === 'momento' && g.k === 'pausa' ? 'no aparecen en Hoy; conservan su historia' : fijosGrupo(g)}</span></h3>
           ${g.xs.map((x) => `<div class="ra-fila ${x.r.pausada ? 'pausada' : ''}" data-ru-fila="${x.r.id}">
               <span class="ru-hz ${x.r.hora ? '' : 'sin'}">${horaRu(x.r)}</span>
               <span class="ra-nom"><button type="button" class="ru-nombre" data-a="ficha" data-id="${x.r.id}"><i class="punto-obj" style="background:${colorHecha(x.r, idx)}"></i>${esc(x.r.titulo)}</button>${amb(x.r) && state.rutinasAgrupar !== 'ambito' ? `<span class="ra-amb">${esc(amb(x.r))}</span>` : ''}${x.choques.length ? `<span class="ru-choque">⚠ choca con ${esc(x.choques.join(', '))}</span>` : ''}</span>
@@ -920,6 +926,62 @@ function vistaRutinasAmpliada() {
     </div>`;
 }
 
+const caminoRu = (r, idx) => L.ancestros(r, idx).filter((a) => !a.sistema).map((a) => a.titulo).join(' › ');
+// Selector de destino (igual que en el celular): ámbitos, objetivos y subámbitos con su camino completo, con buscador.
+function abrirSelectorObjetivo(ancla, { actual = null, excluir = null, titulo = 'Guardar en…', alElegir }) {
+  cerrarSelectorDesde();
+  const idx = L.indexar(datos.tareas);
+  const conHijas = new Set(datos.tareas.filter((x) => x.padreId && x.estado !== 'descartada').map((x) => x.padreId));
+  const ops = datos.tareas
+    .filter((x) => x.estado === 'activa' && !x.sistema && (x.objetivo || conHijas.has(x.id)) && !E.esEvento(x) && x.id !== excluir)
+    .map((x) => ({ id: x.id, camino: [caminoRu(x, idx), x.titulo].filter(Boolean).join(' › '), ambito: !!x.ambito }))
+    .sort((a, b) => a.camino.localeCompare(b.camino, 'es'));
+  const el = document.createElement('div');
+  el.id = 'selector-desde';
+  el.className = 'selector-desde selector-objetivo';
+  el.innerHTML = `<p class="sd-titulo">${esc(titulo)}</p>
+    <input class="so-buscar" placeholder="Buscar ámbito u objetivo…" autocomplete="off" />
+    <div class="so-lista">
+      <button type="button" class="so-op ${!actual || actual === db.SUELTAS ? 'on' : ''}" data-dest="${db.SUELTAS}">Sin ámbito</button>
+      ${ops.map((o) => `<button type="button" class="so-op ${o.id === actual ? 'on' : ''}" data-dest="${o.id}">${o.ambito ? '◇ ' : '◎ '}${esc(o.camino)}</button>`).join('')}
+    </div>`;
+  document.body.appendChild(el);
+  const r = ancla.getBoundingClientRect();
+  el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`;
+  el.style.top = `${r.bottom + el.offsetHeight + 8 > innerHeight ? Math.max(8, r.top - el.offsetHeight - 6) : r.bottom + 6}px`;
+  const buscar = el.querySelector('.so-buscar');
+  buscar.focus();
+  el.querySelector('.so-op.on')?.scrollIntoView({ block: 'nearest' });
+  const norm = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  buscar.addEventListener('input', () => { const q = norm(buscar.value.trim()); el.querySelectorAll('.so-op').forEach((b) => { b.hidden = !!q && !norm(b.textContent).includes(q); }); });
+  buscar.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); el.querySelector('.so-op:not([hidden])')?.click(); } });
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-dest]');
+    if (!b) return;
+    cerrarSelectorDesde();
+    alElegir(b.dataset.dest);
+  });
+}
+async function crearRutinaEn(titulo, destino, form) {
+  try { localStorage.setItem('rutinaDestino', destino); } catch { /* */ }
+  form.titulo.value = '';
+  await registrar(`nueva rutina "${titulo.trim()}"`);
+  const h = await db.crearHija(destino, titulo);
+  await db.guardarTarea(h.id, { estado: 'rutina', regla: { frecuencia: 'diaria', clase: 'tilde', desde: L.hoyISO() } });
+  await render();
+  const btn = document.querySelector(`[data-ru-fila="${h.id}"] [data-a="menuRutina"]`) || document.querySelector(`[data-ru-fila="${h.id}"]`);
+  if (btn) abrirReglaRutina(h.id, btn);
+  avisoDeshacer('Rutina creada: elegí cada cuánto se repite');
+}
+async function moverRutina(id, destino) {
+  const r = porId(id);
+  if (!r || destino === r.padreId) return;
+  await registrar(`mover "${r.titulo}"`);
+  await db.guardarTarea(id, { padreId: destino });
+  await render(); programarSubida();
+  avisoDeshacer(`"${r.titulo}" ahora está en ${destino === db.SUELTAS ? 'Sin ámbito' : [caminoRu(porId(destino), L.indexar(datos.tareas)), porId(destino)?.titulo].filter(Boolean).join(' › ')}`);
+}
+
 // Menú ⋯ de una rutina: regla, hora, pausar/reanudar, volver a tarea, borrar.
 function abrirMenuRutina(id, ancla) {
   cerrarSelectorDesde();
@@ -931,6 +993,7 @@ function abrirMenuRutina(id, ancla) {
   el.innerHTML = `<p class="sd-titulo">${ICONO.rutina}${esc(r.titulo)}</p>
     <button type="button" data-m="regla">Cada cuánto…</button>
     <button type="button" data-m="hora">Hora (todos los días)…</button>
+    <button type="button" data-m="mover">Mover a…</button>
     <button type="button" data-m="pausa">${r.pausada ? '▶ Reanudar' : '⏸ Pausar'}</button>
     <button type="button" data-m="tarea">Volver a tarea</button>
     <button type="button" data-m="borrar" class="peligro">Eliminar</button>`;
@@ -945,6 +1008,7 @@ function abrirMenuRutina(id, ancla) {
     cerrarSelectorDesde();
     if (m === 'regla') abrirReglaRutina(id, ancla);
     else if (m === 'hora') abrirHorario(`r:${id}:${L.hoyISO()}`, ancla, { alcance: 'todos' });
+    else if (m === 'mover') abrirSelectorObjetivo(ancla, { actual: r.padreId, excluir: id, titulo: `Mover "${r.titulo}" a…`, alElegir: (d) => moverRutina(id, d) });
     else if (m === 'pausa') acciones.pausarRutina({ id });
     else if (m === 'tarea') acciones.rutinaATarea({ id });
     else if (m === 'borrar') acciones.eliminar({ id });
@@ -2128,22 +2192,22 @@ function pintarTiempoFicha(id) {
   if (!caja) return;
   const desde = new Date(); desde.setHours(0, 0, 0, 0);
   const tramos = datos.sesiones.filter((x) => x.tareaId === id && !x.borrada && x.fin >= desde.getTime()).sort((a, b) => a.inicio - b.inicio);
-  const total = tramos.reduce((acc, x) => acc + (x.fin - x.inicio), 0);
+  const total = tramos.reduce((acc, x) => acc + C.durSesion(x), 0);
   // Historia: días anteriores, del más reciente al más viejo, cada uno desplegable (solo lectura).
   const viejos = datos.sesiones.filter((x) => x.tareaId === id && !x.borrada && x.fin < desde.getTime()).sort((a, b) => b.inicio - a.inicio);
   const porDia = new Map();
   for (const x of viejos) { const k = isoDe(new Date(x.inicio)); if (!porDia.has(k)) porDia.set(k, []); porDia.get(k).push(x); }
-  const totalHist = total + viejos.reduce((acc, x) => acc + (x.fin - x.inicio), 0);
+  const totalHist = total + viejos.reduce((acc, x) => acc + C.durSesion(x), 0);
   const ayer = new Date(desde); ayer.setDate(ayer.getDate() - 1);
   const nombreDia = (k) => (k === isoDe(ayer) ? 'Ayer' : new Date(`${k}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace(',', '').replace(/-/g, '/').replace('.', ''));
   const historia = [...porDia].map(([k, xs]) => {
-    const suma = xs.reduce((acc, x) => acc + (x.fin - x.inicio), 0);
+    const suma = xs.reduce((acc, x) => acc + C.durSesion(x), 0);
     return `<details class="fi-dia"><summary><span>${esc(nombreDia(k))}</span><span>${esc(minutosTexto(suma))}${xs.length > 1 ? ` (${xs.length})` : ''}</span></summary>
-      ${[...xs].sort((a, b) => a.inicio - b.inicio).map((x) => `<div class="fi-tramo-viejo">${horaDe(x.inicio)}–${horaDe(x.fin)}<span>${esc(minutosTexto(x.fin - x.inicio))}</span></div>`).join('')}</details>`;
+      ${[...xs].sort((a, b) => a.inicio - b.inicio).map((x) => `<div class="fi-tramo-viejo">${horaDe(x.inicio)}–${horaDe(x.fin)}<span>${esc(minutosTexto(C.durSesion(x)))}</span></div>`).join('')}</details>`;
   }).join('');
   caja.innerHTML = `${viejos.length ? `<p class="fi-tiempo-tit fi-tiempo-total">Tiempo trabajado en total · ${esc(minutosTexto(totalHist))}</p>` : ''}
     <p class="fi-tiempo-tit">${viejos.length ? 'Hoy' : 'Tiempo trabajado hoy'}${total ? ` · ${esc(minutosTexto(total))}${tramos.length > 1 ? ` (${tramos.length})` : ''}` : ''}</p>
-    ${tramos.map((x) => `<div class="fi-tramo"><input type="time" data-ses="${x.id}" data-campo="inicio" value="${horaDe(x.inicio)}" aria-label="Inicio" />–<input type="time" data-ses="${x.id}" data-campo="fin" value="${horaDe(x.fin)}" aria-label="Fin" /><span>${esc(minutosTexto(x.fin - x.inicio))}</span><button type="button" class="ico" data-borrar-ses="${x.id}" title="Borrar este tramo" aria-label="Borrar este tramo">×</button></div>`).join('')}
+    ${tramos.map((x) => `<div class="fi-tramo"><input type="time" data-ses="${x.id}" data-campo="inicio" value="${horaDe(x.inicio)}" aria-label="Inicio" />–<input type="time" data-ses="${x.id}" data-campo="fin" value="${horaDe(x.fin)}" aria-label="Fin" /><span>${esc(minutosTexto(C.durSesion(x)))}</span><button type="button" class="ico" data-borrar-ses="${x.id}" title="Borrar este tramo" aria-label="Borrar este tramo">×</button>${x.pausas?.length ? `<small class="fi-pausas">${x.pausas.length} ${x.pausas.length === 1 ? 'pausa' : 'pausas'} · ${A.minCorto(Math.max(1, Math.round(C.pausasMs(x) / 60000)))}</small>` : ''}</div>`).join('')}
     <div class="fi-sumar-tiempo">${[15, 30, 60].map((m) => `<button type="button" data-sumar-tiempo="${m}">+${m < 60 ? `${m}′` : '1 h'}</button>`).join('')}<span>trabajados</span></div>
     ${historia ? `<div class="fi-historia">${historia}</div>` : ''}`;
 }
@@ -2295,7 +2359,7 @@ function avancesDeHoy() {
 }
 function trabajadoHoy() {
   const desde = new Date(); desde.setHours(0, 0, 0, 0);
-  const ms = datos.sesiones.filter((x) => !x.borrada && x.fin >= desde.getTime()).reduce((a, x) => a + (x.fin - Math.max(x.inicio, desde.getTime())), 0);
+  const ms = datos.sesiones.filter((x) => !x.borrada && x.fin >= desde.getTime()).reduce((a, x) => a + C.durSesion(x, desde.getTime()), 0);
   return Math.round(ms / 60000);
 }
 const minutosTexto = (ms) => L.formatoMinutos(Math.max(1, Math.round(ms / 60000)));
@@ -2423,7 +2487,7 @@ function abrirSelectorDesde(id, ancla) {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('selector-desde')) { e.stopPropagation(); cerrarSelectorDesde(); } }, true);
 document.addEventListener('pointerdown', (e) => {
   const sel = document.getElementById('selector-desde');
-  if (sel && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"], [data-a="reglaRutina"], [data-a="menuRutina"], [data-a="horaRutinaTodos"], [data-a="menuLimite"], .crono')) cerrarSelectorDesde();
+  if (sel && e.target.isConnected && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"], [data-a="reglaRutina"], [data-a="menuRutina"], [data-a="horaRutinaTodos"], [data-a="menuLimite"], .crono')) cerrarSelectorDesde();
 }, true);
 
 // ---------- Selector de vencimiento: solo un calendario ----------
@@ -3411,7 +3475,7 @@ function vistaDetalle() {
   const prog = L.progreso(t, idx);
   const ids = [t.id, ...L.descendientes(t, idx).map((x) => x.id)];
   const sesiones = datos.sesiones.filter((s) => ids.includes(s.tareaId)).sort((a, b) => b.fin - a.fin);
-  const minutosTotales = Math.round(sesiones.reduce((s, x) => s + (x.fin - x.inicio), 0) / 60000);
+  const minutosTotales = Math.round(sesiones.reduce((s, x) => s + C.durSesion(x), 0) / 60000);
   const impEf = L.importanciaEfectiva(t, idx);
   const E = L.ETIQUETAS;
 
@@ -4055,14 +4119,10 @@ const formularios = {
   },
   nuevaRutina: async ({ titulo }, form) => {
     if (!titulo.trim()) return;
-    form.titulo.value = '';
-    await registrar(`nueva rutina "${titulo.trim()}"`);
-    const h = await db.crearHija(db.SUELTAS, titulo);
-    await db.guardarTarea(h.id, { estado: 'rutina', regla: { frecuencia: 'diaria', clase: 'tilde', desde: L.hoyISO() } });
-    await render();
-    const btn = document.querySelector(`[data-ru-fila="${h.id}"] [data-a="reglaRutina"]`) || document.querySelector(`[data-ru-fila="${h.id}"]`);
-    if (btn) abrirReglaRutina(h.id, btn);
-    avisoDeshacer('Rutina creada: elegí cada cuánto se repite');
+    let ultimo = null;
+    try { ultimo = localStorage.getItem('rutinaDestino'); } catch { /* */ }
+    if (ultimo && !porId(ultimo)) ultimo = null;
+    abrirSelectorObjetivo(form.titulo, { actual: ultimo || db.SUELTAS, titulo: `¿Dónde guardo "${titulo.trim()}"?`, alElegir: (d) => crearRutinaEn(titulo, d, form) });
   },
   agregarAObjetivo: async ({ titulo, destino }, form) => {
     if (!titulo.trim()) return;
