@@ -727,8 +727,6 @@ body.arrastrando-tarea .dia-tira[data-v] { outline: 1px dashed var(--borde); out
 .f2-l1, .f2-l2 { display: flex; align-items: center; gap: 8px; min-width: 0; height: 20px; }
 .f2-l1 > .item-texto { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .f2-l1 > form.renombrar { flex: 1; min-width: 0; }
-.f2-chips { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; margin-left: auto; }
-.f2-chips .acciones-item { display: inline-flex; }
 .f2-izq { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; }
 .f2-izq .chip-raiz, .f2-izq .chip-dia-obj { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.74rem; padding: 1px 7px; }
 .f2-izq .camino-inverso { min-width: 0; overflow: hidden; flex-wrap: nowrap; white-space: nowrap; font-size: 0.74rem; display: inline-flex; align-items: center; gap: 2px 6px; }
@@ -737,9 +735,6 @@ body.arrastrando-tarea .dia-tira[data-v] { outline: 1px dashed var(--borde); out
 .f2-izq .chip-raiz .chip-txt { overflow: hidden; text-overflow: ellipsis; }
 .f2-izq .chip-nueva { flex-shrink: 0; }
 .chip-suelta { font-size: 0.72rem; padding: 1px 7px; border-radius: 6px; color: var(--suave); background: var(--borde); flex-shrink: 0; }
-.f2-fechas { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; margin-left: auto; }
-.f2-col { width: 56px; display: inline-flex; justify-content: flex-end; }
-.f2-col .chip-desde, .f2-col .chip-plan, .f2-col .chip-vence { font-size: 0.7rem; padding: 1px 6px; }
 .item.fila2.diferida .item-texto { font-style: italic; }
 .item.fila2.diferida > .caja, .item.fila2.diferida .f2-l1 > .item-texto, .item.fila2.diferida .f2-izq { opacity: 0.5; }
 .fila-tarea.fila2 .fila-cuerpo { display: none; }
@@ -754,9 +749,6 @@ body.arrastrando-tarea .dia-tira[data-v] { outline: 1px dashed var(--borde); out
 @media (max-width: 680px) {
   .columnas { grid-template-columns: minmax(0, 1fr); }
 }
-/* Acciones de la fila: no ocupan lugar hasta pasar el mouse (así el ☀ queda pegado a la derecha) */
-.item.fila2 .f2-chips .acciones-item { display: none; opacity: 1; }
-.item.fila2:hover .f2-chips .acciones-item, .item.fila2:focus-within .f2-chips .acciones-item { display: inline-flex; }
 
 /* ---------- Globo del resultado buscado ---------- */
 .globo { position: fixed; z-index: 150; max-width: 340px; padding: 10px 14px; border-radius: 12px; background: #1e1b2e; border: 1px solid #6d5bd0; color: #ece9ff; font-size: 0.95rem; line-height: 1.4; box-shadow: 0 10px 30px rgb(0 0 0 / 0.4); pointer-events: none; animation: globo-in 0.12s ease; }
@@ -871,9 +863,6 @@ body.arrastrando-tarea .dia-tira[data-v] { outline: 1px dashed var(--borde); out
 .item.con-linea .item-texto, .item.con-linea .f2-hora b, .item.con-linea .f2-hora small, .item.con-linea .chip-raiz, .item.con-linea .titulo-evento, .item.con-linea b { text-shadow: 0 0 3px var(--panel), 0 0 6px var(--panel), 0 0 2px var(--panel); }
 .item.con-linea .cuenta-hora, .item.con-linea .cuenta { position: relative; z-index: 1; }
 
-/* ---------- ☀ siempre en el mismo lugar ---------- */
-.item.fila2 .f2-chips > .compromiso:not(.on) { visibility: hidden; }
-.item.fila2:hover .f2-chips > .compromiso, .item.fila2:focus-within .f2-chips > .compromiso { visibility: visible; }
 .linea-en-bloque .lh-raya::before { display: none; }
 .linea-en-bloque .lh-raya::after { content: ''; position: absolute; right: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: #ff5a5f; }
 .linea-en-bloque { right: -10px; }
@@ -1022,7 +1011,7 @@ input[type="time"] { cursor: text; }
 
 /* Marca de superposición: siempre a la izquierda de la cuenta */
 .marca-choque { display: inline-grid; place-items: center; width: 20px; height: 20px; margin: 0; border-radius: 50%; flex-shrink: 0; background: rgb(245 165 36 / 0.14); border: 1px solid rgb(245 165 36 / 0.45); color: #f5a524; font-size: 0.66rem; line-height: 1; align-self: center; }
-.f2-chips .marca-choque, .f2-l1 .marca-choque { margin-right: 2px; }
+.f2-der .marca-choque { margin-right: 2px; }
 .columna-hoy .item.evento.cita:not(.mini) .item-texto { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sd-orden { width: 28px; height: 28px; padding: 0; border-radius: 8px; border: 1px solid var(--borde); background: transparent; color: var(--suave); font-size: 0.95rem; line-height: 1; cursor: pointer; flex-shrink: 0; }
 .sd-orden:hover { color: inherit; border-color: var(--violeta); }
@@ -1074,9 +1063,6 @@ button.marca-choque:hover { background: rgb(245 165 36 / 0.3); }
 .columna-hecho { max-height: none; }
 .col-izq .columna-hecho .hecho-lista { max-height: calc(100vh - 260px); }
 
-/* ☀ en la columna del día: solo al pasar el mouse (todo ahí es del día) */
-.columna-hoy .item .compromiso.on { visibility: hidden; }
-.columna-hoy .item:hover .compromiso.on, .columna-hoy .item:focus-within .compromiso.on { visibility: visible; }
 
 /* ---------- Vista Tareas sin fricción ---------- */
 .fila-filtros { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 10px; }
@@ -1195,7 +1181,6 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .item:hover .f2-hora.sin-hora.falta b { opacity: 1; border-color: #f0b45a; }
 .hora-cita.sin-hora { border-right-color: var(--borde); }
 /* Con el lugar de la hora a la vista, el reloj de las acciones sobra. */
-.item:has(.sin-hora[data-a="horario"]) .acciones-item .ico-horario { display: none; }
 .atr-acciones .atr-hora { color: var(--suave); border-style: dashed; }
 .atr-acciones .atr-hora:hover { color: var(--acento); border-color: var(--acento); }
 
@@ -1456,3 +1441,91 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .lb-fila small { color: var(--suave); font-size: 0.7rem; white-space: nowrap; }
 .lb-volver { background: none; border: 0; color: var(--acento); cursor: pointer; font-size: 0.76rem; white-space: nowrap; }
 .mc-cita[hidden] { display: none; }
+
+/* ---------- Fila de tarea: datos como pastillas y dos acciones en un lugar fijo ---------- */
+.item.fila2 { gap: 8px; }
+.f2-der { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.f2-acc { display: inline-flex; gap: 2px; width: 62px; flex-shrink: 0; opacity: 0; transition: opacity 0.12s; }
+.f2-acc .ico { width: 30px; height: 30px; padding: 0; display: inline-grid; place-items: center; }
+.item.fila2:hover .f2-acc, .item.fila2:focus-within .f2-acc, .item.fila2.abierta .f2-acc, .item.fila2.seleccionada .f2-acc { opacity: 1; }
+@media (hover: none) { .f2-acc { opacity: 1; } }
+.item.fila2.abierta { border-color: var(--acento); }
+.f2-cuenta { width: 96px; flex-shrink: 0; display: inline-flex; justify-content: flex-end; }
+.lugar-crono { width: 28px; flex-shrink: 0; }
+.f2-der .crono { min-width: 28px; justify-content: center; }
+.item.fila2 .f2-der > .compromiso:not(.on) { opacity: 0; }
+.item.fila2:hover .f2-der > .compromiso, .item.fila2:focus-within .f2-der > .compromiso, .item.fila2.abierta .f2-der > .compromiso { opacity: 1; }
+.item.fila2 > .asa { width: 16px; flex-shrink: 0; }
+.f2-pila { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+/* Columna angosta: las acciones van arriba de la cuenta, así el nombre tiene más lugar */
+.lista-arrastre { container: lista / inline-size; }
+@container lista (max-width: 600px) {
+  .f2-pila:has(.f2-cuenta) { flex-direction: column; align-items: flex-end; gap: 0; }
+  .f2-pila:has(.f2-cuenta) .ico { height: 24px; }
+  .f2-pila:has(.f2-cuenta) .f2-cuenta { height: 20px; align-items: center; }
+  .f2-pila:not(:has(.cuenta-hora)):has(.f2-cuenta) { width: 96px; }
+  .chip-dato span { display: none; }
+}
+/* El objetivo se achica antes que los datos */
+.f2-izq .chip-raiz { flex: 0 1 auto; min-width: 26px; }
+.f2-izq .chip-raiz svg { flex-shrink: 0; }
+.f2-izq .chip-raiz .chip-txt { min-width: 0; white-space: nowrap; }
+.f2-izq > .chip-vence, .f2-izq > .chip-plan, .f2-izq > .chip-desde, .f2-izq > .chip-limite, .f2-izq > .chip-img, .f2-izq > .chip-dato { flex-shrink: 0; height: 19px; padding: 0 7px; font-size: 0.72rem; border-radius: 6px; line-height: 1; }
+.chip-dato { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--borde); background: transparent; color: var(--suave); cursor: pointer; }
+.chip-dato svg { width: 11px; height: 11px; }
+.chip-dato:hover { color: var(--texto); border-color: var(--acento); }
+.globo-nombre { margin: 0 0 4px; font-weight: 700; }
+/* El nombre abre la ficha */
+.item:not(.evento) [data-editable], .rutina [data-editable], .posible [data-editable], [data-ficha] { cursor: pointer; }
+.item:not(.evento) [data-editable]:hover, .rutina [data-editable]:hover, .posible [data-editable]:hover, [data-ficha]:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.selector-desde.menu-fila { width: 290px; padding: 6px; }
+.selector-desde.mf-reprogramar { width: 240px; }
+.mf { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; font-size: 0.88rem; cursor: pointer; color: var(--texto); position: relative; }
+.mf svg { width: 16px; height: 16px; color: var(--suave); flex-shrink: 0; }
+.mf > span { white-space: nowrap; }
+.mf small { margin-left: auto; min-width: 0; font-size: 0.74rem; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mf:hover, .mf:focus-visible, .mf:focus-within { background: color-mix(in srgb, var(--texto) 8%, transparent); }
+.mf.peligro, .mf.peligro svg { color: var(--alerta); }
+.mf-sep { display: block; height: 1px; background: var(--borde); margin: 5px 8px; }
+.mf-fecha input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+
+/* ---------- Ficha con los campos del celular ---------- */
+.selector-desde.ficha { width: 430px; max-height: calc(100vh - 16px); overflow-y: auto; }
+.fi-filas { margin: 8px 0; border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; }
+.fi-filas:empty { display: none; }
+.fi-fila { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 4px 10px; font-size: 0.86rem; border-bottom: 1px solid var(--borde); }
+.fi-filas > :last-child { border-bottom: 0; }
+button.fi-fila { cursor: pointer; }
+button.fi-fila:hover, button.fi-fila:focus-visible { background: color-mix(in srgb, var(--texto) 5%, transparent); }
+.fi-etq { width: 96px; flex-shrink: 0; color: var(--suave); font-size: 0.8rem; }
+.fi-val { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fi-flecha { color: var(--suave); }
+.fi-campos { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.fi-campos input, .fi-campos select, .fi-num input { font: inherit; font-size: 0.84rem; color: inherit; background: var(--fondo); border: 1px solid var(--borde); border-radius: 7px; padding: 3px 6px; color-scheme: light dark; }
+.fi-campos .campo-hora { width: 58px; text-align: center; }
+.fi-campos .fi-x { margin-left: auto; }
+.fi-x { all: unset; cursor: pointer; width: 24px; height: 24px; text-align: center; line-height: 24px; border-radius: 6px; color: var(--suave); }
+.fi-x:hover, .fi-x:focus-visible { color: var(--texto); background: color-mix(in srgb, var(--texto) 8%, transparent); }
+.fi-regla { padding: 8px 10px; display: flex; flex-direction: column; gap: 7px; }
+.fi-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.fi-chips .fi-dia-sem { min-width: 32px; justify-content: center; }
+.fi-convertir { justify-content: flex-end; }
+.fi-num { font-size: 0.84rem; color: var(--suave); }
+.fi-num input { width: 58px; }
+.fi-acc { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.fi-acc:empty { display: none; }
+.fi-acc button { padding: 5px 10px; font-size: 0.8rem; border-radius: 8px; }
+.fi-acc button svg { width: 13px; height: 13px; color: var(--suave); }
+.fi-acc button:hover { border-color: var(--acento); }
+
+/* ---------- Papelera ---------- */
+.lb-que { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lb-que small { overflow: hidden; text-overflow: ellipsis; }
+.lb-pie { display: flex; justify-content: space-between; gap: 8px; padding: 2px 4px; }
+.lb-vaciar { color: var(--alerta); margin-left: auto; }
+.corte-pie button.peligro { background: #dc2626; border-color: #dc2626; color: #fff; }
+@media (prefers-color-scheme: light) {
+  .chip-vence.pronto { color: #9a5b00; border-color: #e3b45f; background: #fff6e3; }
+  .chip-vence.vencida { color: #b42318; border-color: #f0a39b; background: #fff0ee; }
+}

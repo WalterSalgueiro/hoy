@@ -510,6 +510,12 @@ button.cuenta.demas { color: #f0b45a !important; border-color: #f0b45a !importan
 .lb-tab.on { color: var(--acento); border-color: var(--acento); }
 .lb-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .lb-fila { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 12px; }
-.lb-tit { flex: 1; min-width: 0; }
-.lb-acc { background: none; border: 0; color: var(--acento); font-size: 0.84rem; }
+.lb-tit { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lb-tit small { display: block; color: var(--suave); font-size: 0.76rem; }
+.lb-acc { background: none; border: 0; color: var(--acento); font-size: 0.84rem; min-height: 40px; flex-shrink: 0; }
+.lb-acc.lb-borrar { color: var(--alerta, #dc2626); display: inline-flex; align-items: center; justify-content: center; min-width: 40px; }
+.lb-pie { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 4px 6px; }
+.lb-pie .lb-borrar { margin-left: auto; }
+.hoja-pie button.peligro { background: #dc2626; border-color: #dc2626; color: #fff; }
 .cl-cita[hidden] { display: none; }
+.hoja-explica { margin: 0 0 12px; color: var(--suave); font-size: 0.9rem; line-height: 1.45; }

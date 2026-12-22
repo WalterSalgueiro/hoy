@@ -157,10 +157,16 @@ export async function escribir(datos) {
 }
 
 // Junta dos listas por id. Gana la versión con "actualizada" más reciente; en empate, la de la segunda lista.
+// Una tarea eliminada definitivamente gana siempre: una copia vieja tocada después en otro dispositivo no la revive.
 export function fusionar(a = [], b = []) {
   const m = new Map();
   for (const x of [...a, ...b]) {
     const y = m.get(x.id);
+    if (y && (x.estado === 'eliminada') !== (y.estado === 'eliminada')) {
+      const [lapida, otra] = x.estado === 'eliminada' ? [x, y] : [y, x];
+      m.set(x.id, (lapida.actualizada || 0) > (otra.actualizada || 0) ? lapida : { ...lapida, actualizada: (otra.actualizada || 0) + 1 });
+      continue;
+    }
     if (!y || (x.actualizada || 0) >= (y.actualizada || 0)) m.set(x.id, x);
   }
   return [...m.values()];

@@ -8,6 +8,7 @@ import * as E from './eventos.js';
 import * as A from './agenda.js';
 import * as C from './crono.js';
 import * as D from './destino.js';
+import * as P from './papelera.js';
 import { normHora } from './horas.js';
 
 const app = document.getElementById('app');
@@ -87,7 +88,7 @@ async function revisarSesionOlvidada() {
   datos.sesionActiva = null;
   datos.sesiones = (await db.todasLasSesiones()).filter((x) => !x.borrada);
   const t = datos.tareas.find((x) => x.id === sa.tareaId);
-  setTimeout(() => aviso(`La sesión de "${t?.titulo || 'una tarea'}" quedó abierta y se cerró sola a las ${horaDe(fin)}. Podés ajustarla en su ficha (📝).`), 600);
+  setTimeout(() => aviso(`La sesión de "${t?.titulo || 'una tarea'}" quedó abierta y se cerró sola a las ${horaDe(fin)}. Podés ajustarla en su ficha (tocá el nombre).`), 600);
 }
 setInterval(async () => { if (datos.sesionActiva && Date.now() > limiteSesion(datos.sesionActiva)) { await revisarSesionOlvidada(); render(); } }, 60_000);
 
@@ -133,6 +134,7 @@ async function render() {
   activarArrastre();
   programarSubida();
   firmaDiaVista = firmaDia();
+  document.getElementById('selector-desde')?._refrescar?.();
 }
 
 // ---------- Estructura general ----------
@@ -272,8 +274,8 @@ async function sincronizar(forzar = false) {
     return;
   }
   if (sincronizando) { sincronizarOtraVez = true; return; }
-  const tareas = await db.foto();
-  const sesiones = await db.todasLasSesiones();
+  let tareas = await db.foto();
+  let sesiones = await db.todasLasSesiones();
   const imagenes = await db.metaImagenes();
   if (!forzar && sync.firma(tareas, sesiones, imagenes) === firmaSubida) return;
 
@@ -285,9 +287,13 @@ async function sincronizar(forzar = false) {
   try {
     const remoto = (await sync.leer()) || { tareas: [], sesiones: [] };
     cronoRemoto = remoto.crono;
+    const imgsLocales = await subirImagenesPendientes();
+    // Se vuelve a leer lo de acá: mientras respondía la nube pudo cambiar algo (y no hay que pisarlo).
+    tareas = await db.foto();
+    sesiones = await db.todasLasSesiones();
     const tUnidas = sync.fusionar(remoto.tareas, tareas);
     const sUnidas = sync.fusionar(remoto.sesiones, sesiones);
-    const imgsLocales = await subirImagenesPendientes();
+    sumarAlHistorial(remoto.tareas, tareas);
     const iUnidas = sync.fusionar(remoto.imagenes || [], imgsLocales);
     const firmaUnida = sync.firma(tUnidas, sUnidas, iUnidas);
     cambioLocal = firmaUnida !== sync.firma(tareas, sesiones, imgsLocales);
@@ -607,6 +613,11 @@ const ICONO = {
   reloj: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4"/></svg>',
   info: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>',
   imagen: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>',
+  mas: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>',
+  menos: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>',
+  mover: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h6l2 2h8v11H4z"/><path d="M10 13.5h5M13 11l2.5 2.5L13 16"/></svg>',
+  posible: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8" stroke-dasharray="3 4"/></svg>',
+  estrella: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.3L12 17.4l-5.6 3 1.1-6.3L3 9.7l6.2-.9z"/></svg>',
   chevron: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
 };
 
@@ -656,7 +667,7 @@ function mostrarGlobo(el) {
   globoEl.setAttribute('role', 'tooltip');
   const o = porId(el.dataset.globoId);
   if (!o?.resultado) return ocultarGlobo();
-  globoEl.innerHTML = htmlResultado(o);
+  globoEl.innerHTML = `${el.dataset.nombre ? `<p class="globo-nombre">${esc(el.dataset.nombre)}</p>` : ''}${htmlResultado(o)}`;
   document.body.appendChild(globoEl);
   const r = el.getBoundingClientRect();
   const w = globoEl.offsetWidth, h = globoEl.offsetHeight;
@@ -699,7 +710,7 @@ function titulo(t, clase) {
       </form>`;
   }
   if (t.resultado) return `<span class="${clase} con-resultado" data-editable="${t.id}" ${globo(t)}>${esc(t.titulo)}</span>`;
-  return `<span class="${clase}" data-editable="${t.id}" title="${esc(`${t.titulo}\nDoble clic para editar`)}">${esc(t.titulo)}</span>`;
+  return `<span class="${clase}" data-editable="${t.id}" title="${esc(t.titulo)}">${esc(t.titulo)}</span>`;
 }
 
 // ---------- Disponible desde ----------
@@ -721,28 +732,17 @@ function chipVence(t) {
   const n = L.diasHasta(t.hasta);
   const clase = n <= 0 ? 'vencida' : n <= 3 ? 'pronto' : '';
   const txt = n < 0 ? `venció hace ${-n} día${n === -1 ? '' : 's'}` : n === 0 ? 'vence hoy' : `vence en ${n} día${n === 1 ? '' : 's'}`;
-  return `<button class="chip-vence ${clase}" data-a="vence" data-id="${t.id}" title="${txt} (${fechaCorta(t.hasta)}). Tocá para cambiarlo.">${ICONO.bandera}${fechaDesde(t.hasta)}</button>`;
+  const cuando = n < 0 ? txt : n === 0 ? txt : n === 1 ? 'vence mañana' : `vence ${diaCorto(t.hasta)}`;
+  return `<button class="chip-vence ${clase}" data-a="vence" data-id="${t.id}" title="${txt} (${fechaCorta(t.hasta)}). Tocá para cambiarlo.">${ICONO.bandera}${cuando}</button>`;
 }
-const botonVence = (t) => t.estado === 'activa'
-  ? `<button class="ico" data-a="vence" data-id="${t.id}" title="Vencimiento (solo si hay un plazo real)" aria-label="Vencimiento">${ICONO.bandera}</button>`
-  : '';
-
-const botonPosible = (t) => t.estado === 'activa' && t.padreId && !E.esEvento(t)
-  ? `<button class="ico ico-posible" data-a="hacerPosible" data-id="${t.id}" title="Pasar a posible (plan B: quizás nunca haga falta)" aria-label="Pasar a posible">◌</button>`
-  : '';
-const botonDiferir = (t) => t.estado === 'activa'
-  ? `<button class="ico" data-a="diferir" data-id="${t.id}" title="Disponible desde… (diferir)" aria-label="Diferir">${ICONO.reloj_arena}</button>`
-  : '';
-
+// "vie 25" si es dentro de la semana; si no, "3 ene".
+const diaCorto = (iso) => { const n = L.diasHasta(iso); return new Date(iso + 'T12:00').toLocaleDateString('es-AR', n > 0 && n < 7 ? { weekday: 'short', day: 'numeric' } : { day: 'numeric', month: 'short' }).replace(/[.,]/g, ''); };
 function botonesEdicion(t, envolver = true) {
   const frec = t.estado === 'activa' && !t.objetivo && !t.sistema && !E.esEvento(t) && !t.origen
     ? `<button class="ico ico-frec" data-a="guardarFrecuente" data-id="${t.id}" title="Guardar como frecuente (banco de tareas que se repiten sin fecha fija)" aria-label="Guardar como frecuente">★</button>`
     : '';
-  const reloj = t.estado === 'activa' && !t.hora && !t.objetivo && !t.sistema && !E.esEvento(t)
-    ? `<button class="ico ico-horario" data-a="horario" data-id="${t.id}" title="Ponerle horario" aria-label="Ponerle horario">${ICONO.reloj}</button>`
-    : '';
   const nota = !t.objetivo && !t.sistema ? `<button class="ico ico-nota" data-a="ficha" data-id="${t.id}" title="Notas e imágenes" aria-label="Notas e imágenes">${ICONO.nota}</button>` : '';
-  const botones = `${reloj}${frec}${nota}<button class="ico" data-a="editarT" data-id="${t.id}" title="Editar" aria-label="Editar">${ICONO.lapiz}</button>
+  const botones = `${frec}${nota}<button class="ico" data-a="editarT" data-id="${t.id}" title="Editar" aria-label="Editar">${ICONO.lapiz}</button>
       <button class="ico peligro" data-a="eliminar" data-id="${t.id}" title="Eliminar" aria-label="Eliminar">${ICONO.tacho}</button>`;
   return envolver ? `<span class="acciones-item">${botones}</span>` : botones;
 }
@@ -754,19 +754,19 @@ function chipObjetivo(t, idx = L.indexar(datos.tareas)) {
   const con = [anc[anc.length - 1], anc[0]].find((a) => a.resultado);
   const completo = `${anc.map((a) => a.titulo).join(' › ')} · abrir en Objetivos`;
   const amb = anc[0].ambito;
-  return `<button type="button" class="chip-raiz chip-dia-obj ${amb ? 'de-ambito' : ''}" ${amb ? `style="--c-amb: ${colorAmbito(anc[0])}"` : ''} data-a="irAObjetivo" data-id="${anc[anc.length - 1].id}" data-tarea="${t.id}" ${globo(con, completo)}>${amb ? ICONO.ambito : ICONO.objetivo}${esc(anc[0].titulo)}${anc.length > 1 ? `<span class="chip-sub">› ${esc(anc[anc.length - 1].titulo)}</span>` : ''}</button>`;
+  return `<button type="button" class="chip-raiz chip-dia-obj ${amb ? 'de-ambito' : ''}" ${amb ? `style="--c-amb: ${colorAmbito(anc[0])}"` : ''} data-a="irAObjetivo" data-id="${anc[anc.length - 1].id}" data-tarea="${t.id}" ${globo(con, completo)} data-nombre="${esc(anc.map((a) => a.titulo).join(' › '))}">${amb ? ICONO.ambito : ICONO.objetivo}<span class="chip-txt">${esc(anc[0].titulo)}${anc.length > 1 ? `<span class="chip-sub"> › ${esc(anc[anc.length - 1].titulo)}</span>` : ''}</span></button>`;
 }
 
 // ---------- Fila de tarea de dos líneas ----------
-// Línea 1: título (una línea) · chips (imágenes, ☀) y acciones al pasar el mouse.
-// Línea 2: objetivo / "suelta" / "nueva hoy" · fechas en columnas fijas desde la derecha: ⚑ vence, 📅 día, ⏳ desde.
+// Línea 1: nombre. Línea 2: objetivo (o "suelta") y, como pastillas, los datos que tenga: ⚑ vence, 📅 día, ⏳ desde, límite, nota, imágenes.
+// A la derecha, en lugares fijos: 📅 Reprogramar y ⋯ (al pasar el mouse) · la cuenta de la hora · ▶ (o ☀ fuera de la columna del día).
 function fechasFila(t, { conDia = false, conDesde = true } = {}) {
-  const desde = diferida(t) ? `<button class="chip-desde" data-a="diferir" data-id="${t.id}" title="Diferida: disponible desde el ${fechaCorta(t.desde)}. Tocá para cambiarla.">${ICONO.reloj_arena}${fechaDesde(t.desde)}</button>` : '';
+  const desde = conDesde && diferida(t) ? `<button class="chip-desde" data-a="diferir" data-id="${t.id}" title="Diferida: disponible desde el ${fechaCorta(t.desde)}. Tocá para cambiarla.">${ICONO.reloj_arena}${fechaDesde(t.desde)}</button>` : '';
   const esHoyMismo = t.compromiso === L.hoyISO();
-  const dia = esHoyMismo && !t.hora ? '' // el ☀ ya dice que es de hoy
+  const dia = !conDia || (esHoyMismo && !t.hora) ? '' // el ☀ ya dice que es de hoy
     : esHoyMismo ? `<button class="chip-plan" data-a="horario" data-id="${t.id}" title="Hoy a las ${t.hora}">${ICONO.reloj}${t.hora}</button>`
     : t.compromiso && t.compromiso > L.hoyISO() ? `<button class="chip-plan" data-a="plan" data-id="${t.id}" title="Planificada para ${esc(paraDia(t.compromiso))}${t.hora ? ` a las ${t.hora}` : ''}">${ICONO.calendario}${fechaDesde(t.compromiso)}${t.hora ? ` ${t.hora}` : ''}</button>` : '';
-  return `<span class="f2-fechas">${conDesde ? `<span class="f2-col">${desde}</span>` : ''}${conDia ? `<span class="f2-col">${dia}</span>` : ''}<span class="f2-col f2-vence">${chipVence(t)}</span></span>`;
+  return `${chipVence(t)}${dia}${desde}`;
 }
 
 // Bloque de hora a la izquierda de una tarea con hora (o una rutina), con su cuenta y su avance.
@@ -793,27 +793,144 @@ function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '', co
   const botonHoy = `<button class="ico compromiso ${hoy ? 'on' : ''}" data-a="compromiso" data-id="${t.id}" title="${hoy ? 'Planificada para hoy: tocá para cambiarla' : 'Me comprometo a hacerla hoy'}" aria-pressed="${hoy}">${ICONO.sol}</button>`;
   const n = datos.imagenes?.[t.id];
   const nueva = nuevaHoy(t) ? '<span class="chip-nueva" title="Se activó hoy">nueva hoy</span>' : '';
+  const datosFila = `${fechas}
+          ${conHora && t.limite && t.estado === 'activa' ? `<button type="button" class="chip-limite" data-a="menuLimite" data-id="${t.id}" title="Límite por día: ${A.minCorto(t.limite)} · tocá para cambiarlo">⏳ ${A.minCorto(t.limite)}</button>` : ''}
+          ${t.notas?.trim() ? `<button class="chip-dato" data-a="ficha" data-id="${t.id}" title="${esc(t.notas.trim().split('\n').slice(0, 3).join(' · ').slice(0, 160))}" aria-label="Ver notas">${ICONO.nota}<span>nota</span></button>` : ''}
+          ${n ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes" aria-label="Ver ${n} imagen${n === 1 ? '' : 'es'}">${ICONO.imagen}${n}</button>` : ''}${nueva}`;
   return `<div class="item fila2 ${hoy ? 'comprometida' : ''} ${diferida(t) ? 'diferida' : ''} ${state.destello === t.id ? 'destello' : ''} ${clases}" data-drag-id="${t.id}" ${atributos}>
       <button class="caja" data-a="toggle" data-id="${t.id}" aria-label="Completar"></button>
       ${conHora ? bloqueHora(t, { vacia: true }) : ''}
       <span class="f2-cuerpo">
-        <span class="f2-l1">
-          ${titulo(t, 'item-texto')}
-          <span class="f2-chips">
-            ${conHora ? marcaChoque(t.id) + pastillaHora(t) : ''}
-            ${conHora && t.limite && t.estado === 'activa' ? `<button type="button" class="chip-limite" data-a="menuLimite" data-id="${t.id}" title="Límite por día: ${A.minCorto(t.limite)} · tocá para cambiarlo">⏳ ${A.minCorto(t.limite)}</button>` : ''}
-            ${conHora && t.compromiso === L.hoyISO() && t.estado === 'activa' ? botonCrono(t) : ''}
-            ${t.notas?.trim() ? `<button class="chip-nota" data-a="ficha" data-id="${t.id}" title="${esc(t.notas.trim().split('\n').slice(0, 3).join(' · ').slice(0, 160))}" aria-label="Ver notas">📝</button>` : ''}
-            ${n ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes" aria-label="Ver ${n} imagen${n === 1 ? '' : 'es'}">${ICONO.imagen}${n}</button>` : ''}
-            <span class="acciones-item">${botonDiferir(t)}${botonVence(t)}${botonPosible(t)}${botonesEdicion(t, false)}</span>
-            ${botonHoy}
-          </span>
-        </span>
-        <span class="f2-l2"><span class="f2-izq">${izquierda}${nueva}</span>${fechas}</span>
+        <span class="f2-l1">${titulo(t, 'item-texto')}</span>
+        <span class="f2-l2"><span class="f2-izq">${izquierda}${datosFila}</span></span>
+      </span>
+      <span class="f2-der">
+        ${conHora ? marcaChoque(t.id) : ''}
+        <span class="f2-pila"><span class="f2-acc"><button type="button" class="ico" data-a="reprogramar" data-id="${t.id}" title="Reprogramar" aria-label="Reprogramar" aria-haspopup="menu">${ICONO.calendario}</button><button type="button" class="ico" data-a="menuFila" data-id="${t.id}" title="Más acciones" aria-label="Más acciones" aria-haspopup="menu">${ICONO.mas}</button></span>${conHora ? `<span class="f2-cuenta">${pastillaHora(t)}</span>` : ''}</span>
+        ${conHora ? `${t.compromiso === L.hoyISO() && t.estado === 'activa' ? botonCrono(t) : ''}` : botonHoy}
       </span>
       ${asa}
     </div>`;
 }
+
+// ---------- Menús de la fila: 📅 Reprogramar y ⋯ ----------
+function abrirMenuFila(id, ancla, clase, html) {
+  const previo = document.getElementById('selector-desde');
+  const mismo = previo?.dataset.menu === `${clase}:${id}` && !ancla.punto;
+  cerrarSelectorDesde();
+  if (mismo) return null; // segundo toque en el mismo botón: se cierra
+  const el = document.createElement('div');
+  el.id = 'selector-desde';
+  el.className = `selector-desde menu-fila ${clase}`;
+  el.dataset.menu = `${clase}:${id}`;
+  el.setAttribute('role', 'menu');
+  el.innerHTML = html;
+  document.body.appendChild(el);
+  const r = ancla.getBoundingClientRect();
+  el.style.left = `${Math.max(8, Math.min(ancla.punto ? r.left : r.right - el.offsetWidth, innerWidth - el.offsetWidth - 8))}px`;
+  el.style.top = `${r.bottom + el.offsetHeight + 8 > innerHeight ? Math.max(8, r.top - el.offsetHeight - 6) : r.bottom + 6}px`;
+  const fila = ancla.fila || ancla.closest?.('.item');
+  fila?.classList.add('abierta');
+  el._alCerrar = () => fila?.classList.remove('abierta');
+  // ↑ ↓ recorren el menú.
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const bs = [...el.querySelectorAll('button.mf')];
+    bs[(bs.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length]?.focus();
+  });
+  el.querySelector('button.mf')?.focus({ preventScroll: true });
+  return el;
+}
+const opcionFila = (m, icono, texto, dato = '', clase = '') => `<button type="button" role="menuitem" class="mf ${clase}" data-m="${m}">${icono}<span>${texto}</span>${dato ? `<small>${esc(dato)}</small>` : ''}</button>`;
+// Un punto fijo como ancla, para cuadros que se abren después de cerrar el menú o de redibujar la fila.
+const anclaFija = (el) => { const r = el.getBoundingClientRect(); return { getBoundingClientRect: () => r, closest: () => null }; };
+
+function abrirReprogramar(id, ancla) {
+  const t = porId(id);
+  if (!t) return;
+  const hoy = L.hoyISO();
+  const dia = (n) => isoMasDe(hoy, n);
+  const nombre = (iso) => new Date(iso + 'T12:00').toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric' }).replace(/[.,]/g, '');
+  const el = abrirMenuFila(id, ancla, 'mf-reprogramar', `
+    ${t.compromiso === hoy ? '' : opcionFila('hoy', ICONO.sol, 'Hoy', nombre(hoy))}
+    ${t.compromiso === dia(1) ? '' : opcionFila('dia1', ICONO.calendario, 'Mañana', nombre(dia(1)))}
+    ${t.compromiso === dia(2) ? '' : opcionFila('dia2', ICONO.calendario, 'Pasado mañana', nombre(dia(2)))}
+    <label class="mf mf-fecha">${ICONO.calendario}<span>Otro día…</span>${t.compromiso && t.compromiso > dia(2) ? `<small>${esc(diaCorto(t.compromiso))}</small>` : ''}<input type="date" min="${hoy}" aria-label="Otro día" /></label>
+    ${opcionFila('hora', ICONO.reloj, t.hora ? 'Cambiar hora…' : 'Ponerle hora…', t.hora ? `${t.hora}${t.horaFin ? `–${t.horaFin}` : ''}` : '')}
+    ${t.compromiso ? `<span class="mf-sep"></span>${opcionFila('sacar', ICONO.menos, t.compromiso === hoy ? 'Sacar de hoy' : 'Quitar el día', 'queda sin día')}` : ''}`);
+  if (!el) return;
+  const fija = anclaFija(ancla);
+  const fecha = el.querySelector('input');
+  fecha.addEventListener('click', () => { try { fecha.showPicker?.(); } catch { /* se escribe */ } });
+  fecha.addEventListener('change', () => { if (fecha.value < hoy) return; cerrarSelectorDesde(); planificarEn(id, fecha.value); });
+  el.addEventListener('click', (e) => {
+    const m = e.target.closest('[data-m]')?.dataset.m;
+    if (!m) return;
+    cerrarSelectorDesde();
+    if (m === 'hora') return abrirHorario(id, fija);
+    planificarEn(id, { hoy, dia1: dia(1), dia2: dia(2), sacar: null }[m]);
+  });
+}
+function abrirMasAcciones(id, ancla) {
+  const t = porId(id);
+  if (!t) return;
+  const objetivo = t.padreId && t.padreId !== db.SUELTAS ? porId(t.padreId)?.titulo : 'Sin ámbito';
+  const el = abrirMenuFila(id, ancla, 'mf-acciones', `
+    ${opcionFila('ficha', ICONO.nota, 'Abrir ficha', 'o tocá el nombre')}
+    ${opcionFila('mover', ICONO.mover, 'Mover a…', objetivo)}
+    ${opcionFila('vence', ICONO.bandera, 'Vence…', t.hasta ? diaCorto(t.hasta) : 'sin fecha')}
+    ${opcionFila('desde', ICONO.reloj_arena, 'Disponible desde…', diferida(t) ? diaCorto(t.desde) : '')}
+    <span class="mf-sep"></span>
+    ${opcionFila('posible', ICONO.posible, 'Pasar a posible')}
+    ${t.origen ? '' : opcionFila('frecuente', ICONO.estrella, 'Guardar como frecuente')}
+    ${opcionFila('rutina', ICONO.rutina, 'Convertir en rutina…')}
+    <span class="mf-sep"></span>
+    ${opcionFila('eliminar', ICONO.tacho, 'Eliminar', '', 'peligro')}`);
+  if (!el) return;
+  const fija = anclaFija(ancla);
+  el.addEventListener('click', (e) => {
+    const m = e.target.closest('[data-m]')?.dataset.m;
+    if (!m) return;
+    cerrarSelectorDesde();
+    if (m === 'ficha') abrirFicha(id, fija);
+    else if (m === 'mover') abrirSelectorObjetivo(fija, { actual: t.padreId, excluir: id, titulo: `Mover "${t.titulo}" a…`, alElegir: (d) => moverTarea(id, d) });
+    else if (m === 'vence') abrirSelectorVence(id, fija);
+    else if (m === 'desde') abrirSelectorDesde(id, fija);
+    else if (m === 'posible') acciones.hacerPosible({ id });
+    else if (m === 'frecuente') guardarFrecuente(id);
+    else if (m === 'rutina') abrirFicha(id, fija, { convertir: true });
+    else if (m === 'eliminar') acciones.eliminar({ id });
+  });
+}
+// Cambia el objetivo de una tarea o rutina; una idea, además, queda clasificada.
+function moverTarea(id, destino) {
+  const t = porId(id);
+  if (!t) return;
+  if (t.estado === 'sin_clasificar' || t.estado === 'algun_dia') return clasificarIdea(id, { estado: 'activa', padreId: destino }, `Guardada en ${destino === db.SUELTAS ? 'Sin ámbito' : D.caminoDe(destino, new Map(datos.tareas.map((x) => [x.id, x])))}`);
+  return moverRutina(id, destino);
+}
+document.addEventListener('contextmenu', (e) => {
+  const fila = e.target.closest?.('.item.fila2[data-drag-id]:not(.ocurrencia)');
+  if (!fila || e.target.closest('.crono, input, textarea, a')) return;
+  e.preventDefault();
+  const r = { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0, height: 0 };
+  abrirMasAcciones(fila.dataset.dragId, { punto: true, fila, getBoundingClientRect: () => r });
+});
+// Un clic en el nombre abre la ficha; doble clic lo deja editar (se espera un instante para distinguirlos).
+let clicNombre = null;
+let bajoEn = null;
+app.addEventListener('pointerdown', (e) => { bajoEn = { x: e.clientX, y: e.clientY }; }, true);
+app.addEventListener('click', (e) => {
+  const el = e.target.closest?.('[data-ficha], .item:not(.evento) [data-editable], .rutina [data-editable], .posible [data-editable]');
+  if (!el || el.closest('.objetivo > .obj-cab')) return;
+  clearTimeout(clicNombre);
+  if (e.detail >= 2 || e.ctrlKey || e.metaKey) return;
+  if (bajoEn && Math.hypot(e.clientX - bajoEn.x, e.clientY - bajoEn.y) > 6) return; // fue un arrastre
+  const id = el.dataset.ficha || el.dataset.editable;
+  const fija = anclaFija(el);
+  clicNombre = setTimeout(() => { if (state.renombrando !== id) abrirFicha(id, fija); }, 260);
+});
 
 // Ocurrencia de una rutina en la columna del día. Las dos clases comparten la fila:
 // casilla (o su lugar) → hora → ⟲ y título → objetivo abajo → pastilla → tirador.
@@ -825,7 +942,7 @@ function filaRutina(o) {
   const bloque = o.clase === 'bloque';
   const regla = esc(r ? A.resumenRegla(r) : '');
   const e = o.hora ? A.estadoHora(o) : null;
-  const acciones = `<span class="acciones-item">
+  const acciones = `<span class="f2-acc">
       <button class="ico" data-a="saltearRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" title="Saltear este día" aria-label="Saltear este día">${ICONO.saltear}</button>
       <label class="ico mover-rutina" title="Mover a otro día">${ICONO.calendario}<input type="date" data-mover-rutina="${o.rutinaId}" data-dia="${o.fecha}" min="${L.hoyISO()}" aria-label="Mover a otro día" /></label>
     </span>`;
@@ -834,11 +951,11 @@ function filaRutina(o) {
       ${bloqueHora(o, { vacia: true, aviso: bloque })}
       <span class="f2-cuerpo">
         <span class="f2-l1">
-          <span class="ru-tit" title="${regla}">${ICONO.rutina}<span class="item-texto">${esc(o.titulo)}</span>${o.cambiada ? `<span class="ru-cambiada" title="Hora cambiada solo este día${r?.hora ? ` (la de siempre: ${r.hora})` : ''}">${o.fecha === L.hoyISO() ? 'solo hoy' : 'solo ese día'}</span>` : ''}</span>
-          <span class="f2-chips">${marcaChoque(o.id)}${pastillaHora(o)}${acciones}</span>
+          <span class="ru-tit" title="${regla}">${ICONO.rutina}<span class="item-texto" data-ficha="${o.rutinaId}">${esc(o.titulo)}</span>${o.cambiada ? `<span class="ru-cambiada" title="Hora cambiada solo este día${r?.hora ? ` (la de siempre: ${r.hora})` : ''}">${o.fecha === L.hoyISO() ? 'solo hoy' : 'solo ese día'}</span>` : ''}</span>
         </span>
         <span class="f2-l2"><span class="f2-izq">${ch || '<span class="chip-suelta">suelta</span>'}</span></span>
       </span>
+      <span class="f2-der">${marcaChoque(o.id)}<span class="f2-pila">${acciones}<span class="f2-cuenta">${pastillaHora(o)}</span></span>${o.fecha === L.hoyISO() ? '<span class="lugar-crono" aria-hidden="true"></span>' : ''}</span>
       ${asa}
     </div>`;
 }
@@ -867,7 +984,7 @@ function filaGrupo(o) {
     return `<div class="gp ${p.toca ? '' : 'no-toca'} ${p.hecha ? 'hecho' : ''} ${o.actual?.id === p.id ? 'ahora' : ''}">
         <span class="gp-n">${num}</span>
         ${p.toca ? `<button class="caja ${p.hecha ? 'on' : ''}" data-a="tildarRutina" data-id="${p.id}" data-dia="${o.fecha}" aria-label="${p.hecha ? 'Hecho' : 'Marcar hecho'}">${p.hecha ? '✓' : ''}</button>` : '<span class="lugar-caja"></span>'}
-        <span class="gp-tit">${esc(p.titulo)}${p.toca ? '' : `<small>no toca ${esHoy ? 'hoy' : 'ese día'} (${esc(A.resumenRegla(porId(p.id) || {}).split(' · ')[0])})</small>`}</span>
+        <span class="gp-tit"><span data-ficha="${p.id}">${esc(p.titulo)}</span>${p.toca ? '' : `<small>no toca ${esHoy ? 'hoy' : 'ese día'} (${esc(A.resumenRegla(porId(p.id) || {}).split(' · ')[0])})</small>`}</span>
         ${amb ? `<span class="chip-suelta gp-amb">${esc(amb)}</span>` : ''}
         <span class="gp-d">${hora}</span>
       </div>`;
@@ -1041,9 +1158,9 @@ const caminoRu = (r, idx) => L.ancestros(r, idx).filter((a) => !a.sistema).map((
 function abrirSelectorObjetivo(ancla, { actual = null, excluir = null, titulo = 'Guardar en…', alElegir }) {
   cerrarSelectorDesde();
   const idx = L.indexar(datos.tareas);
-  const conHijas = new Set(datos.tareas.filter((x) => x.padreId && x.estado !== 'descartada').map((x) => x.padreId));
+  const conHijas = new Set(datos.tareas.filter((x) => x.padreId && !P.fuera(x)).map((x) => x.padreId));
   const ops = datos.tareas
-    .filter((x) => x.estado === 'activa' && !x.sistema && (x.objetivo || conHijas.has(x.id)) && !E.esEvento(x) && x.id !== excluir)
+    .filter((x) => x.estado === 'activa' && !x.sistema && (x.objetivo || conHijas.has(x.id)) && !E.esEvento(x) && x.id !== excluir && !(excluir && L.ancestros(x, idx).some((a) => a.id === excluir)))
     .map((x) => ({ id: x.id, camino: [caminoRu(x, idx), x.titulo].filter(Boolean).join(' › '), ambito: !!x.ambito }))
     .sort((a, b) => a.camino.localeCompare(b.camino, 'es'));
   const el = document.createElement('div');
@@ -1074,18 +1191,51 @@ function abrirSelectorObjetivo(ancla, { actual = null, excluir = null, titulo = 
 }
 // ---------- Clasificar ideas ----------
 const algunDia = () => datos.tareas.filter((t) => t.estado === 'algun_dia').sort((a, b) => (b.actualizada || 0) - (a.actualizada || 0));
-const descartadasRecientes = () => datos.tareas.filter((t) => t.estado === 'descartada' && !E.esEvento(t) && !t.sistema && Date.now() - (t.actualizada || 0) < 30 * 864e5).sort((a, b) => (b.actualizada || 0) - (a.actualizada || 0));
+function filaPapelera(f) {
+  const hace = D.antiguedad(f.cuando).texto.replace('de ', '');
+  return `<div class="lb-fila lb-pap"><span class="lb-que"><span class="item-texto" title="${esc(f.t.titulo)}">${esc(f.t.titulo)}</span><small title="${esc(P.textoFila(f))}">${esc(P.textoFila(f))}</small></span><small>${hace}</small>
+        <button type="button" class="lb-volver" data-a="recuperar" data-id="${f.t.id}" title="Vuelve al lugar donde estaba">Recuperar</button>
+        <button type="button" class="ico peligro" data-a="eliminarDefinitivo" data-id="${f.t.id}" title="Eliminar definitivamente" aria-label="Eliminar definitivamente">${ICONO.tacho}</button></div>`;
+}
 function listasBandeja() {
-  const ad = algunDia(), de = descartadasRecientes();
+  const ad = algunDia(), pap = P.filas(datos.tareas);
   const ver = state.verListaBandeja;
-  const lista = ver === 'algun' ? ad : ver === 'desc' ? de : null;
+  const recientes = pap.filter((f) => f.reciente);
+  const de = state.verPapeleraVieja ? pap : recientes;
+  const viejas = P.cantidad(pap) - P.cantidad(de);
+  const algun = () => ad.map((t) => `<div class="lb-fila"><span class="item-texto">${esc(t.titulo)}</span><small>${D.antiguedad(t.actualizada).texto.replace('de ', '')}</small>
+        <button type="button" class="boton-clasificar" data-a="clasificar" data-id="${t.id}">Clasificar ▾</button>
+        <button type="button" class="lb-volver" data-a="volverABandeja" data-id="${t.id}">A clasificar</button></div>`).join('') || '<p class="sd-ayuda chica">Nada guardado para algún día.</p>';
+  const papelera = () => `${de.map(filaPapelera).join('') || `<p class="sd-ayuda chica">${viejas ? 'Nada en los últimos 30 días.' : 'La Papelera está vacía.'}</p>`}
+      ${pap.length ? `<div class="lb-pie">${viejas ? `<button type="button" class="lb-volver" data-a="verPapeleraVieja">Ver ${viejas} de hace más de 30 días</button>` : ''}<button type="button" class="lb-volver lb-vaciar" data-a="vaciarPapelera">Vaciar papelera</button></div>` : ''}`;
   return `<div class="listas-bandeja">
       <button type="button" class="lb-tab ${ver === 'algun' ? 'on' : ''}" data-a="verListaBandeja" data-v="algun">☁ Algún día${ad.length ? ` · ${ad.length}` : ''}</button>
-      <button type="button" class="lb-tab ${ver === 'desc' ? 'on' : ''}" data-a="verListaBandeja" data-v="desc">Descartadas${de.length ? ` · ${de.length}` : ''}</button>
+      <button type="button" class="lb-tab ${ver === 'desc' ? 'on' : ''}" data-a="verListaBandeja" data-v="desc">Papelera${recientes.length ? ` · ${recientes.length}` : ''}</button>
     </div>
-    ${lista ? `<div class="lb-lista">${lista.map((t) => `<div class="lb-fila"><span class="item-texto">${esc(t.titulo)}</span><small>${D.antiguedad(t.actualizada).texto.replace('de ', '')}</small>
-        ${ver === 'algun' ? `<button type="button" class="boton-clasificar" data-a="clasificar" data-id="${t.id}">Clasificar ▾</button>` : ''}
-        <button type="button" class="lb-volver" data-a="volverABandeja" data-id="${t.id}">${ver === 'desc' ? 'Recuperar' : 'A clasificar'}</button></div>`).join('') || `<p class="sd-ayuda chica">${ver === 'algun' ? 'Nada guardado para algún día.' : 'No descartaste nada en los últimos 30 días.'}</p>`}</div>` : ''}`;
+    ${ver === 'algun' || ver === 'desc' ? `<div class="lb-lista">${ver === 'algun' ? algun() : papelera()}</div>` : ''}`;
+}
+// Pregunta antes de algo que no se puede deshacer.
+function confirmar({ titulo, texto, boton }, siAcepta) {
+  document.getElementById('deshacer')?.classList.remove('visible');
+  document.getElementById('confirmar')?.remove();
+  const el = document.createElement('div');
+  el.id = 'confirmar';
+  el.className = 'corte-fondo';
+  el.innerHTML = `<div class="corte" role="alertdialog" aria-label="Confirmar"><h3>${esc(titulo)}</h3><p class="corte-de">${esc(texto)}</p>
+      <div class="corte-pie"><button type="button" data-no>Cancelar</button><button type="button" class="peligro" data-si>${esc(boton)}</button></div></div>`;
+  el.addEventListener('click', (e) => {
+    if (e.target === el || e.target.closest('[data-no]')) return el.remove();
+    if (e.target.closest('[data-si]')) { el.remove(); siAcepta(); }
+  });
+  el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') el.remove(); });
+  document.body.appendChild(el);
+  el.querySelector('[data-no]').focus();
+}
+async function eliminarDefinitivo(fs, texto) {
+  if (crono && fs.some((f) => f.t.id === crono.tareaId || f.adentro.some((x) => x.id === crono.tareaId))) await pararCrono();
+  await db.eliminarDefinitivo(fs);
+  await render(); programarSubida();
+  aviso(texto);
 }
 // Aplica un destino a una idea (o a algo de Algún día) y ofrece Deshacer.
 async function clasificarIdea(id, cambios, texto) {
@@ -1133,7 +1283,7 @@ function abrirClasificar(id, ancla) {
     if (m === 'manana') return fin(() => clasificarIdea(id, { ...destinoBase(sug?.id), compromiso: isoDe(man) }, `Para mañana${sug ? ` · en ${sug.camino}` : ''}`));
     if (m === 'guardar') return abrirSelectorObjetivo(ancla, { actual: sug?.id || null, titulo: `¿Dónde guardo "${t.titulo}"?`, alElegir: (d) => clasificarIdea(id, destinoBase(d), `Guardada en ${d === db.SUELTAS ? 'Sin ámbito' : D.caminoDe(d, new Map(datos.tareas.map((x) => [x.id, x])))}`) });
     if (m === 'rutina') return fin(() => clasificarIdea(id, { estado: 'rutina', padreId: sug?.id || db.SUELTAS, regla: { frecuencia: 'diaria', clase: 'tilde', desde: hoy } }, 'Ahora es una rutina diaria (cambiá la regla desde la vista Rutinas)'));
-    if (m === 'frecuente') return fin(async () => { await crearFrecuente(t.titulo, sug?.id || db.SUELTAS); await db.descartarVarias([id]); await render(); });
+    if (m === 'frecuente') return fin(async () => { await crearFrecuente(t.titulo, sug?.id || db.SUELTAS); await db.descartarVarias([id], { convertida: true }); await render(); });
     if (m === 'posible') return abrirSelectorObjetivo(ancla, { actual: sug?.id || null, titulo: `¿De qué objetivo es plan B "${t.titulo}"?`, alElegir: (d) => clasificarIdea(id, { estado: 'posible', padreId: d }, 'Guardada como posible') });
     if (m === 'cita') { el.querySelector('.mc-cita').hidden = false; el.querySelector('[name=cini]').focus(); return; }
     if (m === 'citaOk') {
@@ -2037,7 +2187,7 @@ function abrirBanco(ancla, objetivo = null) {
             <button type="button" class="bf-usar" data-usar="${f.id}" title="Agregar"><span class="bf-tit">${esc(f.titulo)}</span><small>${esc(nombreObj(destinoValido(f.padreId)))}${f.usos ? ` · ${f.usos} ${f.usos === 1 ? 'vez' : 'veces'}` : ''}</small></button>
             <button type="button" class="ico" data-editar="${f.id}" title="Editar" aria-label="Editar">${ICONO.lapiz}</button>
             <button type="button" class="ico peligro" data-quitar="${f.id}" title="Quitar del banco (no borra las tareas ya creadas)" aria-label="Quitar del banco">${ICONO.tacho}</button>
-          </div>`).join('') : `<p class="bf-vacio">${objetivo ? 'Este objetivo todavía no tiene frecuentes.' : 'Todavía no hay frecuentes.'} Guardá una con ★ al pasar el mouse sobre cualquier tarea.</p>`}</div>`;
+          </div>`).join('') : `<p class="bf-vacio">${objetivo ? 'Este objetivo todavía no tiene frecuentes.' : 'Todavía no hay frecuentes.'} Guardá una desde el menú ⋯ de cualquier tarea.</p>`}</div>`;
     el.querySelector(editando ? '.bf-editar input' : '.bf-usar, [data-chip]')?.focus();
   };
   pintar();
@@ -2213,7 +2363,7 @@ function ayudaTeclado() {
       <h2>Atajos de teclado</h2>
       <div class="at-grupos">
         <section><h3>Paneles</h3>${fila(k('1'), 'Objetivos / Tareas')}${fila(k('2'), 'Hoy')}${fila(k('3'), 'A clasificar')}${fila(k('N'), 'Anotar una idea')}${fila(k('?'), 'Esta ayuda')}</section>
-        <section><h3>En una lista</h3>${fila(k('↑') + k('↓'), 'Moverse')}${fila(k('Espacio'), 'Tildar')}${fila(k('Enter'), 'Editar')}${fila(k('Supr'), 'Eliminar')}${fila(k('H') + ' ' + k('M'), 'Planificar para hoy / mañana')}${fila(k('T'), 'Horario')}${fila(k('Alt') + '+' + k('↑') + k('↓'), 'Subir / bajar en la lista')}${fila(k('←') + ' ' + k('→'), 'Plegar / desplegar (Objetivos)')}${fila(k('Esc'), 'Quitar la selección')}</section>
+        <section><h3>En una lista</h3>${fila(k('↑') + k('↓'), 'Moverse')}${fila(k('Espacio'), 'Tildar')}${fila(k('Enter'), 'Cambiar el nombre')}${fila('Clic en el nombre', 'Abrir la ficha')}${fila('Clic derecho', 'Más acciones')}${fila(k('Supr'), 'Eliminar')}${fila(k('H') + ' ' + k('M'), 'Planificar para hoy / mañana')}${fila(k('T'), 'Horario')}${fila(k('Alt') + '+' + k('↑') + k('↓'), 'Subir / bajar en la lista')}${fila(k('←') + ' ' + k('→'), 'Plegar / desplegar (Objetivos)')}${fila(k('Esc'), 'Quitar la selección')}</section>
         <section><h3>Siempre</h3>${fila(k('Ctrl') + '+' + k('Z'), 'Deshacer')}${fila(k('Ctrl') + '+' + k('Y'), 'Rehacer')}${fila(k('Ctrl') + '+' + k('V'), 'Pegar imagen o texto en la tarea señalada')}${fila(k('#'), 'Elegir objetivo al escribir una tarea')}${fila(k('Tab'), 'Aceptar una sugerencia')}</section>
       </div>
       <p class="at-pie">Las letras solas funcionan cuando no estás escribiendo en un campo. Todo lo que cambia algo tiene Deshacer.</p>
@@ -2397,10 +2547,14 @@ function abrirChipObjetivo(ancla) {
 
 // ---------- Ficha de la tarea: notas e imágenes ----------
 let urlsFicha = [];
-async function abrirFicha(id, ancla) {
+// Los mismos campos que la ficha del celular. Cada cambio se guarda en el momento y se puede deshacer.
+// convertir: abre con la regla a la vista, para pasar la tarea a rutina.
+const FRECUENCIAS = [['diaria', 'Todos los días'], ['semanal', 'Algunos días'], ['cadaN', 'Cada N días'], ['mensual', 'Una vez por mes']];
+async function abrirFicha(id, ancla, { convertir = false } = {}) {
+  const fija = anclaFija(ancla);
   cerrarSelectorDesde();
   const t = porId(id);
-  if (!t) return;
+  if (!t || P.fuera(t)) return;
   const el = document.createElement('div');
   el.id = 'selector-desde';
   el.className = 'selector-desde ficha';
@@ -2408,10 +2562,12 @@ async function abrirFicha(id, ancla) {
   el.setAttribute('role', 'dialog');
   el.innerHTML = `
     <p class="sd-titulo">${ICONO.nota}<input class="fi-tit" aria-label="Nombre" title="Tocá para cambiar el nombre" /></p>
+    <div class="fi-filas"></div>
     <textarea class="fi-notas" placeholder="Notas… (podés pegar texto o imágenes con Ctrl+V)" aria-label="Notas"></textarea>
     <div class="fi-links"></div>
     <div class="fi-imgs"></div>
-    ${E.esEvento(t) ? '' : `<label class="fi-lim">Límite por día ${selectLimite(t.limite)}</label><div class="fi-tiempo"></div>`}
+    <div class="fi-acc"></div>
+    ${E.esEvento(t) ? '' : '<div class="fi-tiempo"></div>'}
     <p class="sd-ayuda chica">Se guarda solo. Ctrl+V con una imagen la agrega a la tarea.</p>`;
   const tit = el.querySelector('.fi-tit');
   tit.value = t.titulo;
@@ -2420,9 +2576,21 @@ async function abrirFicha(id, ancla) {
   const ta = el.querySelector('.fi-notas');
   ta.value = t.notas || '';
   document.body.appendChild(el);
-  const r = ancla.getBoundingClientRect();
-  el.style.left = `${Math.max(8, Math.min(r.right - el.offsetWidth, innerWidth - el.offsetWidth - 8))}px`;
-  el.style.top = `${Math.min(r.bottom + 6, innerHeight - el.offsetHeight - 8)}px`;
+  const campos = camposFicha(el, id, fija, convertir);
+  const acomodar = () => {
+    const r = fija.getBoundingClientRect();
+    el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`;
+    el.style.top = `${Math.max(8, Math.min(r.bottom + 6, innerHeight - el.offsetHeight - 8))}px`;
+  };
+  acomodar();
+  // Al redibujar el tablero (un cambio, un Deshacer, algo que llegó del celular) la ficha muestra lo último.
+  el._refrescar = () => {
+    const x = porId(id);
+    if (!x || P.fuera(x)) return cerrarSelectorDesde();
+    if (document.activeElement !== tit) tit.value = x.titulo;
+    if (document.activeElement !== ta && !temporizador) { ta.value = x.notas || ''; pintarLinks(); }
+    campos();
+  };
   let registrado = false, temporizador = null;
   const guardar = async () => {
     if (!registrado) { await registrar(`notas de "${t.titulo}"`); registrado = true; }
@@ -2438,6 +2606,7 @@ async function abrirFicha(id, ancla) {
   clearTimeout(temporizador); temporizador = null;
   await pintarImagenesFicha(id);
   pintarTiempoFicha(id);
+  acomodar();
   el.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-sumar-tiempo], [data-borrar-ses]');
     if (!b) return;
@@ -2455,7 +2624,6 @@ async function abrirFicha(id, ancla) {
       await registrar(`límite de "${t.titulo}"`);
       await db.guardarTarea(id, { limite: n });
       await render(); await reajustarEtapa(id);
-      e.target.outerHTML = selectLimite(n);
       return avisoDeshacer(n ? `Límite: ${A.minCorto(n)} por día` : 'Sin límite');
     }
     const c = e.target.closest('[data-ses]');
@@ -2470,8 +2638,123 @@ async function abrirFicha(id, ancla) {
     await db.cambiarSesion(x.id, cambios);
     await cargar(); await render(); pintarTiempoFicha(id);
   });
-  ta.focus();
+  if (convertir) return;
+  ta.focus({ preventScroll: true });
   ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+// Filas de la ficha (objetivo, fecha y hora, vence, desde, límite, regla) y sus acciones. Devuelve la función que las repinta.
+function camposFicha(el, id, fija, convertir) {
+  const filas = el.querySelector('.fi-filas'), acc = el.querySelector('.fi-acc');
+  let nuevaRegla = convertir ? { frecuencia: 'diaria', clase: 'tilde' } : null; // regla en borrador, antes de convertir en rutina
+  let forma = '';
+  const campo = (n, etq) => `<input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="${n}" aria-label="${etq}" />`;
+  const quitar = (que, txt) => `<button type="button" class="fi-x" data-quitar="${que}" title="${txt}" aria-label="${txt}">×</button>`;
+  const horario = () => {
+    const t = porId(id);
+    return t.estado === 'rutina' ? { ...horarioDe(`r:${id}:${L.hoyISO()}`), ini: t.hora || null, fin: t.horaFin || null, alcance: 'todos' } : horarioDe(id);
+  };
+  const pintar = () => {
+    const t = porId(id);
+    const evento = E.esEvento(t), rutina = t.estado === 'rutina', idea = t.estado === 'sin_clasificar' || t.estado === 'algun_dia';
+    const objetivo = !evento && !rutina && esObjetivo(t, L.indexar(datos.tareas));
+    const abierta = t.estado === 'activa' || t.estado === 'posible' || idea;
+    if (rutina) nuevaRegla = null;
+    const g = rutina ? t.regla || { frecuencia: 'diaria', clase: 'tilde' } : nuevaRegla;
+    const f = JSON.stringify([t.estado, evento, objetivo, t.origen, g, t.limite]);
+    if (f !== forma) {
+      forma = f;
+      filas.innerHTML = `
+        ${evento ? '' : '<button type="button" class="fi-fila" data-objetivo><span class="fi-etq">Objetivo</span><span class="fi-val"></span><span class="fi-flecha">›</span></button>'}
+        ${objetivo ? '' : `<div class="fi-fila"><span class="fi-etq">${rutina ? 'Horario' : 'Fecha y hora'}</span><span class="fi-campos">${rutina ? '' : '<input type="date" name="dia" aria-label="Fecha" />'}${campo('ini', 'Hora de inicio')}<span>a</span>${campo('fin', 'Hora de fin (opcional)')}${evento ? '' : quitar('dia', rutina ? 'Quitar la hora' : 'Quitar la fecha')}</span></div>`}
+        ${evento || rutina ? '' : `<div class="fi-fila"><span class="fi-etq">Vence</span><span class="fi-campos"><input type="date" name="hasta" aria-label="Vence" />${quitar('hasta', 'Quitar el vencimiento')}</span></div>
+        <div class="fi-fila"><span class="fi-etq" title="Hasta ese día no aparece entre las disponibles">Desde</span><span class="fi-campos"><input type="date" name="desde" aria-label="Disponible desde" />${quitar('desde', 'Activar ahora')}</span></div>`}
+        ${evento || objetivo ? '' : `<label class="fi-fila"><span class="fi-etq">Límite por día</span><span class="fi-campos">${selectLimite(t.limite)}</span></label>`}
+        ${g ? `<div class="fi-regla"><p class="fi-tiempo-tit">${rutina ? 'Se repite' : 'Convertir en rutina: ¿cada cuánto?'}</p>
+          <div class="fi-chips">${FRECUENCIAS.map(([v, txt]) => `<button type="button" class="hz-chip ${(g.frecuencia || 'diaria') === v ? 'on' : ''}" data-frec="${v}">${txt}</button>`).join('')}</div>
+          ${g.frecuencia === 'semanal' ? `<div class="fi-chips">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button type="button" class="hz-chip fi-dia-sem ${(g.dias || []).includes(d) ? 'on' : ''}" data-dia-sem="${d}">${A.LETRAS[d]}</button>`).join('')}</div>` : ''}
+          ${g.frecuencia === 'cadaN' ? `<label class="fi-num">Cada <input type="number" name="cada" min="1" max="60" value="${g.cada || 2}" class="rr-num" /> días</label>` : ''}
+          ${g.frecuencia === 'mensual' ? `<label class="fi-num">El día <input type="number" name="diaMes" min="1" max="31" value="${g.diaMes || 1}" class="rr-num" /> de cada mes</label>` : ''}
+          <div class="fi-chips"><button type="button" class="hz-chip ${g.clase === 'bloque' ? '' : 'on'}" data-clase="tilde" title="Se marca hecha">Con tilde</button><button type="button" class="hz-chip ${g.clase === 'bloque' ? 'on' : ''}" data-clase="bloque" title="Reserva el horario">Solo bloque</button></div>
+          ${rutina ? '' : '<div class="fi-chips fi-convertir"><button type="button" class="hz-chip" data-cancelar-regla>Cancelar</button><button type="button" class="hz-chip primario" data-hacer-rutina>Convertir en rutina</button></div>'}</div>` : ''}`;
+      acc.innerHTML = evento || rutina || objetivo || g || !abierta ? '' : `
+        ${idea ? `<button type="button" data-acc="hoy">${ICONO.sol}Planificar para hoy</button>` : ''}
+        ${t.estado === 'posible' ? '<button type="button" data-acc="activar">Volver a activa</button>' : `<button type="button" data-acc="posible">${ICONO.posible}Pasar a posible</button>`}
+        ${t.origen ? '' : `<button type="button" data-acc="frecuente">${ICONO.estrella}Guardar como frecuente</button>`}
+        <button type="button" data-acc="rutina">${ICONO.rutina}Convertir en rutina</button>`;
+    }
+    // Los valores se actualizan sin tocar el campo en el que se está escribiendo.
+    const val = filas.querySelector('[data-objetivo] .fi-val');
+    if (val) {
+      const donde = t.padreId && t.padreId !== db.SUELTAS ? [caminoRu(t, L.indexar(datos.tareas))].join('') : '';
+      val.textContent = idea ? 'Sin clasificar: elegí un objetivo' : donde || (t.objetivo ? 'Primer nivel' : 'Sin ámbito');
+      val.title = val.textContent;
+    }
+    const h = objetivo ? {} : horario();
+    const poner = (n, v) => { const c = filas.querySelector(`[name="${n}"]`); if (c && c !== document.activeElement) c.value = v || ''; };
+    poner('dia', h.fecha); poner('ini', h.ini); poner('fin', h.fin); poner('hasta', t.hasta); poner('desde', diferida(t) ? t.desde : '');
+    const ver = (que, si) => { const b = filas.querySelector(`[data-quitar="${que}"]`); if (b) b.style.visibility = si ? '' : 'hidden'; };
+    ver('dia', rutina ? h.ini : h.fecha); ver('hasta', t.hasta); ver('desde', diferida(t));
+  };
+  const cambiarRegla = async (cambios) => {
+    const t = porId(id);
+    if (t.estado !== 'rutina') { nuevaRegla = { ...nuevaRegla, ...cambios }; return pintar(); }
+    await registrar(`regla de "${t.titulo}"`);
+    await db.guardarTarea(id, { regla: { desde: L.hoyISO(), ...(t.regla || { frecuencia: 'diaria', clase: 'tilde' }), ...cambios } });
+    await render(); programarSubida();
+    avisoDeshacer(`Regla: ${A.resumenRegla(porId(id))}`);
+  };
+  el.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const t = porId(id);
+    if ('objetivo' in b.dataset) return abrirSelectorObjetivo(fija, { actual: t.padreId, excluir: id, titulo: `Mover "${t.titulo}" a…`, alElegir: async (d) => { await moverTarea(id, d); abrirFicha(id, fija); } });
+    if (b.dataset.quitar === 'dia') return t.estado === 'rutina' ? guardarHorario(horario(), { ini: null, fin: null }) : planificarEn(id, null);
+    if (b.dataset.quitar === 'hasta') return ponerVence(id, null);
+    if (b.dataset.quitar === 'desde') return ponerDesde(id, null);
+    if (b.dataset.frec) { const g = nuevaRegla || t.regla || {}; return cambiarRegla({ frecuencia: b.dataset.frec, ...(b.dataset.frec === 'semanal' && !g.dias?.length ? { dias: [new Date().getDay()] } : {}) }); }
+    if (b.dataset.diaSem) {
+      const d = Number(b.dataset.diaSem), antes = (nuevaRegla || t.regla || {}).dias || [];
+      const dias = antes.includes(d) ? antes.filter((x) => x !== d) : [...antes, d];
+      return dias.length ? cambiarRegla({ dias }) : aviso('Elegí al menos un día');
+    }
+    if (b.dataset.clase) return cambiarRegla({ clase: b.dataset.clase });
+    if ('cancelarRegla' in b.dataset) { nuevaRegla = null; return pintar(); }
+    if ('hacerRutina' in b.dataset) {
+      await registrar(`convertir "${t.titulo}" en rutina`);
+      await db.guardarTarea(id, { estado: 'rutina', regla: { ...nuevaRegla, desde: L.hoyISO() }, compromiso: null, padreId: t.padreId || db.SUELTAS });
+      await render(); programarSubida();
+      return avisoDeshacer('Ahora es una rutina ⟲');
+    }
+    const a = b.dataset.acc;
+    if (a === 'hoy') return clasificarIdea(id, { estado: 'activa', padreId: t.padreId || db.SUELTAS, compromiso: L.hoyISO() }, 'Planificada para hoy');
+    if (a === 'activar') return acciones.activarPosible({ id });
+    if (a === 'posible') return t.padreId ? acciones.hacerPosible({ id }) : abrirSelectorObjetivo(fija, { titulo: `¿De qué objetivo es plan B "${t.titulo}"?`, alElegir: async (d) => { await clasificarIdea(id, { estado: 'posible', padreId: d }, 'Guardada como posible'); abrirFicha(id, fija); } });
+    if (a === 'frecuente') return guardarFrecuente(id);
+    if (a === 'rutina') { nuevaRegla = { frecuencia: 'diaria', clase: 'tilde' }; pintar(); filas.querySelector('.fi-regla')?.scrollIntoView({ block: 'nearest' }); }
+  });
+  filas.addEventListener('change', async (e) => {
+    const c = e.target, t = porId(id);
+    if (c.type === 'date' && c.value && c.value < '2000') return; // el año todavía se está escribiendo
+    if (c.name === 'hasta') return ponerVence(id, c.value || null);
+    if (c.name === 'desde') { if (c.value || diferida(t)) await ponerDesde(id, c.value || null); return; }
+    if (c.name === 'cada') return cambiarRegla({ cada: Math.min(60, Math.max(1, Number(c.value) || 2)) });
+    if (c.name === 'diaMes') return cambiarRegla({ diaMes: Math.min(31, Math.max(1, Number(c.value) || 1)) });
+    if (!['dia', 'ini', 'fin'].includes(c.name)) return;
+    const h = horario();
+    const evento = E.esEvento(t);
+    if (c.name === 'dia' && !c.value) { if (evento) { c.value = h.fecha; return; } return planificarEn(id, null); }
+    const v = (n) => filas.querySelector(`[name="${n}"]`)?.value || null;
+    const ini = normHora(v('ini')) || null;
+    let fin = normHora(v('fin')) || null;
+    if (c.name === 'fin' && !ini) { c.value = ''; return aviso('Primero poné la hora de inicio'); }
+    if (c.name === 'ini' && ini && h.ini && h.fin && fin === h.fin) fin = sumarMin(ini, minEntre(h.ini, h.fin)); // se corre entera, con su duración
+    if (t.estado === 'sin_clasificar') { await planificarEn(id, v('dia') || L.hoyISO()); if (c.name === 'dia' || !ini) return; } // ponerle día la clasifica
+    if (ini === h.ini && fin === h.fin && (v('dia') || null) === h.fecha) return;
+    if (!(await guardarHorario(h, { fecha: v('dia') || h.fecha, ini, fin }))) { c.value = (c.name === 'dia' ? h.fecha : h[c.name]) || ''; }
+  });
+  filas.addEventListener('focusout', () => setTimeout(() => { if (el.isConnected && porId(id)) pintar(); }, 0));
+  pintar();
+  return pintar;
 }
 // Ficha: los tramos trabajados hoy, para ajustarlos o borrarlos, y botones para sumar tiempo a mano.
 function pintarTiempoFicha(id) {
@@ -2608,9 +2891,9 @@ function filaHecha(e, idx, { panorama = false } = {}) {
     const anc = L.ancestros(t, idx).filter((a) => !a.sistema);
     const sigue = t.estado !== 'activa' ? '' : !t.compromiso ? 'sigue sin fecha'
       : t.compromiso === L.hoyISO() ? (t.hora ? `sigue a las ${t.hora}` : 'sigue hoy') : `sigue el ${t.compromiso.split('-').reverse().slice(0, 2).join('/')}`;
-    return `<div class="item hecha fila-hecha avance" data-a="ficha" data-id="${t.id}" title="Ver el tiempo en la ficha">
+    return `<div class="item hecha fila-hecha avance" ${t.estado === 'eliminada' ? '' : `data-a="ficha" data-id="${t.id}" title="Ver el tiempo en la ficha"`}>
         <span class="hecha-avance" aria-label="Avance"><i class="medio"></i></span>
-        <span class="hecha-cuerpo"><span class="item-texto">${esc(t.titulo)}</span>${lineaTiempoHecha(t, { extra: sigue })}</span>
+        <span class="hecha-cuerpo"><span class="item-texto">${esc(P.nombre(t))}</span>${lineaTiempoHecha(t, { extra: sigue })}</span>
         <span class="punto-obj" style="background:${colorHecha(t, idx)}" title="${esc(anc.map((a) => a.titulo).join(' › ') || 'Suelta')}"></span>
         <span class="hecha-hora">${horaDe(e.s.fin)}</span>
       </div>`;
@@ -2785,7 +3068,7 @@ function abrirSelectorDesde(id, ancla) {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('selector-desde')) { e.stopPropagation(); cerrarSelectorDesde(); } }, true);
 document.addEventListener('pointerdown', (e) => {
   const sel = document.getElementById('selector-desde');
-  if (sel && e.target.isConnected && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"], [data-a="reglaRutina"], [data-a="menuRutina"], [data-a="horaRutinaTodos"], [data-a="menuLimite"], [data-a="agregarPaso"], [data-a="nuevoGrupo"], [data-a="clasificar"], .crono')) cerrarSelectorDesde();
+  if (sel && e.target.isConnected && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"], [data-a="reglaRutina"], [data-a="menuRutina"], [data-a="horaRutinaTodos"], [data-a="menuLimite"], [data-a="agregarPaso"], [data-a="nuevoGrupo"], [data-a="clasificar"], [data-a="reprogramar"], [data-a="menuFila"], .crono')) cerrarSelectorDesde();
 }, true);
 
 // ---------- Selector de vencimiento: solo un calendario ----------
@@ -2935,7 +3218,7 @@ function filaTarea(t, idx, continua, colorClave) {
   const raiz = anc[0];
   const intermedios = anc.slice(1).reverse(); // del más cercano hacia arriba
   const ayuda = 'Clic: ver solo sus tareas · Ctrl+clic: abrir en Objetivos';
-  const seg = (a) => `<button type="button" class="ruta-link" data-a="filtrarObj" data-id="${a.id}" data-tarea="${t.id}" ${globo(a, ayuda)}>${esc(a.titulo)}</button>`;
+  const seg = (a) => `<button type="button" class="ruta-link" data-a="filtrarObj" data-id="${a.id}" data-tarea="${t.id}" data-nombre="${esc(a.titulo)}" ${globo(a, `${a.titulo}\n${ayuda}`)}>${esc(a.titulo)}</button>`;
   const flecha = '<span class="flecha">→</span>';
   let medio = '';
   if (intermedios.length === 1) medio = `${seg(intermedios[0])}${flecha}`;
@@ -2943,7 +3226,7 @@ function filaTarea(t, idx, continua, colorClave) {
   const chip = raiz?.sistema
     ? `<button type="button" class="chip-raiz suelta" data-a="filtrarObj" data-id="${raiz.id}" data-tarea="${t.id}" title="${ayuda}">suelta</button>`
     : raiz
-      ? `<button type="button" class="chip-raiz ${raiz.ambito ? 'de-ambito' : ''}" ${raiz.ambito ? `style="--c-amb: ${colorAmbito(raiz)}"` : ''} data-a="filtrarObj" data-id="${raiz.id}" data-tarea="${t.id}" ${globo(raiz, ayuda)}>${raiz.ambito ? ICONO.ambito : ICONO.objetivo}<span class="chip-txt">${esc(raiz.titulo)}</span></button>`
+      ? `<button type="button" class="chip-raiz ${raiz.ambito ? 'de-ambito' : ''}" ${raiz.ambito ? `style="--c-amb: ${colorAmbito(raiz)}"` : ''} data-a="filtrarObj" data-id="${raiz.id}" data-tarea="${t.id}" data-nombre="${esc(raiz.titulo)}" ${globo(raiz, `${raiz.titulo}\n${ayuda}`)}>${raiz.ambito ? ICONO.ambito : ICONO.objetivo}<span class="chip-txt">${esc(raiz.titulo)}</span></button>`
       : '';
   const completo = anc.map((a) => a.titulo).reverse().join(' → ');
   return fila2({
@@ -4020,7 +4303,7 @@ const acciones = {
     const t = porId(id);
     if (!t) return;
     const idx = L.indexar(datos.tareas);
-    const afectadas = [t, ...L.descendientes(t, idx)].filter((x) => x.estado !== 'descartada');
+    const afectadas = [t, ...L.descendientes(t, idx)].filter((x) => !P.fuera(x));
     await registrar(`eliminar "${t.titulo}"`);
     await db.descartarVarias(afectadas.map((x) => x.id));
     await render();
@@ -4069,13 +4352,33 @@ const acciones = {
   },
   abrirBanco: ({ obj }, el) => abrirBanco(el, obj || null),
   guardarFrecuente: ({ id }) => guardarFrecuente(id),
+  reprogramar: ({ id }, el) => abrirReprogramar(id, el),
+  menuFila: ({ id }, el) => abrirMasAcciones(id, el),
   menuLimite: ({ id }, el) => abrirMenuLimite(id, el),
   agregarPaso: ({ id }, el) => abrirAgregarPaso(id, el),
   clasificar: ({ id }, el) => abrirClasificar(id, el),
   aceptarSugerido: ({ id, dest }) => clasificarIdea(id, { estado: 'activa', padreId: dest }, `Guardada en ${D.caminoDe(dest, new Map(datos.tareas.map((x) => [x.id, x])))}`),
-  descartarIdea: async ({ id }) => { const t = porId(id); if (!t) return; await registrar(`descartar "${t.titulo}"`); await db.guardarTarea(id, { estado: 'descartada' }); await render(); programarSubida(); avisoDeshacer(`Descartada: ${t.titulo}`); },
+  descartarIdea: async ({ id }) => { const t = porId(id); if (!t) return; await registrar(`descartar "${t.titulo}"`); await db.descartarTarea(id); await render(); programarSubida(); avisoDeshacer(`Descartada: ${t.titulo}`); },
   volverABandeja: async ({ id }) => { const t = porId(id); if (!t) return; await registrar(`volver a clasificar "${t.titulo}"`); await db.guardarTarea(id, { estado: 'sin_clasificar', padreId: null, compromiso: null }); await render(); programarSubida(); avisoDeshacer('Volvió a A clasificar'); },
-  verListaBandeja: ({ v }) => { state.verListaBandeja = state.verListaBandeja === v ? null : v; render(); },
+  verListaBandeja: ({ v }) => { state.verListaBandeja = state.verListaBandeja === v ? null : v; state.verPapeleraVieja = false; render(); },
+  verPapeleraVieja: () => { state.verPapeleraVieja = true; render(); },
+  recuperar: async ({ id }) => {
+    const f = P.fila(datos.tareas, id);
+    if (!f) return;
+    const { cambios, texto } = P.alRecuperar(f, datos.tareas);
+    await registrar(`recuperar "${f.t.titulo}"`);
+    await db.guardarVarias(cambios);
+    await render(); programarSubida();
+    avisoDeshacer(texto);
+  },
+  eliminarDefinitivo: ({ id }) => {
+    const f = P.fila(datos.tareas, id);
+    if (f) confirmar(P.preguntaEliminar(f), () => eliminarDefinitivo([f], 'Eliminada para siempre'));
+  },
+  vaciarPapelera: () => {
+    const fs = P.filas(datos.tareas);
+    if (fs.length) confirmar(P.preguntaVaciar(fs), () => eliminarDefinitivo(fs, 'Papelera vacía'));
+  },
   plegarGrupo: ({ k, abierto }) => { state.gruposPlegados = state.gruposPlegados || new Map(); state.gruposPlegados.set(k, abierto === '1'); render(); },
   cronoGrupo: ({ id, dia }) => {
     const o = A.ocurrencias(datos.tareas, dia).find((x) => x.rutinaId === id);
@@ -4173,7 +4476,7 @@ const acciones = {
     const t = porId(id);
     if (!t) return;
     await registrar(`pasar a posible "${t.titulo}"`);
-    await db.guardarTarea(id, { estado: 'posible', compromiso: null });
+    await db.guardarTarea(id, { estado: 'posible', compromiso: null, hora: null, horaFin: null });
     state.posiblesAbiertos.add(t.padreId);
     await render();
     avisoDeshacer('Ahora es una tarea posible (plan B)');
@@ -4209,6 +4512,14 @@ async function registrar(descripcion) {
   historial.atras.push({ descripcion, foto: await db.foto() });
   if (historial.atras.length > 50) historial.atras.shift();
   historial.adelante = [];
+}
+
+// Lo que llega del celular se suma a las fotos: deshacer algo de acá no lo descarta ni lo vuelve atrás.
+function sumarAlHistorial(remotas, locales) {
+  const aca = new Map(locales.map((t) => [t.id, t.actualizada || 0]));
+  const nuevas = new Map(remotas.filter((t) => !aca.has(t.id) || (t.actualizada || 0) > aca.get(t.id)).map((t) => [t.id, t]));
+  if (!nuevas.size) return;
+  for (const paso of [...historial.atras, ...historial.adelante]) paso.foto = [...paso.foto.filter((t) => !nuevas.has(t.id)), ...nuevas.values()];
 }
 
 async function deshacer() {

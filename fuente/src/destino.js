@@ -20,7 +20,7 @@ export function sugerirDestino(titulo, tareas) {
   const coinciden = (t) => palabras(t).filter((w) => clave.has(w)).length;
   for (const t of tareas) {
     if (esDestino(t)) { const c = coinciden(t.titulo) + coinciden(t.resultado || ''); if (c) sumar(t.id, 3 * c); }
-    if (t.padreId && t.estado !== 'sin_clasificar' && t.estado !== 'descartada' && t.padreId !== 'sueltas') {
+    if (t.padreId && t.estado !== 'sin_clasificar' && t.estado !== 'descartada' && t.estado !== 'eliminada' && t.padreId !== 'sueltas') {
       const c = coinciden(t.titulo);
       if (c) sumar(t.padreId, 2 * c);
     }

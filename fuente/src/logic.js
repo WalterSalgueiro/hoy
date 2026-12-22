@@ -106,7 +106,7 @@ export function importanciaEfectiva(tarea, idx) {
 }
 
 export function progreso(tarea, idx) {
-  const ds = descendientes(tarea, idx).filter((t) => t.estado !== 'descartada' && t.estado !== 'sin_clasificar');
+  const ds = descendientes(tarea, idx).filter((t) => t.estado !== 'descartada' && t.estado !== 'eliminada' && t.estado !== 'sin_clasificar');
   if (!ds.length) return null;
   return { hechas: ds.filter((t) => t.estado === 'completada').length, total: ds.length };
 }

@@ -2,10 +2,11 @@
 // si más adelante los datos pasan a un servidor, se cambia solo este archivo.
 import Dexie from 'dexie';
 import { MODO_PRUEBA } from './prueba.js';
+import * as P from './papelera.js';
 
 function esquema(base) {
   base.version(1).stores({
-    // estado: 'sin_clasificar' | 'activa' | 'completada' | 'descartada'
+    // estado: 'sin_clasificar' | 'activa' | 'completada' | 'descartada' | 'eliminada' (ver papelera.js)
     tareas: 'id, padreId, estado, creada',
     sesiones: 'id, tareaId, inicio',
     costosFijos: 'id',
@@ -105,9 +106,31 @@ export function guardarOrden(ids, campo = 'orden') {
   return db.transaction('rw', db.tareas, () => Promise.all(ids.map((id, i) => db.tareas.update(id, { [campo]: i, actualizada: ahora }))));
 }
 
-// Eliminar = descartar (se puede deshacer).
-export function descartarVarias(ids) {
-  return db.transaction('rw', db.tareas, () => Promise.all(ids.map((id) => db.tareas.update(id, { estado: 'descartada', actualizada: Date.now() }))));
+// Eliminar = descartar: va a la Papelera (se puede deshacer o recuperar). extra: ver alDescartar.
+export function descartarVarias(ids, extra) {
+  const ahora = Date.now();
+  return db.transaction('rw', db.tareas, async () => {
+    for (const t of await db.tareas.bulkGet(ids)) if (t) await db.tareas.update(t.id, { ...P.alDescartar(t, ahora, extra), actualizada: ahora });
+  });
+}
+
+// Aplica varios cambios juntos: [{ id, ...campos }].
+export function guardarVarias(lista) {
+  const ahora = Date.now();
+  return db.transaction('rw', db.tareas, () => Promise.all(lista.map(({ id, ...c }) => db.tareas.update(id, { ...c, actualizada: ahora }))));
+}
+
+// Eliminar definitivamente (filas de la Papelera): se vacía el registro y se borran sus imágenes. Los tramos de tiempo quedan.
+export async function eliminarDefinitivo(filas) {
+  const ahora = Date.now();
+  const { lapidas, mudadas } = P.alEliminar(filas, await db.tareas.toArray(), ahora);
+  const ids = lapidas.map((t) => t.id);
+  await db.transaction('rw', db.tareas, db.sesiones, db.imagenes, async () => {
+    await db.tareas.bulkPut(lapidas);
+    for (const { id, ...c } of mudadas) await db.tareas.update(id, { ...c, actualizada: ahora });
+    await db.imagenes.where('tareaId').anyOf(ids).modify((r) => { r.borrada = true; r.nombre = ''; r.actualizada = ahora; delete r.blob; });
+    await db.sesiones.where('tareaId').anyOf(ids).filter((x) => x.hecho || x.proximo).modify({ hecho: '', proximo: '', actualizada: ahora });
+  });
 }
 
 export function restaurarEstados(lista) {
@@ -125,9 +148,10 @@ export async function restaurarFoto(lista) {
   const enFoto = new Set(lista.map((t) => t.id));
   const salida = lista.map((t) => {
     const a = actuales.get(t.id);
+    if (a?.estado === 'eliminada') return a; // lo eliminado definitivamente no vuelve
     return !a || JSON.stringify(a) !== JSON.stringify(t) ? { ...t, actualizada: ahora } : t;
   });
-  for (const [id, a] of actuales) if (!enFoto.has(id)) salida.push({ ...a, estado: 'descartada', actualizada: ahora });
+  for (const [id, a] of actuales) if (!enFoto.has(id)) salida.push(P.fuera(a) ? a : { ...a, ...P.alDescartar(a, ahora, { anulada: true }), actualizada: ahora });
   await db.transaction('rw', db.tareas, async () => {
     await db.tareas.clear();
     await db.tareas.bulkAdd(salida);
@@ -154,7 +178,7 @@ export async function asegurarSueltas() {
   }
   // Las tareas activas sin objetivo (y sin tareas adentro) pasan a Tareas sueltas.
   const todas = await db.tareas.toArray();
-  const conHijas = new Set(todas.filter((t) => t.padreId && t.estado !== 'descartada').map((t) => t.padreId));
+  const conHijas = new Set(todas.filter((t) => t.padreId && !P.fuera(t)).map((t) => t.padreId));
   const huerfanas = todas.filter((t) => !t.padreId && t.estado === 'activa' && !t.objetivo && !t.sistema && t.tipo !== 'cita' && t.tipo !== 'info' && !conHijas.has(t.id));
   if (huerfanas.length) await Promise.all(huerfanas.map((t) => db.tareas.update(t.id, { padreId: SUELTAS, actualizada: Date.now() })));
 }
@@ -236,9 +260,7 @@ export function completarTarea(id) {
   return guardarTarea(id, { estado: 'completada', completada: Date.now() });
 }
 
-export function descartarTarea(id) {
-  return guardarTarea(id, { estado: 'descartada' });
-}
+export const descartarTarea = (id) => descartarVarias([id]);
 
 export function reactivarTarea(id) {
   return guardarTarea(id, { estado: 'activa', completada: null });

@@ -9,6 +9,7 @@ import * as E from './eventos.js';
 import * as A from './agenda.js';
 import * as C from './crono.js';
 import * as D from './destino.js';
+import * as P from './papelera.js';
 import { normHora } from './horas.js';
 
 const CLIENT_ID = true; // la configuración de Supabase está en sync.js
@@ -252,7 +253,7 @@ function render() {
       : `sigue el ${t.compromiso.split('-').reverse().slice(0, 2).join('/')}`;
     return `<li class="tarea avance con-hora" data-id="${t.id}" data-a="fichaAvance">
         <div class="hora-cita hora-avance"><b><i class="medio" aria-label="avance"></i>${hm(v.fin)}</b></div>
-        <div class="texto"><span class="titulo">${esc(t.titulo)}</span>${lineaTiempo(t, { extra: sigue }) || `<span class="camino">${compacto(A.duracionTexto(mins))} trabajados${sigue ? ` · ${sigue}` : ''}</span>`}</div>
+        <div class="texto"><span class="titulo">${esc(P.nombre(t))}</span>${lineaTiempo(t, { extra: sigue }) || `<span class="camino">${compacto(A.duracionTexto(mins))} trabajados${sigue ? ` · ${sigue}` : ''}</span>`}</div>
       </li>`;
   };
   const asaHtml = '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>';
@@ -909,7 +910,7 @@ function agregarMovil(nuevos, cambios = []) {
     const ids = new Set(nuevos.map((n) => n.id));
     // Deshacer: la nueva queda descartada (así también se borra en la compu al sincronizar) y los cambios vuelven atrás.
     const previo = new Map(antes.map((t) => [t.id, t]));
-    datos.tareas = datos.tareas.map((t) => (ids.has(t.id) ? { ...t, estado: 'descartada', actualizada: Date.now() } : porCambio.has(t.id) ? { ...previo.get(t.id), actualizada: Date.now() } : t));
+    datos.tareas = datos.tareas.map((t) => (ids.has(t.id) ? { ...t, ...P.alDescartar(t, Date.now(), { anulada: true }), actualizada: Date.now() } : porCambio.has(t.id) ? { ...previo.get(t.id), actualizada: Date.now() } : t));
     guardarLocal(); render(); sincronizar();
   });
 }
@@ -988,7 +989,7 @@ function eliminarMovil(id) {
   if (!antes) return;
   const reemplazar = (obj) => { datos.tareas = datos.tareas.map((x) => (x.id === id ? { ...obj, actualizada: Date.now() } : x)); guardarLocal(); render(); sincronizar(); };
   cerrarDeslizado();
-  reemplazar({ ...antes, estado: 'descartada' });
+  reemplazar({ ...antes, ...P.alDescartar(antes) });
   avisoMovil(`Eliminada: ${antes.titulo}`, () => reemplazar(antes));
 }
 app.addEventListener('pointerdown', (e) => {
@@ -1133,7 +1134,25 @@ const acciones = {
   aceptarSugerido: ({ id, dest }) => clasificarMovil(id, { estado: 'activa', padreId: dest }, `Guardada en ${D.caminoDe(dest, new Map(datos.tareas.map((x) => [x.id, x])))}`),
   clasificarIdea: ({ id }) => abrirClasificar(id),
   volverABandeja: ({ id }) => clasificarMovil(id, { estado: 'sin_clasificar', padreId: null, compromiso: null }, 'Volvió a A clasificar'),
-  verListaBandeja: ({ v }) => { verListaBandeja = verListaBandeja === v ? null : v; render(); },
+  verListaBandeja: ({ v }) => { verListaBandeja = verListaBandeja === v ? null : v; verPapeleraVieja = false; render(); },
+  verPapeleraVieja: () => { verPapeleraVieja = true; render(); },
+  recuperar: ({ id }) => {
+    const f = P.fila(datos.tareas, id);
+    if (!f) return;
+    const antes = new Map([f.t, ...f.adentro].map((t) => [t.id, t]));
+    const { cambios, texto } = P.alRecuperar(f, datos.tareas);
+    cambios.forEach(({ id: x, ...c }) => cambiar(x, c));
+    guardarYSubir();
+    avisoMovil(texto, () => { datos.tareas = datos.tareas.map((x) => (antes.has(x.id) ? { ...antes.get(x.id), actualizada: Date.now() } : x)); guardarYSubir(); });
+  },
+  eliminarDefinitivo: ({ id }) => {
+    const f = P.fila(datos.tareas, id);
+    if (f) confirmarMovil(P.preguntaEliminar(f), () => { eliminarDefinitivo([f]); avisoMovil('Eliminada para siempre', () => {}, 'OK'); });
+  },
+  vaciarPapelera: () => {
+    const fs = P.filas(datos.tareas);
+    if (fs.length) confirmarMovil(P.preguntaVaciar(fs), () => { eliminarDefinitivo(fs); avisoMovil('Papelera vacía', () => {}, 'OK'); });
+  },
   plegarGrupo: ({ id }) => { gruposPlegados.has(id) ? gruposPlegados.delete(id) : gruposPlegados.add(id); render(); },
   timerGrupo: ({ id }) => {
     const o = A.ocurrencias(datos.tareas, hoyISO()).find((x) => x.rutinaId === id);
@@ -1320,7 +1339,7 @@ function abrirFicha(idFila) {
   const esOcurrencia = idFila.startsWith('r:');
   const id = esOcurrencia ? idFila.split(':')[1] : idFila;
   const t0 = tarea(id);
-  if (!t0) return;
+  if (!t0 || P.fuera(t0)) return;
   const vieja = document.getElementById('hoja-ficha');
   if (vieja) { removeEventListener('popstate', vieja._alVolver); vieja.remove(); }
   const el = document.createElement('div');
@@ -1457,7 +1476,7 @@ function abrirFicha(idFila) {
       const f = { id: nuevoId(), titulo: t.titulo, estado: 'frecuente', padreId: t.padreId || 'sueltas', usos: 0, ultimoUso: null, creada: ahora, actualizada: ahora };
       datos.tareas = [...datos.tareas, f];
       guardarYSubir();
-      return avisoMovil('Guardada en el banco de frecuentes ★', () => { datos.tareas = datos.tareas.map((x) => (x.id === f.id ? { ...x, estado: 'descartada', actualizada: Date.now() } : x)); guardarYSubir(); });
+      return avisoMovil('Guardada en el banco de frecuentes ★', () => { datos.tareas = datos.tareas.map((x) => (x.id === f.id ? { ...x, ...P.alDescartar(x, Date.now(), { anulada: true }), actualizada: Date.now() } : x)); guardarYSubir(); });
     }
     if ('verRegla' in b.dataset) { verRegla = true; borradorRegla = { frecuencia: 'diaria', clase: 'tilde' }; const tmp = t.regla; t.regla = borradorRegla; dibujar(); t.regla = tmp; return; }
     if ('cancelarRegla' in b.dataset) { verRegla = false; borradorRegla = null; return dibujar(); }
@@ -1582,18 +1601,58 @@ function selectLimite(actual) {
   return `<select name="limite" class="fi-limite" aria-label="Límite por día">${ops.sort((a, b) => a - b).map((m) => `<option value="${m}" ${Number(actual || 0) === m ? 'selected' : ''}>${m ? `${A.minCorto(m)} por día` : 'Sin límite'}</option>`).join('')}<option value="otro">Otro…</option></select>`;
 }
 // ---------- Clasificar ideas ----------
-let verListaBandeja = null; // 'algun' | 'desc'
+let verListaBandeja = null; // 'algun' | 'desc' (Papelera)
+let verPapeleraVieja = false; // también lo de hace más de 30 días
+
+// Pregunta antes de algo que no se puede deshacer.
+function confirmarMovil({ titulo, texto, boton }, siAcepta) {
+  document.getElementById('aviso-movil')?.classList.remove('visible');
+  document.getElementById('hoja-confirmar')?.remove();
+  const el = document.createElement('div');
+  el.id = 'hoja-confirmar';
+  el.className = 'hoja-fondo';
+  el.innerHTML = `<div class="hoja" role="alertdialog" aria-label="Confirmar"><p class="hoja-titulo">${esc(titulo)}</p><p class="hoja-explica">${esc(texto)}</p>
+      <div class="hoja-pie"><button type="button" data-cerrar>Cancelar</button><button type="button" class="peligro" data-si>${esc(boton)}</button></div></div>`;
+  el.addEventListener('click', (e) => {
+    if (e.target === el || e.target.closest('[data-cerrar]')) return el.remove();
+    if (e.target.closest('[data-si]')) { el.remove(); siAcepta(); }
+  });
+  document.body.appendChild(el);
+}
+// Deja lápidas en lugar de las tareas, borra sus imágenes y conserva los tramos de tiempo.
+function eliminarDefinitivo(filas) {
+  const ahora = Date.now();
+  const { lapidas, mudadas } = P.alEliminar(filas, datos.tareas, ahora);
+  const nuevas = new Map(lapidas.map((t) => [t.id, t]));
+  if (timer && nuevas.has(timer.tareaId)) detenerTimer();
+  mudadas.forEach(({ id, ...c }) => cambiar(id, c));
+  datos.tareas = datos.tareas.map((t) => nuevas.get(t.id) || t);
+  datos.sesiones = datos.sesiones.map((x) => (nuevas.has(x.tareaId) && (x.hecho || x.proximo) ? { ...x, hecho: '', proximo: '', actualizada: ahora } : x));
+  // El archivo de cada imagen en la nube lo borra la compu en su próxima sincronización (o acá, si hay conexión).
+  for (const m of (datos.imagenes || []).filter((x) => nuevas.has(x.tareaId))) {
+    if (sync.conectado() && !MODO_PRUEBA) sync.borrarArchivo(m.driveId).catch(() => {});
+    if ('caches' in window) caches.open('hoy-imagenes').then((c) => c.delete(new Request(`/__imagenes/${m.driveId}`))).catch(() => {});
+  }
+  datos.imagenes = (datos.imagenes || []).map((m) => (nuevas.has(m.tareaId) ? { ...m, nombre: '', borrada: true, actualizada: ahora } : m));
+  guardarYSubir();
+}
 function listasBandeja() {
   const ad = datos.tareas.filter((t) => t.estado === 'algun_dia').sort((a, b) => (b.actualizada || 0) - (a.actualizada || 0));
-  const de = datos.tareas.filter((t) => t.estado === 'descartada' && !E.esEvento(t) && !t.sistema && Date.now() - (t.actualizada || 0) < 30 * 864e5).sort((a, b) => (b.actualizada || 0) - (a.actualizada || 0));
-  const lista = verListaBandeja === 'algun' ? ad : verListaBandeja === 'desc' ? de : null;
+  const pap = P.filas(datos.tareas);
+  const de = pap.filter((f) => f.reciente || verPapeleraVieja);
+  const viejas = P.cantidad(pap) - P.cantidad(de);
+  const filaPap = (f) => `<li class="lb-fila"><span class="lb-tit">${esc(f.t.titulo)}<small>${esc(P.textoFila(f))}</small></span>
+        <button type="button" class="lb-acc" data-a="recuperar" data-id="${f.t.id}">Recuperar</button>
+        <button type="button" class="lb-acc lb-borrar" data-a="eliminarDefinitivo" data-id="${f.t.id}" aria-label="Eliminar definitivamente ${esc(f.t.titulo)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></li>`;
+  const papelera = () => `<ul class="lb-lista">${de.map(filaPap).join('') || `<li class="vacio">${viejas ? 'Nada en los últimos 30 días.' : 'La Papelera está vacía.'}</li>`}</ul>
+    ${pap.length ? `<div class="lb-pie">${viejas ? `<button type="button" class="lb-acc" data-a="verPapeleraVieja">Ver ${viejas} de hace más de 30 días</button>` : ''}<button type="button" class="lb-acc lb-borrar" data-a="vaciarPapelera">Vaciar papelera</button></div>` : ''}`;
   return `<div class="listas-bandeja">
       <button type="button" class="lb-tab ${verListaBandeja === 'algun' ? 'on' : ''}" data-a="verListaBandeja" data-v="algun">☁ Algún día${ad.length ? ` · ${ad.length}` : ''}</button>
-      <button type="button" class="lb-tab ${verListaBandeja === 'desc' ? 'on' : ''}" data-a="verListaBandeja" data-v="desc">Descartadas${de.length ? ` · ${de.length}` : ''}</button>
+      <button type="button" class="lb-tab ${verListaBandeja === 'desc' ? 'on' : ''}" data-a="verListaBandeja" data-v="desc">Papelera${pap.some((f) => f.reciente) ? ` · ${pap.filter((f) => f.reciente).length}` : ''}</button>
     </div>
-    ${lista ? `<ul class="lb-lista">${lista.map((t) => `<li class="lb-fila"><span class="lb-tit">${esc(t.titulo)}</span>
-        ${verListaBandeja === 'algun' ? `<button type="button" class="lb-acc" data-a="clasificarIdea" data-id="${t.id}">Clasificar</button>` : ''}
-        <button type="button" class="lb-acc" data-a="volverABandeja" data-id="${t.id}">${verListaBandeja === 'desc' ? 'Recuperar' : 'A clasificar'}</button></li>`).join('') || `<li class="vacio">${verListaBandeja === 'algun' ? 'Nada guardado para algún día.' : 'Nada descartado en los últimos 30 días.'}</li>`}</ul>` : ''}`;
+    ${verListaBandeja === 'desc' ? papelera() : verListaBandeja === 'algun' ? `<ul class="lb-lista">${ad.map((t) => `<li class="lb-fila"><span class="lb-tit">${esc(t.titulo)}</span>
+        <button type="button" class="lb-acc" data-a="clasificarIdea" data-id="${t.id}">Clasificar</button>
+        <button type="button" class="lb-acc" data-a="volverABandeja" data-id="${t.id}">A clasificar</button></li>`).join('') || '<li class="vacio">Nada guardado para algún día.</li>'}</ul>` : ''}`;
 }
 function clasificarMovil(id, cambios, texto) {
   const antes = { ...tarea(id) };
@@ -1662,7 +1721,7 @@ function abrirClasificar(id) {
       el.remove();
       const ahora = Date.now();
       if (!datos.tareas.some((x) => x.estado === 'frecuente' && normal(x.titulo) === normal(t.titulo))) datos.tareas = [...datos.tareas, { id: nuevoId(), titulo: t.titulo, estado: 'frecuente', padreId: sug?.id || 'sueltas', usos: 0, ultimoUso: null, creada: ahora, actualizada: ahora }];
-      return clasificarMovil(id, { estado: 'descartada' }, 'Guardada en el banco de frecuentes ★');
+      return clasificarMovil(id, P.alDescartar(t, Date.now(), { convertida: true }), 'Guardada en el banco de frecuentes ★');
     }
     if (m === 'cita') { el.querySelector('.cl-cita').hidden = false; el.querySelector('[name=cini]').focus(); return; }
     if (m === 'citaOk') {
@@ -1671,7 +1730,7 @@ function abrirClasificar(id) {
       return cerrarCon({ tipo: 'cita', estado: 'activa', padreId: null, fecha: f, inicio: i, fin: null }, `Cita ${i}`);
     }
     if (m === 'algun') return cerrarCon({ estado: 'algun_dia' }, 'Guardada para algún día ☁');
-    if (m === 'descartar') return cerrarCon({ estado: 'descartada' }, `Descartada: ${t.titulo}`);
+    if (m === 'descartar') return cerrarCon(P.alDescartar(t), `Descartada: ${t.titulo}`);
     if (m === 'ficha') { el.remove(); return abrirFicha(id); }
   });
 }
@@ -1680,7 +1739,7 @@ function ajustarAlto(ta) { ta.style.height = 'auto'; ta.style.height = `${ta.scr
 
 // Lista de objetivos para elegir, con búsqueda. Se ve el camino completo de cada uno.
 function selectorObjetivo(t) {
-  const conHijas = new Set(datos.tareas.filter((x) => x.padreId && x.estado !== 'descartada').map((x) => x.padreId));
+  const conHijas = new Set(datos.tareas.filter((x) => x.padreId && !P.fuera(x)).map((x) => x.padreId));
   const objetivos = datos.tareas
     .filter((x) => x.estado === 'activa' && !x.sistema && (x.objetivo || conHijas.has(x.id)) && !E.esEvento(x) && x.id !== t.id)
     .map((x) => ({ id: x.id, camino: [caminoDe(x), x.titulo].filter(Boolean).join(' › '), ambito: !!x.ambito }))
@@ -1816,7 +1875,7 @@ const soltarIdea = () => {
     const antes = { ...tarea(id) };
     const deshacer = () => { datos.tareas = datos.tareas.map((x) => (x.id === id ? { ...antes, actualizada: Date.now() } : x)); guardarLocal(); render(); sincronizar(); };
     if (dx > 0) { cambiar(id, { estado: 'activa', padreId: 'sueltas', compromiso: hoyISO() }); avisoMovil(`Para hoy: ${antes.titulo}`, deshacer); }
-    else { cambiar(id, { estado: 'descartada' }); avisoMovil(`Descartada: ${antes.titulo}`, deshacer); }
+    else { cambiar(id, P.alDescartar(antes)); avisoMovil(`Descartada: ${antes.titulo}`, deshacer); }
     guardarLocal(); render(); sincronizar();
   }, 180);
 };
