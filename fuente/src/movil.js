@@ -179,7 +179,7 @@ function render() {
   if (arrastrando) return; // se redibuja al soltar
   const { pendientes, pasadas, atrasadas, hechas, diario, camino } = listas();
   const ahoraMin = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
-  const hz = verHuecos ? A.huecos(pendientes, E.esEvento, { desde: ahoraMin }) : null;
+  const hz = verHuecos ? A.huecos(pendientes, E.esEvento, { desde: Math.max(360, ahoraMin) }) : null;
   const filaHueco = (h) => `<li class="hueco" data-hueco-ini="${h.ini}" style="height:${Math.round(24 + Math.min(36, Math.log2(1 + h.min / 15) * 12))}px"><span class="hl"></span><span class="ht"><b>libre</b> · ${compacto(A.duracionTexto(h.min))} · ${h.ini}–${h.fin}${h.finJornada ? ' · fin' : ''}</span><span class="hl"></span></li>`;
   const conectadoAhora = sync.conectado();
   const textoEstado = {

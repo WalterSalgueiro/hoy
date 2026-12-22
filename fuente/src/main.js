@@ -2973,7 +2973,7 @@ function vistaInicio() {
   const hoy = [...enCurso, ...todoHoy.filter((t) => lugar(t) === 'pendiente')];
   // Huecos libres entre lo que tiene hora (hoy desde ahora; otros días desde las 6:00, hasta las 23:59).
   const ahoraMin = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
-  const hz = state.verHuecos && !q ? A.huecos(hoy, E.esEvento, { desde: esHoy ? ahoraMin : 360 }) : null;
+  const hz = state.verHuecos && !q ? A.huecos(hoy, E.esEvento, { desde: esHoy ? Math.max(360, ahoraMin) : 360 }) : null;
   huecosDesordenados = !!hz?.desordenado;
   const textoTerminado = state.verPasadas ? 'Ocultar lo terminado' : 'Mostrar lo terminado';
   const botonTerminado = hayTerminado
