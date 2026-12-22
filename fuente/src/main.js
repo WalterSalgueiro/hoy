@@ -819,6 +819,7 @@ function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '', co
 // casilla (o su lugar) → hora → ⟲ y título → objetivo abajo → pastilla → tirador.
 // Borde punteado = rutina; la de bloque, además, rayado de fondo (tiempo reservado, no se tilda).
 function filaRutina(o) {
+  if (o.grupo) return filaGrupo(o);
   const r = porId(o.rutinaId);
   const ch = chipObjetivo({ ...o, id: o.rutinaId });
   const bloque = o.clase === 'bloque';
@@ -842,17 +843,80 @@ function filaRutina(o) {
     </div>`;
 }
 
+// ---------- Grupo de rutinas en Hoy ----------
+function filaGrupo(o) {
+  const idx = L.indexar(datos.tareas);
+  const k = `${o.rutinaId}:${o.fecha}`;
+  state.gruposPlegados = state.gruposPlegados || new Map();
+  const abierto = state.gruposPlegados.has(k) ? !state.gruposPlegados.get(k) : !o.hecha;
+  const esHoy = o.fecha === L.hoyISO();
+  const pasoCrono = crono && o.pasos.find((p) => p.id === crono.tareaId);
+  const e = o.hora ? A.estadoHora(o) : null;
+  const barra = o.pasos.filter((p) => p.toca).map((p) => `<i class="${p.hecha || p.salteada ? 'ok' : o.actual?.id === p.id ? 'ahora' : ''}"></i>`).join('');
+  const sub = o.hecha
+    ? `${o.hechos} de ${o.total} · hecho`
+    : `${o.hechos} de ${o.total}${o.actual ? ` · paso ${o.pasos.filter((p) => p.toca).findIndex((p) => p.id === o.actual.id) + 1}: ${esc(o.actual.titulo)}` : ''}`;
+  const play = esHoy && !o.hecha && o.actual
+    ? `<button type="button" class="crono ${pasoCrono ? 'on' : ''}" data-a="cronoGrupo" data-id="${o.rutinaId}" data-dia="${o.fecha}" title="${pasoCrono ? 'Pausar' : `Cronometrar el paso actual (${esc(o.actual.titulo)})`}"><span class="ci">${pasoCrono ? '❚❚' : '▶'}</span><span class="ct" ${pasoCrono ? `data-crono-t="${pasoCrono.id}"` : ''}>${pasoCrono ? textoCrono(pasoCrono.id) : ''}</span></button>`
+    : '';
+  let n = 0;
+  const pasos = o.pasos.map((p) => {
+    const num = p.toca ? ++n : '–';
+    const amb = L.ancestros(porId(p.id) || {}, idx).filter((a) => !a.sistema).map((a) => a.titulo).join(' › ');
+    const hora = p.hecha ? (porId(p.id)?.hechaA?.[o.fecha] ? `✓ ${horaDe(porId(p.id).hechaA[o.fecha])}` : '✓') : p.salteada ? 'salteado' : crono?.tareaId === p.id ? `<span data-crono-t="${p.id}">${textoCrono(p.id)}</span>` : A.minCorto(p.dur);
+    return `<div class="gp ${p.toca ? '' : 'no-toca'} ${p.hecha ? 'hecho' : ''} ${o.actual?.id === p.id ? 'ahora' : ''}">
+        <span class="gp-n">${num}</span>
+        ${p.toca ? `<button class="caja ${p.hecha ? 'on' : ''}" data-a="tildarRutina" data-id="${p.id}" data-dia="${o.fecha}" aria-label="${p.hecha ? 'Hecho' : 'Marcar hecho'}">${p.hecha ? '✓' : ''}</button>` : '<span class="lugar-caja"></span>'}
+        <span class="gp-tit">${esc(p.titulo)}${p.toca ? '' : `<small>no toca ${esHoy ? 'hoy' : 'ese día'} (${esc(A.resumenRegla(porId(p.id) || {}).split(' · ')[0])})</small>`}</span>
+        ${amb ? `<span class="chip-suelta gp-amb">${esc(amb)}</span>` : ''}
+        <span class="gp-d">${hora}</span>
+      </div>`;
+  }).join('');
+  return `<div class="item grupo-ru ${o.hecha ? 'hecho' : ''} ${o.hora ? `con-hora ${e?.estado || ''}` : 'sin-hora'}" data-drag-id="${o.id}">
+      <div class="gr-cab">
+        ${bloqueHora(o, { vacia: true })}
+        <button type="button" class="gr-tit" data-a="plegarGrupo" data-k="${k}" data-abierto="${abierto ? 1 : 0}" aria-expanded="${abierto}">
+          <b>☀ ${esc(o.titulo)}</b>
+          <small>${sub}${o.durTotal ? ` · ${A.minCorto(o.durTotal)}` : ''}</small>
+          <span class="gr-barra">${barra}</span>
+        </button>
+        ${play}
+        ${o.hecha ? '<span class="gr-ok">✓</span>' : ''}
+        ${asa}
+      </div>
+      ${abierto ? `<div class="gr-pasos">${pasos}</div>` : ''}
+    </div>`;
+}
+// Pasa el cronómetro al próximo paso del grupo cuando se tilda el que corría.
+async function seguirGrupo(pasoId, dia) {
+  if (!crono || crono.tareaId !== pasoId || dia !== L.hoyISO()) return;
+  const o = A.ocurrencias(datos.tareas, dia).find((x) => x.grupo && x.pasos.some((p) => p.id === pasoId));
+  if (!o) return;
+  if (o.actual) { await iniciarCrono(o.actual.id); aviso(`Sigue: ${o.actual.titulo}`); }
+  else { await pararCrono(); await render(); aviso(`☀ ${o.titulo}: listo`); }
+}
+
 // ---------- Vista Rutinas (columna izquierda y ampliada) ----------
 const MOMENTOS = [['manana', 'Mañana'], ['tarde', 'Tarde'], ['noche', 'Noche'], ['sin', 'Sin hora'], ['pausa', 'En pausa']];
 function datosRutinas(coincide = () => true) {
   const hoy = L.hoyISO();
   const todas = datos.tareas.filter((t) => t.estado === 'rutina');
-  const lista = todas.filter(coincide).map((r) => ({ r, sem: A.semanaRutina(r, hoy), choques: A.choquesRutina(r, todas, hoy), momento: A.momentoRutina(r) }))
+  const enGrupo = A.grupoDe(datos.tareas);
+  const fila = (r) => ({ r, sem: r.esGrupo ? A.semanaGrupo(r, datos.tareas, hoy) : A.semanaRutina(r, hoy), choques: r.esGrupo || enGrupo.has(r.id) ? [] : A.choquesRutina(r, todas, hoy), momento: A.momentoRutina(r) });
+  // Los pasos de un grupo no van sueltos: se listan debajo de su grupo.
+  const lista = todas.filter((r) => !enGrupo.has(r.id) && (coincide(r) || (r.esGrupo && (r.pasos || []).some((id) => porId(id) && coincide(porId(id))))))
+    .map((r) => ({ ...fila(r), pasos: r.esGrupo ? (r.pasos || []).map(porId).filter((p) => p && p.estado === 'rutina').map(fila) : null }))
     .sort((a, b) => (a.r.hora || '99').localeCompare(b.r.hora || '99') || a.r.titulo.localeCompare(b.r.titulo));
   const activas = todas.filter((r) => !r.pausada);
-  const sem = activas.map((r) => A.semanaRutina(r, hoy)).reduce((a, x) => ({ h: a.h + x.hechas, t: a.t + x.tocaban }), { h: 0, t: 0 });
-  return { todas, lista, activas: activas.length, pausadas: todas.length - activas.length, fijos: A.minutosFijos(activas, hoy), pct: sem.t ? Math.round((sem.h / sem.t) * 100) : null };
+  const sem = activas.filter((r) => !r.esGrupo).map((r) => A.semanaRutina(r, hoy)).reduce((a, x) => ({ h: a.h + x.hechas, t: a.t + x.tocaban }), { h: 0, t: 0 });
+  return { todas, lista, activas: activas.filter((r) => !r.esGrupo).length, pausadas: todas.length - activas.length, fijos: A.minutosFijos(activas, hoy), pct: sem.t ? Math.round((sem.h / sem.t) * 100) : null };
 }
+const reglaRu = (r) => {
+  const base = A.resumenRegla(r).replace(/ · \d\d:\d\d(–\d\d:\d\d)?/, '');
+  if (!r.esGrupo) return `${base}${A.grupoDe(datos.tareas).get(r.id) ? ` · ${A.minCorto(A.durPaso(r))}` : ''}`;
+  const pasos = (r.pasos || []).map(porId).filter(Boolean);
+  return `${base.replace(' · solo bloque', '')} · ${pasos.length} ${pasos.length === 1 ? 'paso' : 'pasos'} · ${A.minCorto(pasos.reduce((a, p) => a + A.durPaso(p), 0))}`;
+};
 const semMini = (sem) => `<span class="ru-sem" title="Últimos 7 días (el último es hoy)">${sem.dias.map((d, i) => `<i class="${d}${i === 6 ? ' hoy' : ''}"></i>`).join('')}</span>`;
 const cumpl = (x) => {
   if (x.r.pausada) return '';
@@ -877,23 +941,38 @@ function gruposRutinas(lista, idx, agrupar) {
 const fijosGrupo = (g) => { const m = A.minutosFijos(g.xs.map((x) => x.r), L.hoyISO()); return m ? `${A.minCorto(m)} fijas` : ''; };
 const resumenRu = (d) => [`${d.activas} ${d.activas === 1 ? 'activa' : 'activas'}`, d.pausadas ? `${d.pausadas} en pausa` : '', d.fijos ? `${A.minCorto(d.fijos)} fijas por día` : '', d.pct != null ? `${d.pct}% esta semana` : ''].filter(Boolean).join(' · ');
 
+function filaColRu(x, idx, num = null) {
+  return `<div class="ru-fila ${x.r.pausada ? 'pausada' : ''} ${x.r.esGrupo ? 'es-grupo' : ''} ${num ? 'ru-paso' : ''}" data-ru-fila="${x.r.id}">
+      <span class="ru-hz ${x.r.hora && !num ? '' : 'sin'}">${num || x.r.hora || '—'}</span>
+      <span class="ru-cuerpo">
+        ${nombreRu(x.r, idx, `${x.r.esGrupo ? '' : ''}${x.choques.length ? `<span class="ru-choque" title="Se pisa con ${esc(x.choques.join(', '))}">⚠</span>` : ''}`)}
+        <small title="${esc(caminoRu(x.r, idx) || 'Sin ámbito')}">${esc(reglaRu(x.r))}${x.r.pausada ? ' · en pausa' : ''}${caminoRu(x.r, idx) ? ` · ${esc(caminoRu(x.r, idx))}` : ''}</small>
+      </span>
+      ${x.r.pausada ? '' : semMini(x.sem)}${cumpl(x)}
+      <button type="button" class="ico ru-menu" data-a="menuRutina" data-id="${x.r.id}" title="Opciones" aria-label="Opciones">⋯</button>
+    </div>`;
+}
 function columnaRutinas(idx, coincide) {
   const d = datosRutinas(coincide);
   const grupos = gruposRutinas(d.lista, idx, 'momento');
   return `<p class="ru-resumen">${resumenRu(d)}</p>
     <div class="ru-lista">${grupos.map((g) => `<div class="ru-grupo"><p class="ru-gt">${esc(g.etq)}${fijosGrupo(g) ? ` <small>${fijosGrupo(g)}</small>` : ''}</p>
-      ${g.xs.map((x) => `<div class="ru-fila ${x.r.pausada ? 'pausada' : ''}" data-ru-fila="${x.r.id}">
-          <span class="ru-hz ${x.r.hora ? '' : 'sin'}">${x.r.hora || '—'}</span>
-          <span class="ru-cuerpo">
-            <button type="button" class="ru-nombre" data-a="ficha" data-id="${x.r.id}" title="Abrir la ficha"><i class="punto-obj" style="background:${colorHecha(x.r, idx)}"></i>${esc(x.r.titulo)}${x.choques.length ? `<span class="ru-choque" title="Se pisa con ${esc(x.choques.join(', '))}">⚠</span>` : ''}</button>
-            <small title="${esc(caminoRu(x.r, idx) || 'Sin ámbito')}">${esc(A.resumenRegla(x.r).replace(/ · \d\d:\d\d(–\d\d:\d\d)?/, ''))}${x.r.pausada ? ' · en pausa' : ''}${caminoRu(x.r, idx) ? ` · ${esc(caminoRu(x.r, idx))}` : ''}</small>
-          </span>
-          ${x.r.pausada ? '' : semMini(x.sem)}${cumpl(x)}
-          <button type="button" class="ico ru-menu" data-a="menuRutina" data-id="${x.r.id}" title="Opciones" aria-label="Opciones">⋯</button>
-        </div>`).join('')}</div>`).join('') || '<p class="ru-vacio">Todavía no hay rutinas.</p>'}</div>
-    <form data-form="nuevaRutina" class="col-entrada ru-nueva"><input name="titulo" placeholder="+ Nueva rutina…" autocomplete="off" enterkeyhint="done" /></form>`;
+      ${g.xs.map((x) => filaColRu(x, idx) + (x.pasos ? `${x.pasos.map((p, i) => filaColRu(p, idx, i + 1)).join('')}<button type="button" class="ru-agregar-paso" data-a="agregarPaso" data-id="${x.r.id}">+ Agregar paso</button>` : '')).join('')}</div>`).join('') || '<p class="ru-vacio">Todavía no hay rutinas.</p>'}</div>
+    <form data-form="nuevaRutina" class="col-entrada ru-nueva"><input name="titulo" placeholder="+ Nueva rutina…" autocomplete="off" enterkeyhint="done" /><button type="button" class="mini-boton" data-a="nuevoGrupo" title="Crear un grupo de rutinas (por ejemplo: Comienzo del día)">☀ Grupo</button></form>`;
 }
 
+function filaAmpRu(x, idx, amb, num = null) {
+  return `<div class="ra-fila ${x.r.pausada ? 'pausada' : ''} ${x.r.esGrupo ? 'es-grupo' : ''} ${num ? 'ru-paso' : ''}" data-ru-fila="${x.r.id}">
+              <span class="ru-hz ${x.r.hora && !num ? '' : 'sin'}">${num || horaRu(x.r)}</span>
+              <span class="ra-nom">${nombreRu(x.r, idx)}${amb(x.r) && (num || state.rutinasAgrupar !== 'ambito') ? `<span class="ra-amb">${esc(amb(x.r))}</span>` : ''}${x.choques.length ? `<span class="ru-choque">⚠ choca con ${esc(x.choques.join(', '))}</span>` : ''}</span>
+              <span class="ra-regla">${esc(reglaRu(x.r))}</span>
+              ${x.r.pausada ? `<span class="ra-desde">en pausa desde ${x.r.pausada.split('-').reverse().slice(0, 2).join('/')}</span>` : `${semMini(x.sem)}${cumpl(x)}`}
+              <span class="ra-acc">
+                ${x.r.pausada ? `<button type="button" data-a="pausarRutina" data-id="${x.r.id}">▶ Reanudar</button>` : `<button type="button" data-a="reglaRutina" data-id="${x.r.id}">Regla</button><button type="button" data-a="horaRutinaTodos" data-id="${x.r.id}">Hora</button><button type="button" data-a="pausarRutina" data-id="${x.r.id}" title="Pausar">⏸</button>`}
+                <button type="button" data-a="menuRutina" data-id="${x.r.id}" title="Más" aria-label="Más">⋯</button>
+              </span>
+            </div>`;
+}
 function vistaRutinasAmpliada() {
   if (!state.rutinasAmp) return '';
   const idx = L.indexar(datos.tareas);
@@ -911,21 +990,52 @@ function vistaRutinasAmpliada() {
       </div>
       <div class="pan-cuerpo">
         ${grupos.map((g) => `<section class="pan-grupo ${g.sub ? 'ra-sub' : ''}"><h3><span class="pan-dia">${esc(g.etq)}</span><span class="pan-resumen">${state.rutinasAgrupar === 'momento' && g.k === 'pausa' ? 'no aparecen en Hoy; conservan su historia' : fijosGrupo(g)}</span></h3>
-          ${g.xs.map((x) => `<div class="ra-fila ${x.r.pausada ? 'pausada' : ''}" data-ru-fila="${x.r.id}">
-              <span class="ru-hz ${x.r.hora ? '' : 'sin'}">${horaRu(x.r)}</span>
-              <span class="ra-nom"><button type="button" class="ru-nombre" data-a="ficha" data-id="${x.r.id}"><i class="punto-obj" style="background:${colorHecha(x.r, idx)}"></i>${esc(x.r.titulo)}</button>${amb(x.r) && state.rutinasAgrupar !== 'ambito' ? `<span class="ra-amb">${esc(amb(x.r))}</span>` : ''}${x.choques.length ? `<span class="ru-choque">⚠ choca con ${esc(x.choques.join(', '))}</span>` : ''}</span>
-              <span class="ra-regla">${esc(A.resumenRegla(x.r).replace(/ · \d\d:\d\d(–\d\d:\d\d)?/, ''))}</span>
-              ${x.r.pausada ? `<span class="ra-desde">en pausa desde ${x.r.pausada.split('-').reverse().slice(0, 2).join('/')}</span>` : `${semMini(x.sem)}${cumpl(x)}`}
-              <span class="ra-acc">
-                ${x.r.pausada ? `<button type="button" data-a="pausarRutina" data-id="${x.r.id}">▶ Reanudar</button>` : `<button type="button" data-a="reglaRutina" data-id="${x.r.id}">Regla</button><button type="button" data-a="horaRutinaTodos" data-id="${x.r.id}">Hora</button><button type="button" data-a="pausarRutina" data-id="${x.r.id}" title="Pausar">⏸</button>`}
-                <button type="button" data-a="menuRutina" data-id="${x.r.id}" title="Más" aria-label="Más">⋯</button>
-              </span>
-            </div>`).join('')}</section>`).join('') || '<p class="pan-vacio">Todavía no hay rutinas.</p>'}
+          ${g.xs.map((x) => filaAmpRu(x, idx, amb) + (x.pasos ? `${x.pasos.map((p, i) => filaAmpRu(p, idx, amb, i + 1)).join('')}<button type="button" class="ru-agregar-paso ra" data-a="agregarPaso" data-id="${x.r.id}">+ Agregar paso</button>` : '')).join('')}</section>`).join('') || '<p class="pan-vacio">Todavía no hay rutinas.</p>'}
         <p class="ra-ley"><span><i class="h"></i>hecha</span><span><i class="s"></i>salteada</span><span><i class="n"></i>no hecha</span><span><i class="x"></i>no tocaba</span><span><i class="p hoy"></i>hoy</span></p>
       </div>
     </div>`;
 }
 
+async function renombrarTarea(id, nombre) {
+  const t = porId(id);
+  const nuevo = (nombre || '').trim();
+  if (!t || !nuevo || nuevo === t.titulo) return;
+  await registrar(`renombrar "${t.titulo}"`);
+  await db.guardarTarea(id, { titulo: nuevo });
+  await render(); programarSubida();
+  avisoDeshacer(`Nombre: "${nuevo}"`);
+}
+const nombreRu = (r, idx, extra = '') => (state.renombrandoRu === r.id
+  ? `<input class="ru-renombrar" data-ru-ren="${r.id}" value="${esc(r.titulo)}" aria-label="Nuevo nombre" />`
+  : `<button type="button" class="ru-nombre" data-id="${r.id}" data-ru-dbl="${r.id}" title="Abrir la ficha · doble clic: cambiar nombre"><i class="punto-obj" style="background:${colorHecha(r, idx)}"></i>${r.esGrupo ? '☀ ' : ''}${esc(r.titulo)}${extra}</button>`);
+// Un clic en el nombre abre la ficha; doble clic lo deja editar (se espera un instante para distinguirlos).
+let clicRu = null;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-ru-dbl]');
+  if (!b) return;
+  clearTimeout(clicRu);
+  if (e.detail >= 2) { cerrarSelectorDesde(); return empezarRenombrarRu(b.dataset.ruDbl); }
+  clicRu = setTimeout(() => { if (b.isConnected) abrirFicha(b.dataset.ruDbl, b); }, 260);
+});
+async function empezarRenombrarRu(id) {
+  state.renombrandoRu = id;
+  await render();
+  const inp = document.querySelector(`[data-ru-ren="${CSS.escape(id)}"]`);
+  if (inp) { inp.focus(); inp.select(); }
+}
+document.addEventListener('keydown', (e) => {
+  const inp = e.target.closest?.('[data-ru-ren]');
+  if (!inp) return;
+  if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); inp.dataset.cancelar = '1'; inp.blur(); }
+}, true);
+document.addEventListener('focusout', (e) => {
+  const inp = e.target.closest?.('[data-ru-ren]');
+  if (!inp) return;
+  const id = inp.dataset.ruRen;
+  state.renombrandoRu = null;
+  if (inp.dataset.cancelar) render(); else renombrarTarea(id, inp.value).then(() => { if (state.renombrandoRu == null) render(); });
+});
 const caminoRu = (r, idx) => L.ancestros(r, idx).filter((a) => !a.sistema).map((a) => a.titulo).join(' › ');
 // Selector de destino (igual que en el celular): ámbitos, objetivos y subámbitos con su camino completo, con buscador.
 function abrirSelectorObjetivo(ancla, { actual = null, excluir = null, titulo = 'Guardar en…', alElegir }) {
@@ -962,6 +1072,58 @@ function abrirSelectorObjetivo(ancla, { actual = null, excluir = null, titulo = 
     alElegir(b.dataset.dest);
   });
 }
+// ---------- Pasos de los grupos ----------
+async function cambiarPasos(gid, pasos, texto) {
+  const g = porId(gid);
+  if (!g) return;
+  await registrar(texto);
+  // Una rutina está en un solo grupo: se saca de cualquier otro.
+  for (const otro of datos.tareas.filter((x) => A.esGrupo(x) && x.id !== gid && (x.pasos || []).some((id) => pasos.includes(id)))) {
+    await db.guardarTarea(otro.id, { pasos: otro.pasos.filter((id) => !pasos.includes(id)) });
+  }
+  await db.guardarTarea(gid, { pasos });
+  await render(); programarSubida();
+  avisoDeshacer(texto);
+}
+function moverPaso(gid, id, d) {
+  const g = porId(gid);
+  const p = [...(g?.pasos || [])];
+  const i = p.indexOf(id), j = i + d;
+  if (i < 0 || j < 0 || j >= p.length) return;
+  [p[i], p[j]] = [p[j], p[i]];
+  cambiarPasos(gid, p, `Orden de ☀ ${g.titulo}`);
+}
+function abrirListaRutinas(ancla, { titulo, opciones, alElegir }) {
+  cerrarSelectorDesde();
+  const el = document.createElement('div');
+  el.id = 'selector-desde';
+  el.className = 'selector-desde selector-objetivo';
+  el.innerHTML = `<p class="sd-titulo">${esc(titulo)}</p>
+    ${opciones.length > 6 ? '<input class="so-buscar" placeholder="Buscar…" autocomplete="off" />' : ''}
+    <div class="so-lista">${opciones.map((o) => `<button type="button" class="so-op" data-dest="${o.id}">${esc(o.texto)}${o.sub ? `<small class="so-sub"> · ${esc(o.sub)}</small>` : ''}</button>`).join('') || '<p class="sd-ayuda chica" style="padding:8px">No hay opciones.</p>'}</div>`;
+  document.body.appendChild(el);
+  const r = ancla.getBoundingClientRect();
+  el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`;
+  el.style.top = `${r.bottom + el.offsetHeight + 8 > innerHeight ? Math.max(8, r.top - el.offsetHeight - 6) : r.bottom + 6}px`;
+  const buscar = el.querySelector('.so-buscar');
+  if (buscar) { buscar.focus(); buscar.addEventListener('input', () => { const q = buscar.value.trim().toLowerCase(); el.querySelectorAll('.so-op').forEach((b) => { b.hidden = !!q && !b.textContent.toLowerCase().includes(q); }); }); }
+  el.addEventListener('click', (e) => { const b = e.target.closest('[data-dest]'); if (!b) return; cerrarSelectorDesde(); alElegir(b.dataset.dest); });
+}
+function abrirAgregarPaso(gid, ancla) {
+  const g = porId(gid);
+  const idx = L.indexar(datos.tareas);
+  const enGrupo = A.grupoDe(datos.tareas);
+  const ops = datos.tareas.filter((r) => r.estado === 'rutina' && !r.esGrupo && !(g.pasos || []).includes(r.id))
+    .map((r) => ({ id: r.id, texto: r.titulo, sub: [caminoRu(r, idx), enGrupo.get(r.id) ? `en ☀ ${enGrupo.get(r.id).titulo}` : ''].filter(Boolean).join(' · ') }))
+    .sort((a, b) => a.texto.localeCompare(b.texto, 'es'));
+  abrirListaRutinas(ancla, { titulo: `Agregar paso a ☀ ${g.titulo}`, opciones: ops, alElegir: (id) => cambiarPasos(gid, [...(g.pasos || []), id], `"${porId(id)?.titulo}" ahora es un paso de ☀ ${g.titulo}`) });
+}
+function abrirAgregarAGrupo(rid, ancla) {
+  const r = porId(rid);
+  const ops = datos.tareas.filter(A.esGrupo).map((g) => ({ id: g.id, texto: `☀ ${g.titulo}`, sub: `${(g.pasos || []).length} pasos` }));
+  abrirListaRutinas(ancla, { titulo: `Agregar "${r.titulo}" a…`, opciones: ops, alElegir: (gid) => cambiarPasos(gid, [...(porId(gid).pasos || []), rid], `"${r.titulo}" ahora es un paso de ☀ ${porId(gid).titulo}`) });
+}
+
 async function crearRutinaEn(titulo, destino, form) {
   try { localStorage.setItem('rutinaDestino', destino); } catch { /* */ }
   form.titulo.value = '';
@@ -990,9 +1152,13 @@ function abrirMenuRutina(id, ancla) {
   const el = document.createElement('div');
   el.id = 'selector-desde';
   el.className = 'selector-desde menu-rutina';
+  const grupoDeR = A.grupoDe(datos.tareas).get(id);
   el.innerHTML = `<p class="sd-titulo">${ICONO.rutina}${esc(r.titulo)}</p>
+    <button type="button" data-m="nombre">Cambiar nombre</button>
     <button type="button" data-m="regla">Cada cuánto…</button>
     <button type="button" data-m="hora">Hora (todos los días)…</button>
+    ${r.esGrupo ? '<button type="button" data-m="paso">+ Agregar paso…</button>' : ''}
+    ${grupoDeR ? `<button type="button" data-m="subir">↑ Subir en ${esc(grupoDeR.titulo)}</button><button type="button" data-m="bajar">↓ Bajar</button><button type="button" data-m="dur">Duración en el grupo (${A.minCorto(A.durPaso(r))})…</button><button type="button" data-m="sacar">Sacar del grupo</button>` : !r.esGrupo && datos.tareas.some(A.esGrupo) ? '<button type="button" data-m="agrupar">Agregar a un grupo…</button>' : ''}
     <button type="button" data-m="mover">Mover a…</button>
     <button type="button" data-m="pausa">${r.pausada ? '▶ Reanudar' : '⏸ Pausar'}</button>
     <button type="button" data-m="tarea">Volver a tarea</button>
@@ -1006,7 +1172,17 @@ function abrirMenuRutina(id, ancla) {
     if (!b) return;
     const m = b.dataset.m;
     cerrarSelectorDesde();
-    if (m === 'regla') abrirReglaRutina(id, ancla);
+    if (m === 'nombre') empezarRenombrarRu(id);
+    else if (m === 'paso') abrirAgregarPaso(id, ancla);
+    else if (m === 'agrupar') abrirAgregarAGrupo(id, ancla);
+    else if (m === 'subir' || m === 'bajar') moverPaso(grupoDeR.id, id, m === 'subir' ? -1 : 1);
+    else if (m === 'sacar') cambiarPasos(grupoDeR.id, (grupoDeR.pasos || []).filter((x) => x !== id), `"${r.titulo}" ya no está en ☀ ${grupoDeR.titulo}`);
+    else if (m === 'dur') {
+      const v = prompt(`Duración de "${r.titulo}" dentro del grupo, en minutos`, String(A.durPaso(r)));
+      const n = Math.round(Number(v));
+      if (n > 0) { registrar(`duración de "${r.titulo}"`).then(() => db.guardarTarea(id, { duracion: n })).then(() => { render(); programarSubida(); avisoDeshacer(`Duración: ${A.minCorto(n)}`); }); }
+    }
+    else if (m === 'regla') abrirReglaRutina(id, ancla);
     else if (m === 'hora') abrirHorario(`r:${id}:${L.hoyISO()}`, ancla, { alcance: 'todos' });
     else if (m === 'mover') abrirSelectorObjetivo(ancla, { actual: r.padreId, excluir: id, titulo: `Mover "${r.titulo}" a…`, alElegir: (d) => moverRutina(id, d) });
     else if (m === 'pausa') acciones.pausarRutina({ id });
@@ -1020,7 +1196,7 @@ function bloqueRutinas(rutinas) {
   return `<div class="rutinas">
       ${rutinas.map((r) => `<div class="rutina" data-id="${r.id}">
           <span class="ru-ico">${ICONO.rutina}</span>
-          <span class="ru-texto">${titulo(r, 'item-texto')}<span class="ru-regla">${esc(A.resumenRegla(r))}</span></span>
+          <span class="ru-texto">${titulo(r, 'item-texto')}${A.grupoDe(datos.tareas).get(r.id) ? `<span class="tag-grupo">en ☀ ${esc(A.grupoDe(datos.tareas).get(r.id).titulo)}</span>` : ''}${r.esGrupo ? `<span class="tag-grupo">☀ grupo · ${(r.pasos || []).length} pasos</span>` : ''}<span class="ru-regla">${esc(A.resumenRegla(r))}</span></span>
           <span class="ru-acciones">
             <button type="button" class="ru-regla-btn" data-a="reglaRutina" data-id="${r.id}">Cada cuánto</button>
             ${botonesEdicion(r, false)}
@@ -1231,6 +1407,24 @@ function contarTareas(o, idx) {
 
 // ctx identifica dónde se dibuja la tarjeta: el mismo objetivo puede aparecer dentro de su padre
 // y, si está fijado, también como tarjeta propia en la columna.
+// Qué tiene adentro un objetivo o ámbito plegado: tareas, rutinas y lo que es para hoy (contando los anidados).
+function resumenObjetivo(o, idx) {
+  const hoy = L.hoyISO();
+  let tareas = 0, rutinas = 0, deHoy = 0, subs = 0;
+  const recorrer = (id) => {
+    for (const h of idx.hijas.get(id) || []) {
+      if (h.estado === 'rutina') { rutinas += 1; continue; }
+      if (h.estado !== 'activa' || E.esEvento(h)) continue;
+      if (esObjetivo(h, idx)) { subs += 1; recorrer(h.id); continue; }
+      tareas += 1;
+      if (h.compromiso && h.compromiso <= hoy) deHoy += 1;
+    }
+  };
+  recorrer(o.id);
+  const partes = [subs && `${subs} ${subs === 1 ? 'sub' : 'subs'}`, tareas && `${tareas} ${tareas === 1 ? 'tarea' : 'tareas'}`, rutinas && `${rutinas} ${rutinas === 1 ? 'rutina' : 'rutinas'}`, deHoy && `<b class="res-hoy">⚑ ${deHoy} hoy</b>`].filter(Boolean);
+  return partes.length ? partes.join(' · ') : '<span class="res-vacio">vacío</span>';
+}
+
 function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
   const clave = `${ctx}_${o.id}`;
   const rutaPropia = [...ruta, clave];
@@ -1271,12 +1465,14 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
         <button class="plegar" data-a="plegar" data-ruta="${rutaPropia.join('|')}" aria-label="${abierto ? 'Plegar' : 'Desplegar'}" aria-expanded="${abierto}">${ICONO.chevron}</button>
         <div class="obj-info">
           ${camino ? `<span class="obj-camino">${camino}</span>` : ''}
-          ${o.sistema ? `<span class="obj-titulo">Sin ámbito <small>tareas sueltas</small></span>` : `<span class="obj-nombre">${o.ambito ? `<span class="ico-ambito">${ICONO.ambito}</span>` : ''}${titulo(o, 'obj-titulo')}</span>`}
+          ${o.sistema ? `<span class="obj-titulo">Sin ámbito <small>tareas sueltas</small></span>` : `<span class="obj-nombre">${o.ambito ? `<span class="ico-ambito" title="Ámbito">${ICONO.ambito}</span>` : `<span class="ico-tipo-obj" title="Objetivo">◎</span>`}${titulo(o, 'obj-titulo')}</span>`}
+          ${!abierto && !copia ? `<span class="obj-resumen">${resumenObjetivo(o, idx)}</span>` : ''}
         </div>
+        ${o.padreId && !o.sistema && !revelado && !copia ? `<button type="button" class="ico agregar-aqui" data-a="agregarAqui" data-clave="${clave}" data-ruta="${rutaPropia.join('|')}" title="Agregar en ${esc(o.titulo)}" aria-label="Agregar en ${esc(o.titulo)}">+</button>` : ''}
         <div class="obj-meta">
           ${o.hasta ? `<span class="chip-objetivo">${ICONO.objetivo}${fechaCorta(o.hasta)}</span>` : ''}
           ${!o.ambito && crits.length ? anilloCriterios(o, crits) : ''}
-          ${!(hechas + pendientes) ? '' : `<span class="contador-obj" title="${hechas} completada${hechas === 1 ? '' : 's'} de ${hechas + pendientes}">${hechas}/${hechas + pendientes}</span>`}
+          ${!(hechas + pendientes) ? '' : `<span class="contador-obj" title="${hechas} completada${hechas === 1 ? '' : 's'} de ${hechas + pendientes}"><i class="mini-barra"><i style="width:${Math.round((hechas / (hechas + pendientes)) * 100)}%"></i></i>${hechas} de ${hechas + pendientes} hechas</span>`}
         </div>
         ${revelado ? `<button class="volver-fijado" data-a="volverFijado" title="Volver al subobjetivo fijado (Esc)">← ${esc(porId(state.revelado.fijo)?.titulo || 'Volver')}</button>` : ''}
         ${botonCompletar}
@@ -1287,11 +1483,11 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
       </header>
       ${abierto
         ? `<div class="obj-cuerpo">
-            ${o.resultado && state.renombrando !== o.id ? `<div class="bloque-resultado"><span class="br-etq">${o.ambito ? 'Estado a sostener' : 'Resultado'}</span>${htmlResultado(o, { tildable: true })}</div>` : ''}
+            ${o.resultado && state.renombrando !== o.id ? `<div class="bloque-resultado ${state.propositoAbierto?.has(o.id) ? 'abierto' : 'compacto'}"><button type="button" class="br-mas" data-a="verProposito" data-id="${o.id}">${state.propositoAbierto?.has(o.id) ? 'menos' : 'más'}</button><span class="br-etq">${o.ambito ? 'Estado a sostener' : 'Resultado'}</span>${htmlResultado(o, { tildable: true })}</div>` : ''}
             <div class="items lista-arrastre lista-mixta" data-lista="objetivo" data-id="${o.id}">${contenido}</div>
             <form data-form="agregarAObjetivo" data-id="${o.id}" data-ctx="${ctxHijos}" class="mini-form">
-              <input id="agregar_${clave}" name="titulo" placeholder="+ Agregar tarea" autocomplete="off" />
-              <button type="button" class="mini-boton mini-mas" data-a="masOpciones" aria-expanded="false" title="Crear como rutina, frecuente, posible u objetivo">+ ▾</button>
+              <input id="agregar_${clave}" name="titulo" placeholder="+ Agregar en ${esc(o.sistema ? 'Sin ámbito' : o.titulo)}…" autocomplete="off" />
+              <button type="button" class="mini-boton mini-mas" data-a="masOpciones" aria-expanded="false" title="Crear como rutina, frecuente, posible u objetivo">Más tipos ▾</button>
               <span class="mini-menu" hidden>
               <button type="button" data-a="crearRutina" class="mini-boton" title="Crear como rutina (se repite)">${ICONO.rutina}Rutina</button>
               <button type="button" data-a="abrirBanco" data-obj="${o.id}" class="mini-boton" title="Tareas frecuentes de ${esc(o.sistema ? 'Sin ámbito' : o.titulo)}">★ Frecuente</button>
@@ -2123,13 +2319,16 @@ async function abrirFicha(id, ancla) {
   el.dataset.tarea = id;
   el.setAttribute('role', 'dialog');
   el.innerHTML = `
-    <p class="sd-titulo">${ICONO.nota}<span class="fi-tit"></span></p>
+    <p class="sd-titulo">${ICONO.nota}<input class="fi-tit" aria-label="Nombre" title="Tocá para cambiar el nombre" /></p>
     <textarea class="fi-notas" placeholder="Notas… (podés pegar texto o imágenes con Ctrl+V)" aria-label="Notas"></textarea>
     <div class="fi-links"></div>
     <div class="fi-imgs"></div>
     ${E.esEvento(t) ? '' : `<label class="fi-lim">Límite por día ${selectLimite(t.limite)}</label><div class="fi-tiempo"></div>`}
     <p class="sd-ayuda chica">Se guarda solo. Ctrl+V con una imagen la agrega a la tarea.</p>`;
-  el.querySelector('.fi-tit').textContent = t.titulo;
+  const tit = el.querySelector('.fi-tit');
+  tit.value = t.titulo;
+  tit.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tit.blur(); } if (e.key === 'Escape') { e.stopPropagation(); tit.value = porId(id)?.titulo || t.titulo; tit.blur(); } });
+  tit.addEventListener('change', () => renombrarTarea(id, tit.value));
   const ta = el.querySelector('.fi-notas');
   ta.value = t.notas || '';
   document.body.appendChild(el);
@@ -2287,7 +2486,18 @@ const horaDe = (ms) => { const d = new Date(ms); return `${String(d.getHours()).
 // Todo lo completado: tareas, objetivos logrados y rutinas hechas, de lo más nuevo a lo más viejo.
 function hechasEntradas(idx) {
   const out = [];
+  const enGrupo = A.grupoDe(datos.tareas);
+  for (const g of datos.tareas.filter(A.esGrupo)) {
+    // Un grupo cuenta como hecho el día que se hicieron todos sus pasos (los pasos no salen sueltos).
+    const dias = new Set();
+    for (const id of g.pasos || []) for (const [iso, v] of Object.entries(porId(id)?.registro || {})) if (v === 'hecha') dias.add(iso);
+    for (const iso of dias) {
+      const pasos = A.pasosDelDia(g, datos.tareas, iso).filter((x) => x.toca);
+      if (pasos.length && pasos.every((x) => x.hecha || x.salteada)) out.push({ tipo: 'rutina', t: g, cuando: Math.max(0, ...pasos.map((x) => porId(x.id)?.hechaA?.[iso] || 0)), dia: iso });
+    }
+  }
   for (const t of datos.tareas) {
+    if (t.estado === 'rutina' && (enGrupo.has(t.id) || t.esGrupo)) continue;
     if (t.estado === 'completada' && t.completada && !E.esEvento(t) && !t.sistema) {
       out.push({ tipo: esObjetivo(t, idx) ? 'logro' : 'tarea', t, cuando: t.completada, dia: isoDe(new Date(t.completada)) });
     }
@@ -2352,7 +2562,7 @@ function avancesDeHoy() {
   for (const x of datos.sesiones) {
     if (x.borrada || x.fin < desde.getTime()) continue;
     const t = porId(x.tareaId);
-    if (!t || E.esEvento(t) || (t.estado === 'completada' && t.completada >= desde.getTime())) continue;
+    if (!t || E.esEvento(t) || (t.estado === 'completada' && t.completada >= desde.getTime()) || (t.estado === 'rutina' && (t.registro || {})[L.hoyISO()] === 'hecha')) continue;
     if (!ultima.has(t.id) || ultima.get(t.id).fin < x.fin) ultima.set(t.id, x);
   }
   return [...ultima.values()].map((x) => ({ tipo: 'avance', t: porId(x.tareaId), s: x, cuando: x.fin, dia: L.hoyISO() }));
@@ -2487,7 +2697,7 @@ function abrirSelectorDesde(id, ancla) {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('selector-desde')) { e.stopPropagation(); cerrarSelectorDesde(); } }, true);
 document.addEventListener('pointerdown', (e) => {
   const sel = document.getElementById('selector-desde');
-  if (sel && e.target.isConnected && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"], [data-a="reglaRutina"], [data-a="menuRutina"], [data-a="horaRutinaTodos"], [data-a="menuLimite"], .crono')) cerrarSelectorDesde();
+  if (sel && e.target.isConnected && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"], [data-a="reglaRutina"], [data-a="menuRutina"], [data-a="horaRutinaTodos"], [data-a="menuLimite"], [data-a="agregarPaso"], [data-a="nuevoGrupo"], .crono')) cerrarSelectorDesde();
 }, true);
 
 // ---------- Selector de vencimiento: solo un calendario ----------
@@ -3826,8 +4036,10 @@ const acciones = {
   tildarRutina: async ({ id, dia }) => {
     const r = porId(id);
     const hecha = (r?.registro || {})[dia] === 'hecha';
+    if (A.grupoDe(datos.tareas).get(id)) { const hechaA = { ...(r.hechaA || {}) }; if (hecha) delete hechaA[dia]; else hechaA[dia] = Date.now(); await db.guardarTarea(id, { hechaA }); }
     await marcarRutina(id, dia, hecha ? null : 'hecha');
     avisoDeshacer(hecha ? 'Marcada como no hecha' : 'Rutina hecha');
+    if (!hecha) await seguirGrupo(id, dia);
   },
   saltearRutina: async ({ id, dia }) => { await marcarRutina(id, dia, 'salteada'); avisoDeshacer(`Salteada ${paraDia(dia)}`); },
   crearPosible: (_, el) => {
@@ -3858,6 +4070,34 @@ const acciones = {
   abrirBanco: ({ obj }, el) => abrirBanco(el, obj || null),
   guardarFrecuente: ({ id }) => guardarFrecuente(id),
   menuLimite: ({ id }, el) => abrirMenuLimite(id, el),
+  agregarPaso: ({ id }, el) => abrirAgregarPaso(id, el),
+  plegarGrupo: ({ k, abierto }) => { state.gruposPlegados = state.gruposPlegados || new Map(); state.gruposPlegados.set(k, abierto === '1'); render(); },
+  cronoGrupo: ({ id, dia }) => {
+    const o = A.ocurrencias(datos.tareas, dia).find((x) => x.rutinaId === id);
+    if (!o) return;
+    if (crono && o.pasos.some((p) => p.id === crono.tareaId)) return pararCrono().then(render);
+    if (o.actual) tocarPlay(o.actual.id);
+  },
+  nuevoGrupo: async (_, el) => {
+    const form = el.closest('form');
+    const titulo = form.titulo.value.trim() || 'Comienzo del día';
+    form.titulo.value = '';
+    await registrar(`nuevo grupo "${titulo}"`);
+    const g = await db.crearHija(db.SUELTAS, titulo);
+    await db.guardarTarea(g.id, { estado: 'rutina', esGrupo: true, pasos: [], regla: { frecuencia: 'diaria', clase: 'tilde', desde: L.hoyISO() } });
+    await render();
+    const fila = document.querySelector(`[data-ru-fila="${g.id}"] [data-a="menuRutina"]`) || el;
+    abrirAgregarPaso(g.id, fila);
+    avisoDeshacer('Grupo creado: agregale pasos');
+  },
+  verProposito: ({ id }) => { state.propositoAbierto = state.propositoAbierto || new Set(); state.propositoAbierto.has(id) ? state.propositoAbierto.delete(id) : state.propositoAbierto.add(id); render(); },
+  agregarAqui: async ({ clave, ruta }) => {
+    for (const k of (ruta || '').split('|').filter(Boolean)) state.abiertos.add(k);
+    state.abiertos.add(clave);
+    await render();
+    const inp = document.getElementById(`agregar_${clave}`);
+    if (inp) { inp.scrollIntoView({ block: 'nearest' }); inp.focus(); }
+  },
   crono: ({ id }) => (crono?.tareaId === id ? pararCrono().then(render) : tocarPlay(id)),
   abrirRutinas: () => { state.rutinasAmp = true; render(); },
   cerrarRutinas: () => { state.rutinasAmp = false; render(); },
@@ -4222,7 +4462,7 @@ const cambios = {
 app.addEventListener('click', (e) => {
   // Con un objetivo enfocado, un clic en lo difuminado sale del foco.
   // Solo dentro de la columna Objetivos: las otras columnas siguen usables (por ejemplo, para arrastrar ideas).
-  if (state.foco && e.target.closest('.columna:has(.enfocado)') && !e.target.closest('.enfocado') && !e.target.closest('[data-a="plegar"], [data-a="revelar"], [data-a="irAObjetivo"], [data-a="filtrarObj"]')) {
+  if (state.foco && e.target.closest('.columna:has(.enfocado)') && !e.target.closest('.enfocado') && !e.target.closest('[data-a="plegar"], [data-a="revelar"], [data-a="irAObjetivo"], [data-a="filtrarObj"], [data-a="vistaObj"], [data-a="abrirRutinas"]')) {
     enfocar([]);
     return render();
   }

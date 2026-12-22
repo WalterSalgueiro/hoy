@@ -17,6 +17,7 @@ const app = document.getElementById('app');
 const SUF = MODO_PRUEBA ? '-prueba' : '';
 if (MODO_PRUEBA && !localStorage.getItem('hoy-cache-prueba')) localStorage.setItem('hoy-cache-prueba', localStorage.getItem('hoy-cache') || '');
 let datos = leerLocal('hoy-cache' + SUF, { tareas: [], sesiones: [] });
+const gruposPlegados = new Set(); // grupos de rutinas plegados en Hoy
 let timer = leerLocal('hoy-timer' + SUF, null); // cronómetro en marcha (ver crono.js) o null
 let cronoAct = Number(leerLocal('hoy-crono-act' + SUF, timer?.actualizada || 0)) || 0; // última versión conocida del cronómetro compartido
 let estado = 'inicial'; // inicial | conectar | cargando | ok | error
@@ -134,6 +135,7 @@ function listas() {
   const minDe = (ms) => { const d = new Date(ms); return d.getHours() * 60 + d.getMinutes(); };
   const cuandoPaso = (t) => {
     if (E.esEvento(t)) return aMin(t.fin) ?? aMin(t.inicio) ?? 0;
+    if (t.grupo && t.hecha) { const ms = Math.max(0, ...t.pasos.map((x) => porId.get(x.id)?.hechaA?.[t.fecha] || 0)); if (ms) return minDe(ms); }
     if (t.virtual) { const r = porId.get(t.rutinaId); const ms = t.hecha && r?.hechaA?.[t.fecha]; return ms ? minDe(ms) : (t.hecha ? aMin(t.hora) : aMin(t.horaFin) ?? aMin(t.hora)) ?? 0; }
     return t.completada ? minDe(t.completada) : aMin(t.hora) ?? 0;
   };
@@ -144,7 +146,7 @@ function listas() {
   for (const x of datos.sesiones) {
     if (x.borrada || x.fin < inicioHoy.getTime()) continue;
     const t = porId.get(x.tareaId);
-    if (!t || E.esEvento(t) || (t.estado === 'completada' && t.completada >= inicioHoy.getTime())) continue;
+    if (!t || E.esEvento(t) || (t.estado === 'completada' && t.completada >= inicioHoy.getTime()) || (t.estado === 'rutina' && (t.registro || {})[hoy] === 'hecha')) continue;
     if (!ultimaDe.has(t.id) || ultimaDe.get(t.id).fin < x.fin) ultimaDe.set(t.id, x);
   }
   const avances = [...ultimaDe.values()].map((x) => ({ t: porId.get(x.tareaId), avance: x, min: minDe(x.fin) }));
@@ -254,6 +256,7 @@ function render() {
   };
   const asaHtml = '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>';
   const filaRutina = (o, hecha) => {
+    if (o.grupo) return filaGrupo(o, hecha);
     const e = o.hora ? A.estadoHora(o) : null;
     const curso = e?.estado === 'curso' ? ` en-curso" style="--avance:${Math.round(e.progreso * 100)}%` : '';
     if (o.clase === 'bloque') {
@@ -270,6 +273,41 @@ function render() {
         <div class="texto"><span class="titulo">${esc(o.titulo)} <span class="mini-rutina">🔁</span>${o.cambiada ? `<span class="ru-cambiada">${o.fecha === hoyISO() ? 'solo hoy' : 'solo ese día'}</span>` : ''}</span>${camino(o) ? `<span class="camino">${esc(camino(o))}</span>` : ''}</div>
         ${hecha ? '' : marcaChoque(o.id) + pastillaHora(o) + masHora(o, o.id)}
         ${hecha ? '' : asaHtml}
+      </li>`;
+  };
+
+  // Grupo de rutinas: una tarjeta con barra de progreso y sus pasos (solo los que tocan hoy).
+  const filaGrupo = (o, hecha) => {
+    const tocan = o.pasos.filter((p) => p.toca);
+    const barra = tocan.map((p) => `<i class="${p.hecha || p.salteada ? 'ok' : o.actual?.id === p.id ? 'ahora' : ''}"></i>`).join('');
+    const enCrono = timer && tocan.find((p) => p.id === timer.tareaId);
+    if (hecha) {
+      const real = Math.round(tocan.reduce((a, p) => a + tiempoHoy(p.id), 0) / 60000);
+      const dif = real ? real - o.durTotal : 0;
+      return `<li class="tarea hecha con-hora grupo-ru" data-id="${o.id}">
+          ${colHecha(hecha)}
+          <div class="texto"><span class="titulo">☀ ${esc(o.titulo)}</span><span class="camino tiempo-linea">${o.hechos} de ${o.total}${real ? ` · ⏱ ${A.minCorto(real)} · plan ${A.minCorto(o.durTotal)}${dif ? ` <b class="dif ${dif > 0 ? 'mas' : 'menos'}">${dif > 0 ? '+' : '−'}${A.minCorto(Math.abs(dif))}</b>` : ''}` : ''}</span><span class="gr-barra">${barra}</span></div>
+        </li>`;
+    }
+    const abierto = !gruposPlegados.has(o.id);
+    const idxActual = tocan.findIndex((p) => p.id === o.actual?.id);
+    return `<li class="tarea grupo-ru ${o.hora ? 'con-hora' : ''}" data-id="${o.id}">
+        <div class="gr-cab">
+          ${bloqueHora(o)}
+          <button type="button" class="gr-tit" data-a="plegarGrupo" data-id="${o.id}" aria-expanded="${abierto}">
+            <span class="titulo">☀ ${esc(o.titulo)}</span>
+            <span class="camino">${o.hechos} de ${o.total}${o.actual ? ` · paso ${idxActual + 1}: ${esc(o.actual.titulo)}` : ''}</span>
+            <span class="gr-barra">${barra}</span>
+          </button>
+          ${o.actual ? `<button class="timer ${enCrono ? 'on' : ''}" data-a="timerGrupo" data-id="${o.rutinaId}" aria-label="${enCrono ? 'Pausar' : 'Cronometrar el paso actual'}"><span class="icono">${enCrono ? '❚❚' : '▶'}</span><span class="tiempo" ${enCrono ? `data-tiempo="${enCrono.id}"` : ''}>${enCrono ? textoTimer(enCrono.id) : ''}</span></button>` : ''}
+          ${asaHtml}
+        </div>
+        ${abierto ? `<ul class="gr-pasos">${tocan.map((p, i) => `<li class="gp ${p.hecha ? 'hecho' : ''} ${o.actual?.id === p.id ? 'ahora' : ''}">
+            <span class="gp-n">${i + 1}</span>
+            <button class="caja ${p.hecha ? 'marcada' : ''}" data-a="tildarRutina" data-id="${p.id}" data-dia="${o.fecha}" aria-label="${p.hecha ? 'Marcar como no hecho' : 'Hecho'}">${p.hecha ? '✓' : ''}</button>
+            <span class="gp-tit">${esc(p.titulo)}${camino(p) ? `<small>${esc(camino(p))}</small>` : ''}</span>
+            <span class="gp-d">${p.hecha ? (tarea(p.id)?.hechaA?.[o.fecha] ? `✓ ${new Date(tarea(p.id).hechaA[o.fecha]).toTimeString().slice(0, 5)}` : '✓') : timer?.tareaId === p.id ? `<span data-tiempo="${p.id}">${textoTimer(p.id)}</span>` : A.minCorto(p.dur)}</span>
+          </li>`).join('')}</ul>` : ''}
       </li>`;
   };
 
@@ -1076,12 +1114,26 @@ const acciones = {
     if (!r) return;
     const registro = { ...(r.registro || {}) };
     const hechaA = { ...(r.hechaA || {}) }; // hora en que se tildó cada día (para el diario)
-    if (registro[dia] === 'hecha') { delete registro[dia]; delete hechaA[dia]; }
+    const desmarcar = registro[dia] === 'hecha';
+    if (desmarcar) { delete registro[dia]; delete hechaA[dia]; }
     else { registro[dia] = 'hecha'; hechaA[dia] = Date.now(); }
     cambiar(id, { registro, hechaA });
+    // Paso de un grupo con el cronómetro corriendo: sigue con el próximo paso.
+    if (!desmarcar && timer?.tareaId === id && dia === hoyISO()) {
+      const o = A.ocurrencias(datos.tareas, dia).find((x) => x.grupo && x.pasos.some((p) => p.id === id));
+      if (o?.actual) { iniciarTimer(o.actual.id); avisoMovil(`Sigue: ${o.actual.titulo}`, () => {}, 'OK'); return; }
+      if (o) { detenerTimer(); avisoMovil(`☀ ${o.titulo}: listo`, () => {}, 'OK'); }
+    }
     guardarLocal();
     render();
     sincronizar();
+  },
+  plegarGrupo: ({ id }) => { gruposPlegados.has(id) ? gruposPlegados.delete(id) : gruposPlegados.add(id); render(); },
+  timerGrupo: ({ id }) => {
+    const o = A.ocurrencias(datos.tareas, hoyISO()).find((x) => x.rutinaId === id);
+    if (!o) return;
+    if (timer && o.pasos.some((p) => p.id === timer.tareaId)) { detenerTimer(); guardarLocal(); render(); sincronizar(); return; }
+    if (o.actual) tocarPlay(o.actual.id);
   },
   timer: ({ id }) => {
     if (Date.now() - toqueLargo < 800) return; // fue un toque largo: ya se abrió "empecé hace…"

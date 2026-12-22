@@ -43,11 +43,36 @@ export function tocaRutina(r, iso) {
   return tocaPorRegla(r, iso);
 }
 
+// ---------- Grupos de rutinas ----------
+// Un grupo es una rutina con esGrupo: true y pasos: [ids de rutinas] en orden. Cada paso conserva su ámbito y su regla.
+export const esGrupo = (r) => !!(r && r.estado === 'rutina' && r.esGrupo);
+export function grupoDe(tareas) {
+  const m = new Map();
+  for (const g of tareas) if (esGrupo(g)) for (const id of g.pasos || []) m.set(id, g);
+  return m;
+}
+export function durPaso(p) {
+  if (p.duracion) return p.duracion;
+  if (p.hora && p.horaFin) { const d = aMin(p.horaFin) - aMin(p.hora); if (d > 0) return d; }
+  return 15;
+}
+// Pasos del grupo para un día, con su estado.
+export function pasosDelDia(g, tareas, iso) {
+  const por = new Map(tareas.map((t) => [t.id, t]));
+  return (g.pasos || []).map((id) => por.get(id)).filter((p) => p && p.estado === 'rutina').map((p) => {
+    const v = (p.registro || {})[iso];
+    return { id: p.id, titulo: p.titulo, padreId: p.padreId, toca: tocaRutina(p, iso), hecha: v === 'hecha', salteada: v === 'salteada', dur: durPaso(p), limite: p.limite || null };
+  });
+}
+
 // Ocurrencias de rutinas para un día: objetos de solo lectura que se dibujan como tareas.
+// Las rutinas que son pasos de un grupo no salen solas: van dentro de la ocurrencia del grupo.
 export function ocurrencias(tareas, iso) {
-  return tareas
-    .filter((r) => r.estado === 'rutina' && tocaRutina(r, iso))
-    .map((r) => ({
+  const enGrupo = grupoDe(tareas);
+  const res = [];
+  for (const r of tareas) {
+    if (r.estado !== 'rutina' || enGrupo.has(r.id) || !tocaRutina(r, iso)) continue;
+    const base = {
       id: `r:${r.id}:${iso}`,
       rutinaId: r.id,
       virtual: true,
@@ -61,7 +86,28 @@ export function ocurrencias(tareas, iso) {
       ordenHoy: r.ordenHoy ?? null,
       creada: r.creada || 0,
       estado: 'activa',
-    }));
+    };
+    if (esGrupo(r)) {
+      const pasos = pasosDelDia(r, tareas, iso);
+      const tocan = pasos.filter((p) => p.toca);
+      if (!tocan.length) continue;
+      const dur = tocan.reduce((a, p) => a + p.dur, 0);
+      const fin = base.hora ? aMin(base.hora) + dur : null;
+      Object.assign(base, {
+        grupo: true,
+        clase: 'grupo',
+        pasos,
+        horaFin: base.hora ? `${String(Math.floor(Math.min(fin, 1439) / 60)).padStart(2, '0')}:${String(Math.min(fin, 1439) % 60).padStart(2, '0')}` : null,
+        hechos: tocan.filter((p) => p.hecha || p.salteada).length,
+        total: tocan.length,
+        hecha: tocan.every((p) => p.hecha || p.salteada) && tocan.some((p) => p.hecha),
+        actual: tocan.find((p) => !p.hecha && !p.salteada) || null,
+        durTotal: dur,
+      });
+    }
+    res.push(base);
+  }
+  return res;
 }
 
 // Texto corto de la regla: "L-M-V · 07:00–08:00 · solo bloque".
@@ -279,12 +325,34 @@ export function semanaRutina(r, hoy) {
   return { dias, hechas, tocaban };
 }
 
+// Últimos 7 días de un grupo: hecho solo si se hicieron todos los pasos que tocaban.
+export function semanaGrupo(g, tareas, hoy) {
+  const dias = [];
+  let hechas = 0, tocaban = 0;
+  const por = new Map(tareas.map((t) => [t.id, t]));
+  const pasos = (g.pasos || []).map((id) => por.get(id)).filter(Boolean);
+  for (let i = 6; i >= 0; i--) {
+    const iso = isoMas(hoy, -i);
+    const semanas = pasos.map((p) => ({ p, s: semanaRutina(p, hoy).dias[6 - i] }));
+    const tocan = semanas.filter((x) => x.s !== 'x' && x.s !== 's');
+    const grupoToca = tocaPorRegla(g, iso) && !g.pausada && tocan.length;
+    let e;
+    if (!grupoToca) e = 'x';
+    else if (tocan.every((x) => x.s === 'h')) e = 'h';
+    else e = iso === hoy ? 'p' : 'n';
+    if (e === 'h' || e === 'n') tocaban += 1;
+    if (e === 'h') hechas += 1;
+    dias.push(e);
+  }
+  return { dias, hechas, tocaban };
+}
+
 // Minutos fijos por día (promedio de los próximos 7 días) de un conjunto de rutinas.
 export function minutosFijos(rutinas, hoy) {
   let total = 0;
   for (let i = 0; i < 7; i++) {
     const iso = isoMas(hoy, i);
-    for (const r of rutinas) if (!r.pausada && tocaPorRegla(r, iso)) { const h = horaRutina(r, iso); total += minutosBloque(h.hora, h.horaFin); }
+    for (const r of rutinas) if (!r.pausada && !r.esGrupo && tocaPorRegla(r, iso)) { const h = horaRutina(r, iso); total += minutosBloque(h.hora, h.horaFin); }
   }
   return Math.round(total / 7);
 }

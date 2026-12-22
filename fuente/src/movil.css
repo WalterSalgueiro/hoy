@@ -473,3 +473,24 @@ button.cuenta.demas { color: #f0b45a !important; border-color: #f0b45a !importan
 .lim-fila { flex-wrap: wrap; }
 .fi-tramo { flex-wrap: wrap; }
 .fi-pausas { flex-basis: 100%; font-size: 0.74rem; color: var(--suave); padding-left: 2px; }
+
+/* Grupos de rutinas */
+.tarea.grupo-ru { flex-direction: column; align-items: stretch; padding: 0; border-color: color-mix(in srgb, var(--acento) 45%, var(--borde)); }
+.tarea.grupo-ru.hecha { flex-direction: row; align-items: center; padding: 10px 12px; }
+.grupo-ru .gr-cab { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.grupo-ru .gr-tit { all: unset; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.grupo-ru .gr-tit .titulo { font-weight: 600; }
+.gr-barra { display: flex; gap: 3px; margin-top: 4px; }
+.gr-barra i { flex: 1; height: 4px; border-radius: 2px; background: var(--borde); }
+.gr-barra i.ok { background: #22c55e; }
+.gr-barra i.ahora { background: var(--acento); }
+.gr-pasos { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--borde); }
+.gp { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 18px; border-bottom: 1px solid color-mix(in srgb, var(--borde) 60%, transparent); }
+.gp:last-child { border-bottom: 0; }
+.gp-n { width: 14px; font-size: 0.72rem; color: var(--suave); text-align: right; }
+.gp-tit { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 0.92rem; }
+.gp-tit small { font-size: 0.74rem; color: var(--suave); }
+.gp.hecho .gp-tit { color: var(--suave); text-decoration: line-through; }
+.gp.ahora { background: color-mix(in srgb, var(--acento) 12%, transparent); }
+.gp-d { font-size: 0.8rem; color: var(--suave); font-variant-numeric: tabular-nums; }
+.gp.ahora .gp-d { color: var(--acento); font-weight: 600; }
