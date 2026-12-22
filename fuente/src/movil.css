@@ -476,6 +476,8 @@ button.cuenta.demas { color: #f0b45a !important; border-color: #f0b45a !importan
 
 /* Grupos de rutinas */
 .tarea.grupo-ru { flex-direction: column; align-items: stretch; padding: 0; border-color: color-mix(in srgb, var(--acento) 45%, var(--borde)); }
+/* El centrado de las filas con hora (.con-hora > *) no va acá: apilado, dejaría que el ancho lo ponga el texto y se saldría de la tarjeta. */
+.tarea.grupo-ru:not(.hecha) > * { align-self: stretch; min-width: 0; }
 .tarea.grupo-ru.hecha { flex-direction: row; align-items: center; padding: 10px 12px; }
 .grupo-ru .gr-cab { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
 .grupo-ru .gr-tit { all: unset; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
