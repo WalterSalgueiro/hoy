@@ -7,6 +7,7 @@ import * as sync from './sync.js';
 import * as E from './eventos.js';
 import * as A from './agenda.js';
 import * as C from './crono.js';
+import * as D from './destino.js';
 import { normHora } from './horas.js';
 
 const app = document.getElementById('app');
@@ -170,7 +171,6 @@ function vista() {
   state.vista = 'inicio';
   switch (state.vista) {
     case 'inicio': return vistaInicio();
-    case 'bandeja': return state.wizard ? vistaWizard() : vistaBandeja();
     case 'arbol': return state.tareaId ? (state.editando ? vistaEditar() : vistaDetalle()) : vistaArbol();
     case 'sesion': return vistaSesion();
     case 'ajustes': return vistaAjustes();
@@ -1072,6 +1072,80 @@ function abrirSelectorObjetivo(ancla, { actual = null, excluir = null, titulo = 
     alElegir(b.dataset.dest);
   });
 }
+// ---------- Clasificar ideas ----------
+const algunDia = () => datos.tareas.filter((t) => t.estado === 'algun_dia').sort((a, b) => (b.actualizada || 0) - (a.actualizada || 0));
+const descartadasRecientes = () => datos.tareas.filter((t) => t.estado === 'descartada' && !E.esEvento(t) && !t.sistema && Date.now() - (t.actualizada || 0) < 30 * 864e5).sort((a, b) => (b.actualizada || 0) - (a.actualizada || 0));
+function listasBandeja() {
+  const ad = algunDia(), de = descartadasRecientes();
+  const ver = state.verListaBandeja;
+  const lista = ver === 'algun' ? ad : ver === 'desc' ? de : null;
+  return `<div class="listas-bandeja">
+      <button type="button" class="lb-tab ${ver === 'algun' ? 'on' : ''}" data-a="verListaBandeja" data-v="algun">☁ Algún día${ad.length ? ` · ${ad.length}` : ''}</button>
+      <button type="button" class="lb-tab ${ver === 'desc' ? 'on' : ''}" data-a="verListaBandeja" data-v="desc">Descartadas${de.length ? ` · ${de.length}` : ''}</button>
+    </div>
+    ${lista ? `<div class="lb-lista">${lista.map((t) => `<div class="lb-fila"><span class="item-texto">${esc(t.titulo)}</span><small>${D.antiguedad(t.actualizada).texto.replace('de ', '')}</small>
+        ${ver === 'algun' ? `<button type="button" class="boton-clasificar" data-a="clasificar" data-id="${t.id}">Clasificar ▾</button>` : ''}
+        <button type="button" class="lb-volver" data-a="volverABandeja" data-id="${t.id}">${ver === 'desc' ? 'Recuperar' : 'A clasificar'}</button></div>`).join('') || `<p class="sd-ayuda chica">${ver === 'algun' ? 'Nada guardado para algún día.' : 'No descartaste nada en los últimos 30 días.'}</p>`}</div>` : ''}`;
+}
+// Aplica un destino a una idea (o a algo de Algún día) y ofrece Deshacer.
+async function clasificarIdea(id, cambios, texto) {
+  const t = porId(id);
+  if (!t) return;
+  await registrar(`clasificar "${t.titulo}"`);
+  const base = t.estado === 'sin_clasificar' || t.estado === 'algun_dia' ? sugeridos(t.titulo) : {};
+  await db.guardarTarea(id, { ...base, ...cambios });
+  await render(); programarSubida();
+  avisoDeshacer(texto);
+}
+function abrirClasificar(id, ancla) {
+  cerrarSelectorDesde();
+  const t = porId(id);
+  if (!t) return;
+  const sug = D.sugerirDestino(t.titulo, datos.tareas);
+  const hoy = L.hoyISO();
+  const man = new Date(); man.setDate(man.getDate() + 1);
+  const el = document.createElement('div');
+  el.id = 'selector-desde';
+  el.className = 'selector-desde menu-clasificar';
+  el.innerHTML = `<p class="sd-titulo">Clasificar</p><p class="sd-ayuda hz-de"></p>
+    ${sug ? `<button type="button" class="mc-op mc-sug" data-m="sug">✓ Guardar en ${esc(sug.camino)}</button>` : ''}
+    <div class="mc-fila"><button type="button" class="hz-chip" data-m="hoy">Hoy</button><button type="button" class="hz-chip" data-m="manana">Mañana</button><label class="hz-chip mc-fecha">Otro día…<input type="date" data-m="dia" min="${hoy}" /></label></div>
+    <button type="button" class="mc-op" data-m="guardar">◎ Guardar en…</button>
+    <div class="mc-fila"><button type="button" class="hz-chip" data-m="rutina">⟲ Rutina</button><button type="button" class="hz-chip" data-m="frecuente">★ Frecuente</button><button type="button" class="hz-chip" data-m="posible">◌ Posible</button><button type="button" class="hz-chip" data-m="cita">📅 Cita</button></div>
+    <div class="mc-cita" hidden><input type="date" name="cfecha" value="${hoy}" /><input type="time" name="cini" /><button type="button" class="hz-chip on" data-m="citaOk">Crear cita</button></div>
+    <div class="mc-fila mc-pie"><button type="button" class="hz-chip" data-m="algun">☁ Algún día</button><button type="button" class="hz-chip mc-desc" data-m="descartar">Descartar</button></div>`;
+  el.querySelector('.hz-de').textContent = t.titulo;
+  document.body.appendChild(el);
+  const r = ancla.getBoundingClientRect();
+  el.style.left = `${Math.max(8, Math.min(r.right - el.offsetWidth, innerWidth - el.offsetWidth - 8))}px`;
+  el.style.top = `${r.bottom + el.offsetHeight + 8 > innerHeight ? Math.max(8, r.top - el.offsetHeight - 6) : r.bottom + 6}px`;
+  const destinoBase = (d) => ({ estado: 'activa', padreId: d || db.SUELTAS });
+  const fin = (fn) => { cerrarSelectorDesde(); fn(); };
+  el.addEventListener('change', (e) => {
+    if (e.target.dataset.m === 'dia' && e.target.value) fin(() => clasificarIdea(id, { ...destinoBase(sug?.id), compromiso: e.target.value }, `Planificada para ${paraDia(e.target.value)}${sug ? ` · en ${sug.camino}` : ''}`));
+  });
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-m]');
+    if (!b || b.tagName === 'INPUT' || b.classList.contains('mc-fecha')) return;
+    const m = b.dataset.m;
+    if (m === 'sug') return fin(() => clasificarIdea(id, destinoBase(sug.id), `Guardada en ${sug.camino}`));
+    if (m === 'hoy') return fin(() => clasificarIdea(id, { ...destinoBase(sug?.id), compromiso: hoy }, `Para hoy${sug ? ` · en ${sug.camino}` : ''}`));
+    if (m === 'manana') return fin(() => clasificarIdea(id, { ...destinoBase(sug?.id), compromiso: isoDe(man) }, `Para mañana${sug ? ` · en ${sug.camino}` : ''}`));
+    if (m === 'guardar') return abrirSelectorObjetivo(ancla, { actual: sug?.id || null, titulo: `¿Dónde guardo "${t.titulo}"?`, alElegir: (d) => clasificarIdea(id, destinoBase(d), `Guardada en ${d === db.SUELTAS ? 'Sin ámbito' : D.caminoDe(d, new Map(datos.tareas.map((x) => [x.id, x])))}`) });
+    if (m === 'rutina') return fin(() => clasificarIdea(id, { estado: 'rutina', padreId: sug?.id || db.SUELTAS, regla: { frecuencia: 'diaria', clase: 'tilde', desde: hoy } }, 'Ahora es una rutina diaria (cambiá la regla desde la vista Rutinas)'));
+    if (m === 'frecuente') return fin(async () => { await crearFrecuente(t.titulo, sug?.id || db.SUELTAS); await db.descartarVarias([id]); await render(); });
+    if (m === 'posible') return abrirSelectorObjetivo(ancla, { actual: sug?.id || null, titulo: `¿De qué objetivo es plan B "${t.titulo}"?`, alElegir: (d) => clasificarIdea(id, { estado: 'posible', padreId: d }, 'Guardada como posible') });
+    if (m === 'cita') { el.querySelector('.mc-cita').hidden = false; el.querySelector('[name=cini]').focus(); return; }
+    if (m === 'citaOk') {
+      const f = el.querySelector('[name=cfecha]').value, i = el.querySelector('[name=cini]').value;
+      if (!f || !i) return aviso('Poné la fecha y la hora de la cita');
+      return fin(() => clasificarIdea(id, { tipo: 'cita', estado: 'activa', padreId: null, fecha: f, inicio: i, fin: null }, `Cita ${paraDia(f)} ${i}`));
+    }
+    if (m === 'algun') return fin(() => clasificarIdea(id, { estado: 'algun_dia' }, 'Guardada para algún día ☁'));
+    if (m === 'descartar') return fin(() => acciones.descartarIdea({ id }));
+  });
+}
+
 // ---------- Pasos de los grupos ----------
 async function cambiarPasos(gid, pasos, texto) {
   const g = porId(gid);
@@ -1280,9 +1354,23 @@ function itemCompacto(t, { check = true } = {}) {
       ${titulo(t, 'item-texto')}
       ${t.notas?.trim() ? `<button class="chip-nota" data-a="ficha" data-id="${t.id}" title="${esc(t.notas.trim().split('\n').slice(0, 3).join(' · ').slice(0, 160))}" aria-label="Ver notas">📝</button>` : ''}
       ${datos.imagenes?.[t.id] ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes">${ICONO.imagen}${datos.imagenes[t.id]}</button>` : ''}
-      <span class="acciones-item">${botonesEdicion(t, false)}</span>
+      ${t.estado === 'sin_clasificar' ? extrasIdea(t) : `<span class="acciones-item">${botonesEdicion(t, false)}</span>`}
       ${hecha ? '' : asa}
     </div>`;
+}
+// Idea de A clasificar: antigüedad, destino sugerido y botón Clasificar (Descartar en vez de Eliminar).
+function extrasIdea(t) {
+  const an = D.antiguedad(t.creada);
+  const sug = D.sugerirDestino(t.titulo, datos.tareas);
+  return `<span class="idea-extra">
+      ${sug ? `<button type="button" class="chip-sugerido" data-a="aceptarSugerido" data-id="${t.id}" data-dest="${sug.id}" title="Guardar en ${esc(sug.camino)}">¿${esc(sug.camino.split(' › ').slice(-2).join(' › '))}?</button>` : ''}
+      <span class="idea-edad ${an.vieja ? 'vieja' : ''}" title="Anotada ${an.texto}">${an.texto}</span>
+    </span>
+    <span class="acciones-item">
+      <button type="button" class="boton-clasificar" data-a="clasificar" data-id="${t.id}">Clasificar ▾</button>
+      <button class="ico" data-a="ficha" data-id="${t.id}" title="Notas e imágenes" aria-label="Notas e imágenes">${ICONO.nota}</button>
+      <button class="ico" data-a="descartarIdea" data-id="${t.id}" title="Descartar" aria-label="Descartar">✕</button>
+    </span>`;
 }
 
 // conChip: columna del día (objetivo como chip, sin el día). Si no, dentro de un objetivo (solo fechas).
@@ -2697,7 +2785,7 @@ function abrirSelectorDesde(id, ancla) {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('selector-desde')) { e.stopPropagation(); cerrarSelectorDesde(); } }, true);
 document.addEventListener('pointerdown', (e) => {
   const sel = document.getElementById('selector-desde');
-  if (sel && e.target.isConnected && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"], [data-a="reglaRutina"], [data-a="menuRutina"], [data-a="horaRutinaTodos"], [data-a="menuLimite"], [data-a="agregarPaso"], [data-a="nuevoGrupo"], .crono')) cerrarSelectorDesde();
+  if (sel && e.target.isConnected && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"], [data-a="reglaRutina"], [data-a="menuRutina"], [data-a="horaRutinaTodos"], [data-a="menuLimite"], [data-a="agregarPaso"], [data-a="nuevoGrupo"], [data-a="clasificar"], .crono')) cerrarSelectorDesde();
 }, true);
 
 // ---------- Selector de vencimiento: solo un calendario ----------
@@ -3252,9 +3340,10 @@ function vistaInicio() {
 
       <div class="col-izq">
       <section class="columna columna-bandeja ${bandeja.length || q ? '' : 'vacia'}">
-        <h2 class="titulo-zona">A clasificar${enBandeja().length ? ` <span class="contador">${enBandeja().length}</span>` : ''}</h2>
+        <h2 class="titulo-zona">A clasificar${enBandeja().length ? ` <span class="contador ${enBandeja().some((t) => D.antiguedad(t.creada).vieja) ? 'viejo' : ''}" title="${enBandeja().some((t) => D.antiguedad(t.creada).vieja) ? 'Hay ideas de hace 3 días o más' : ''}">${enBandeja().length}</span>` : ''}</h2>
         ${campoColumna('ingreso', 'bandeja', 'Anotá una idea…  (atajo: N)')}
         <div class="items lista-arrastre" data-lista="bandeja" data-vacio="${q ? 'Nada coincide.' : 'Nada sin clasificar.'}">${bandeja.map((t) => item(t, { check: false })).join('')}</div>
+        ${listasBandeja()}
       </section>
       ${marcoHecho(idx)}
       </div>
@@ -3544,92 +3633,6 @@ setInterval(() => {
 
 // ---------- Bandeja ----------
 
-function vistaBandeja() {
-  const items = enBandeja();
-  if (!items.length) {
-    return `<section class="panel"><h2>Bandeja vacía</h2>
-      <p class="vacio">Lo que anotes arriba queda acá hasta que lo clasifiques.</p></section>`;
-  }
-  return `<section class="panel">
-      <div class="cabecera">
-        <div><h2>Bandeja</h2><p class="subtitulo">${plural(items.length, 'tarea', 'tareas')} · unos ${minutosBandeja(items.length)} min para procesarla</p></div>
-        <button class="primario" data-a="procesar">Procesar</button>
-      </div>
-      <ul class="lista">
-        ${items.map((t) => `<li class="fila">
-            <div class="fila-texto"><strong>${esc(t.titulo)}</strong><span class="sub">${L.haceCuanto(t.creada)}</span></div>
-            <span class="acciones"><button data-a="procesar" data-id="${t.id}">Clasificar</button><button class="enlace" data-a="descartarBandeja" data-id="${t.id}">Descartar</button></span>
-          </li>`).join('')}
-      </ul>
-    </section>`;
-}
-
-function abrirWizard(id) {
-  const t = porId(id) || enBandeja()[0];
-  if (!t) { state.wizard = null; return; }
-  state.wizard = { id: t.id };
-  state.vista = 'bandeja';
-}
-
-// Clasificar = decidir dónde va. El resto toma valores sugeridos según el texto
-// y se corrige desde la tarea (Editar) cuando haga falta.
-function vistaWizard() {
-  const w = state.wizard;
-  const t = porId(w.id);
-  if (!t) { state.wizard = null; return vistaBandeja(); }
-  const restantes = enBandeja().length;
-  const idx = L.indexar(datos.tareas);
-  const posibles = datos.tareas
-    .filter((x) => x.estado === 'activa' && x.id !== t.id)
-    .map((x) => ({ id: x.id, ruta: [...L.ancestros(x, idx), x].map((a) => a.titulo).join(' › ') }))
-    .sort((a, b) => a.ruta.localeCompare(b.ruta, 'es'));
-
-  return `<section class="panel wizard">
-      <p class="subtitulo">${restantes > 1 ? `Quedan ${restantes} en la bandeja` : 'Última de la bandeja'}</p>
-      <form data-form="wGuardar" class="formulario">
-        <input class="titulo-editable" name="titulo" value="${esc(t.titulo)}" aria-label="Título de la tarea" />
-        <label>¿Va dentro de otra tarea?
-          <select name="padreId">
-            <option value="">No, es independiente</option>
-            ${posibles.map((p) => `<option value="${p.id}">${esc(p.ruta)}</option>`).join('')}
-          </select>
-        </label>
-        <div class="acciones">
-          <button class="primario" type="submit">Listo</button>
-          <button type="button" data-a="wDescartar">Descartar</button>
-        </div>
-      </form>
-      <div class="pie"><span></span><button class="enlace" data-a="wSalir">Dejar para después</button></div>
-    </section>`;
-}
-
-async function wGuardar({ titulo, padreId }) {
-  const t = porId(state.wizard.id);
-  const titulo2 = (titulo || '').trim() || t.titulo;
-  const s = L.sugerirClasificacion(titulo2);
-  await db.guardarTarea(t.id, {
-    titulo: titulo2,
-    proposito: s.proposito,
-    impulso: s.impulso,
-    disparador: s.disparador,
-    consecuencia: s.consecuencia,
-    divisible: s.divisible,
-    minutos: s.divisible === false ? s.minutos : null,
-    importancia: s.importancia,
-    padreId: padreId || null,
-    estado: 'activa',
-  });
-  aviso('Tarea clasificada');
-  await siguienteDeBandeja();
-}
-
-async function siguienteDeBandeja() {
-  await cargar();
-  if (enBandeja().length) abrirWizard();
-  else { state.wizard = null; state.vista = 'inicio'; aviso('Bandeja en cero'); }
-  render();
-}
-
 // ---------- Árbol de tareas ----------
 
 function fila(t, idx) {
@@ -3870,10 +3873,7 @@ const acciones = {
   editar: () => { state.editando = true; render(); },
   cancelarEdicion: () => { state.editando = false; render(); },
 
-  procesar: ({ id }) => { abrirWizard(id); render(); },
   descartarBandeja: async ({ id }) => { await db.descartarTarea(id); render(); },
-  wDescartar: async () => { await db.descartarTarea(state.wizard.id); aviso('Descartada'); siguienteDeBandeja(); },
-  wSalir: () => { state.wizard = null; state.vista = 'inicio'; render(); },
   toggle: async ({ id }) => {
     if (id?.startsWith('r:')) { const [, rid, dia] = id.split(':'); return acciones.tildarRutina({ id: rid, dia }); }
     const t = porId(id);
@@ -4071,6 +4071,11 @@ const acciones = {
   guardarFrecuente: ({ id }) => guardarFrecuente(id),
   menuLimite: ({ id }, el) => abrirMenuLimite(id, el),
   agregarPaso: ({ id }, el) => abrirAgregarPaso(id, el),
+  clasificar: ({ id }, el) => abrirClasificar(id, el),
+  aceptarSugerido: ({ id, dest }) => clasificarIdea(id, { estado: 'activa', padreId: dest }, `Guardada en ${D.caminoDe(dest, new Map(datos.tareas.map((x) => [x.id, x])))}`),
+  descartarIdea: async ({ id }) => { const t = porId(id); if (!t) return; await registrar(`descartar "${t.titulo}"`); await db.guardarTarea(id, { estado: 'descartada' }); await render(); programarSubida(); avisoDeshacer(`Descartada: ${t.titulo}`); },
+  volverABandeja: async ({ id }) => { const t = porId(id); if (!t) return; await registrar(`volver a clasificar "${t.titulo}"`); await db.guardarTarea(id, { estado: 'sin_clasificar', padreId: null, compromiso: null }); await render(); programarSubida(); avisoDeshacer('Volvió a A clasificar'); },
+  verListaBandeja: ({ v }) => { state.verListaBandeja = state.verListaBandeja === v ? null : v; render(); },
   plegarGrupo: ({ k, abierto }) => { state.gruposPlegados = state.gruposPlegados || new Map(); state.gruposPlegados.set(k, abierto === '1'); render(); },
   cronoGrupo: ({ id, dia }) => {
     const o = A.ocurrencias(datos.tareas, dia).find((x) => x.rutinaId === id);
@@ -4408,9 +4413,7 @@ const formularios = {
   nuevaRaiz: async ({ titulo }) => {
     if (!titulo.trim()) return;
     const t = await db.capturar(titulo);
-    await cargar();
-    abrirWizard(t.id);
-    render();
+    await render();
   },
   nuevaHija: async ({ titulo }) => {
     if (!titulo.trim()) return;
@@ -4436,7 +4439,6 @@ const formularios = {
     aviso('Guardado');
     render();
   },
-  wGuardar: (f) => wGuardar(f),
   horaFija: async ({ hora }) => { await db.guardarAjuste('horaFija', hora || null); aviso('Guardado'); render(); },
   costo: async ({ nombre, minutos }) => { await db.agregarCostoFijo(nombre.trim(), Number(minutos)); render(); },
 };

@@ -494,3 +494,22 @@ button.cuenta.demas { color: #f0b45a !important; border-color: #f0b45a !importan
 .gp.ahora { background: color-mix(in srgb, var(--acento) 12%, transparent); }
 .gp-d { font-size: 0.8rem; color: var(--suave); font-variant-numeric: tabular-nums; }
 .gp.ahora .gp-d { color: var(--acento); font-weight: 600; }
+
+/* A clasificar */
+.idea .chip-sugerido { align-self: flex-start; margin-top: 4px; border: 1px dashed color-mix(in srgb, var(--acento) 60%, transparent); background: transparent; color: var(--acento); border-radius: 999px; padding: 3px 10px; font-size: 0.78rem; }
+.idea-edad.vieja { color: #f0b45a; font-weight: 600; }
+.pest-num.viejo { background: #b7791f; }
+.hoja-clasificar .hh-fila { flex-wrap: wrap; }
+.cl-fecha { position: relative; overflow: hidden; }
+.cl-fecha input { position: absolute; inset: 0; opacity: 0; }
+.cl-cita { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+.cl-cita .hoja-input { flex: 1; min-width: 0; }
+.cl-desc { color: #f87171; }
+.listas-bandeja { display: flex; gap: 8px; margin: 14px 4px 6px; }
+.lb-tab { background: none; border: 1px solid var(--borde); border-radius: 999px; color: var(--suave); padding: 6px 12px; font-size: 0.82rem; }
+.lb-tab.on { color: var(--acento); border-color: var(--acento); }
+.lb-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.lb-fila { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 12px; }
+.lb-tit { flex: 1; min-width: 0; }
+.lb-acc { background: none; border: 0; color: var(--acento); font-size: 0.84rem; }
+.cl-cita[hidden] { display: none; }

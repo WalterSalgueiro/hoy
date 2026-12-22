@@ -8,6 +8,7 @@ import Sortable from 'sortablejs';
 import * as E from './eventos.js';
 import * as A from './agenda.js';
 import * as C from './crono.js';
+import * as D from './destino.js';
 import { normHora } from './horas.js';
 
 const CLIENT_ID = true; // la configuración de Supabase está en sync.js
@@ -374,13 +375,14 @@ function render() {
   const cuerpoBandeja = `
     <form class="nueva-idea" data-form="idea"><input class="idea-input hoja-input" name="idea" placeholder="Anotá una idea…" autocomplete="off" enterkeyhint="done" aria-label="Nueva idea" /><button type="submit" class="primario" aria-label="Agregar idea">+</button></form>
     ${ideas.length ? '<p class="pista-gestos">→ deslizá a la derecha para hoy · ← a la izquierda para descartar · tocá para clasificar</p>' : ''}
-    <ul class="lista bandeja">${ideas.map((t) => `<li class="tarea idea" data-id="${t.id}">
-        <div class="texto"><span class="titulo">${esc(t.titulo)}</span>${t.notas?.trim() ? '<span class="camino">📝 con notas</span>' : ''}</div>
+    <ul class="lista bandeja">${ideas.map((t) => { const an = D.antiguedad(t.creada); const sug = D.sugerirDestino(t.titulo, datos.tareas); return `<li class="tarea idea" data-id="${t.id}">
+        <div class="texto"><span class="titulo">${esc(t.titulo)}</span><span class="camino"><span class="idea-edad ${an.vieja ? 'vieja' : ''}">${an.texto}</span>${t.notas?.trim() ? ' · 📝 con notas' : ''}</span>${sug ? `<button type="button" class="chip-sugerido" data-a="aceptarSugerido" data-id="${t.id}" data-dest="${sug.id}">¿${esc(sug.camino.split(' › ').slice(-2).join(' › '))}?</button>` : ''}</div>
         <span class="idea-flecha" aria-hidden="true">›</span>
-      </li>`).join('') || '<li class="vacio">No hay ideas por clasificar.<br>Anotá una arriba.</li>'}</ul>`;
+      </li>`; }).join('') || '<li class="vacio">No hay ideas por clasificar.<br>Anotá una arriba.</li>'}</ul>
+    ${listasBandeja()}`;
   const barra = avanzada ? `<nav class="pestanas" aria-label="Secciones">
       <button type="button" class="${enBandeja ? '' : 'on'}" data-a="pestana" data-p="hoy" aria-current="${!enBandeja}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span>Hoy</span></button>
-      <button type="button" class="${enBandeja ? 'on' : ''}" data-a="pestana" data-p="bandeja" aria-current="${enBandeja}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg><span>A clasificar</span>${ideas.length ? `<b class="pest-num">${ideas.length}</b>` : ''}</button>
+      <button type="button" class="${enBandeja ? 'on' : ''}" data-a="pestana" data-p="bandeja" aria-current="${enBandeja}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg><span>A clasificar</span>${ideas.length ? `<b class="pest-num ${ideas.some((t) => D.antiguedad(t.creada).vieja) ? 'viejo' : ''}">${ideas.length}</b>` : ''}</button>
     </nav>` : '';
   document.body.classList.toggle('con-pestanas', avanzada);
   app.innerHTML = `
@@ -1128,6 +1130,10 @@ const acciones = {
     render();
     sincronizar();
   },
+  aceptarSugerido: ({ id, dest }) => clasificarMovil(id, { estado: 'activa', padreId: dest }, `Guardada en ${D.caminoDe(dest, new Map(datos.tareas.map((x) => [x.id, x])))}`),
+  clasificarIdea: ({ id }) => abrirClasificar(id),
+  volverABandeja: ({ id }) => clasificarMovil(id, { estado: 'sin_clasificar', padreId: null, compromiso: null }, 'Volvió a A clasificar'),
+  verListaBandeja: ({ v }) => { verListaBandeja = verListaBandeja === v ? null : v; render(); },
   plegarGrupo: ({ id }) => { gruposPlegados.has(id) ? gruposPlegados.delete(id) : gruposPlegados.add(id); render(); },
   timerGrupo: ({ id }) => {
     const o = A.ocurrencias(datos.tareas, hoyISO()).find((x) => x.rutinaId === id);
@@ -1149,7 +1155,7 @@ app.addEventListener('click', (e) => {
   if (avanzada && Date.now() - gestoReciente < 400) return;
   if (avanzada && !e.target.closest('[data-a], button, input, .asa, form')) {
     const li = e.target.closest('.lista > .tarea');
-    if (li?.dataset.id && !li.classList.contains('deslizada')) return abrirFicha(li.dataset.id);
+    if (li?.dataset.id && !li.classList.contains('deslizada')) return li.classList.contains('idea') ? abrirClasificar(li.dataset.id) : abrirFicha(li.dataset.id);
   }
   const tit = !e.target.closest('[data-a]') && e.target.closest('.tarea .titulo');
   if (tit) {
@@ -1575,6 +1581,101 @@ function selectLimite(actual) {
   if (actual && !ops.includes(actual)) ops.push(actual);
   return `<select name="limite" class="fi-limite" aria-label="Límite por día">${ops.sort((a, b) => a - b).map((m) => `<option value="${m}" ${Number(actual || 0) === m ? 'selected' : ''}>${m ? `${A.minCorto(m)} por día` : 'Sin límite'}</option>`).join('')}<option value="otro">Otro…</option></select>`;
 }
+// ---------- Clasificar ideas ----------
+let verListaBandeja = null; // 'algun' | 'desc'
+function listasBandeja() {
+  const ad = datos.tareas.filter((t) => t.estado === 'algun_dia').sort((a, b) => (b.actualizada || 0) - (a.actualizada || 0));
+  const de = datos.tareas.filter((t) => t.estado === 'descartada' && !E.esEvento(t) && !t.sistema && Date.now() - (t.actualizada || 0) < 30 * 864e5).sort((a, b) => (b.actualizada || 0) - (a.actualizada || 0));
+  const lista = verListaBandeja === 'algun' ? ad : verListaBandeja === 'desc' ? de : null;
+  return `<div class="listas-bandeja">
+      <button type="button" class="lb-tab ${verListaBandeja === 'algun' ? 'on' : ''}" data-a="verListaBandeja" data-v="algun">☁ Algún día${ad.length ? ` · ${ad.length}` : ''}</button>
+      <button type="button" class="lb-tab ${verListaBandeja === 'desc' ? 'on' : ''}" data-a="verListaBandeja" data-v="desc">Descartadas${de.length ? ` · ${de.length}` : ''}</button>
+    </div>
+    ${lista ? `<ul class="lb-lista">${lista.map((t) => `<li class="lb-fila"><span class="lb-tit">${esc(t.titulo)}</span>
+        ${verListaBandeja === 'algun' ? `<button type="button" class="lb-acc" data-a="clasificarIdea" data-id="${t.id}">Clasificar</button>` : ''}
+        <button type="button" class="lb-acc" data-a="volverABandeja" data-id="${t.id}">${verListaBandeja === 'desc' ? 'Recuperar' : 'A clasificar'}</button></li>`).join('') || `<li class="vacio">${verListaBandeja === 'algun' ? 'Nada guardado para algún día.' : 'Nada descartado en los últimos 30 días.'}</li>`}</ul>` : ''}`;
+}
+function clasificarMovil(id, cambios, texto) {
+  const antes = { ...tarea(id) };
+  const base = antes.estado === 'sin_clasificar' || antes.estado === 'algun_dia' ? {} : {};
+  cambiar(id, { ...base, ...cambios });
+  guardarLocal(); render(); sincronizar();
+  avisoMovil(texto, () => { datos.tareas = datos.tareas.map((x) => (x.id === id ? { ...antes, actualizada: Date.now() } : x)); guardarLocal(); render(); sincronizar(); });
+}
+function abrirClasificar(id) {
+  const t = tarea(id);
+  if (!t) return;
+  document.getElementById('hoja-clasificar')?.remove();
+  const sug = D.sugerirDestino(t.titulo, datos.tareas);
+  const hoy = hoyISO();
+  let eligiendo = null; // 'guardar' | 'posible'
+  const el = document.createElement('div');
+  el.id = 'hoja-clasificar';
+  el.className = 'hoja-fondo';
+  const dibujar = () => {
+    el.innerHTML = `<div class="hoja hoja-clasificar" role="dialog" aria-label="Clasificar">
+      ${eligiendo ? `<p class="hoja-titulo">${eligiendo === 'posible' ? '¿De qué objetivo es plan B?' : '¿Dónde la guardo?'}</p>${selectorObjetivo({ ...t, padreId: sug?.id || null })}` : `
+      <p class="hoja-titulo">Clasificar</p>
+      <p class="hoja-de"></p>
+      ${sug ? `<button type="button" class="hh-hueco" data-m="sug"><span>✓ Guardar en ${esc(sug.camino)}</span><small>sugerido</small></button>` : ''}
+      <p class="hh-etq">Cuándo</p>
+      <div class="hh-fila"><button type="button" class="hh-chip go" data-m="hoy">Hoy</button><button type="button" class="hh-chip go" data-m="manana">Mañana</button><label class="hh-chip go cl-fecha">Otro día…<input type="date" data-m="dia" min="${hoy}" /></label></div>
+      <p class="hh-etq">Qué es</p>
+      <div class="hh-fila"><button type="button" class="hh-chip" data-m="guardar">◎ Guardar en…</button><button type="button" class="hh-chip" data-m="rutina">⟲ Rutina</button><button type="button" class="hh-chip" data-m="frecuente">★ Frecuente</button><button type="button" class="hh-chip" data-m="posible">◌ Posible</button><button type="button" class="hh-chip" data-m="cita">📅 Cita</button></div>
+      <div class="cl-cita" hidden><input type="date" class="hoja-input" name="cfecha" value="${hoy}" /><input type="time" class="hoja-input" name="cini" /><button type="button" class="primario" data-m="citaOk">Crear cita</button></div>
+      <div class="hoja-pie"><button type="button" data-m="algun">☁ Algún día</button><button type="button" class="cl-desc" data-m="descartar">Descartar</button><button type="button" data-m="ficha">Ficha</button></div>`}
+    </div>`;
+    const de = el.querySelector('.hoja-de');
+    if (de) de.textContent = t.titulo;
+    el.querySelector('.fi-buscar')?.focus();
+  };
+  dibujar();
+  document.body.appendChild(el);
+  const base = (d) => ({ estado: 'activa', padreId: d || 'sueltas' });
+  const cerrarCon = (cambios, texto) => { el.remove(); clasificarMovil(id, cambios, texto); };
+  el.addEventListener('input', (e) => {
+    if (!e.target.classList.contains('fi-buscar')) return;
+    const q = normal(e.target.value);
+    el.querySelectorAll('[data-elegir-objetivo]').forEach((b) => { b.hidden = q && !normal(b.textContent).includes(q); });
+  });
+  el.addEventListener('change', (e) => {
+    if (e.target.dataset.m === 'dia' && e.target.value) cerrarCon({ ...base(sug?.id), compromiso: e.target.value }, `Planificada para el ${e.target.value.split('-').reverse().slice(0, 2).join('/')}`);
+  });
+  el.addEventListener('click', (e) => {
+    if (e.target === el) return el.remove();
+    if (e.target.closest('[data-volver-ficha]')) { eligiendo = null; return dibujar(); }
+    const op = e.target.closest('[data-elegir-objetivo]');
+    if (op) {
+      const d = op.dataset.elegirObjetivo;
+      const nombre = d === 'sueltas' ? 'Sin ámbito' : D.caminoDe(d, new Map(datos.tareas.map((x) => [x.id, x])));
+      return eligiendo === 'posible' ? cerrarCon({ estado: 'posible', padreId: d }, `Posible en ${nombre}`) : cerrarCon(base(d), `Guardada en ${nombre}`);
+    }
+    const b = e.target.closest('[data-m]');
+    if (!b || b.tagName === 'INPUT' || b.classList.contains('cl-fecha')) return;
+    const m = b.dataset.m;
+    if (m === 'sug') return cerrarCon(base(sug.id), `Guardada en ${sug.camino}`);
+    if (m === 'hoy') return cerrarCon({ ...base(sug?.id), compromiso: hoy }, `Para hoy${sug ? ` · en ${sug.camino}` : ''}`);
+    if (m === 'manana') return cerrarCon({ ...base(sug?.id), compromiso: mananaISO() }, `Para mañana${sug ? ` · en ${sug.camino}` : ''}`);
+    if (m === 'guardar' || m === 'posible') { eligiendo = m; return dibujar(); }
+    if (m === 'rutina') return cerrarCon({ estado: 'rutina', padreId: sug?.id || 'sueltas', regla: { frecuencia: 'diaria', clase: 'tilde', desde: hoy } }, 'Ahora es una rutina diaria');
+    if (m === 'frecuente') {
+      el.remove();
+      const ahora = Date.now();
+      if (!datos.tareas.some((x) => x.estado === 'frecuente' && normal(x.titulo) === normal(t.titulo))) datos.tareas = [...datos.tareas, { id: nuevoId(), titulo: t.titulo, estado: 'frecuente', padreId: sug?.id || 'sueltas', usos: 0, ultimoUso: null, creada: ahora, actualizada: ahora }];
+      return clasificarMovil(id, { estado: 'descartada' }, 'Guardada en el banco de frecuentes ★');
+    }
+    if (m === 'cita') { el.querySelector('.cl-cita').hidden = false; el.querySelector('[name=cini]').focus(); return; }
+    if (m === 'citaOk') {
+      const f = el.querySelector('[name=cfecha]').value, i = el.querySelector('[name=cini]').value;
+      if (!f || !i) return avisoMovil('Poné la fecha y la hora de la cita', () => {}, 'OK');
+      return cerrarCon({ tipo: 'cita', estado: 'activa', padreId: null, fecha: f, inicio: i, fin: null }, `Cita ${i}`);
+    }
+    if (m === 'algun') return cerrarCon({ estado: 'algun_dia' }, 'Guardada para algún día ☁');
+    if (m === 'descartar') return cerrarCon({ estado: 'descartada' }, `Descartada: ${t.titulo}`);
+    if (m === 'ficha') { el.remove(); return abrirFicha(id); }
+  });
+}
+
 function ajustarAlto(ta) { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight}px`; }
 
 // Lista de objetivos para elegir, con búsqueda. Se ve el camino completo de cada uno.

@@ -1426,3 +1426,33 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .ru-nueva { display: flex; gap: 6px; }
 .ru-nueva input { flex: 1; }
 .so-sub { color: var(--suave); font-size: 0.75rem; }
+
+/* ---------- A clasificar ---------- */
+.idea-extra { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex-shrink: 0; }
+.chip-sugerido { border: 1px dashed color-mix(in srgb, var(--acento) 60%, transparent); background: transparent; color: var(--acento); border-radius: 999px; padding: 1px 8px; font-size: 0.72rem; cursor: pointer; max-width: 170px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip-sugerido:hover { background: color-mix(in srgb, var(--acento) 14%, transparent); }
+.idea-edad { font-size: 0.7rem; color: var(--suave); white-space: nowrap; }
+.idea-edad.vieja { color: #f0b45a; font-weight: 600; }
+.columna-bandeja .contador.viejo { background: #b7791f; color: #fff; border-color: #b7791f; }
+.boton-clasificar { font-size: 0.74rem; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--acento); background: transparent; color: var(--acento); cursor: pointer; white-space: nowrap; }
+.boton-clasificar:hover { background: var(--acento); color: #fff; }
+.menu-clasificar { width: 330px; display: flex; flex-direction: column; gap: 8px; }
+.mc-fila { display: flex; flex-wrap: wrap; gap: 6px; }
+.mc-op { all: unset; cursor: pointer; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--borde); font-size: 0.86rem; }
+.mc-op:hover { border-color: var(--acento); }
+.mc-sug { border-color: color-mix(in srgb, var(--acento) 60%, transparent); color: var(--acento); }
+.mc-fecha { position: relative; overflow: hidden; cursor: pointer; }
+.mc-fecha input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.mc-cita { display: flex; gap: 6px; align-items: center; }
+.mc-cita input { background: var(--fondo, #0f1115); border: 1px solid var(--borde); border-radius: 6px; color: inherit; padding: 3px 6px; font: inherit; font-size: 0.82rem; }
+.mc-pie { border-top: 1px solid var(--borde); padding-top: 8px; }
+.mc-desc { color: #f87171; }
+.listas-bandeja { display: flex; gap: 6px; margin-top: 10px; }
+.lb-tab { background: none; border: 1px solid var(--borde); border-radius: 999px; color: var(--suave); padding: 2px 10px; font-size: 0.74rem; cursor: pointer; }
+.lb-tab.on { color: var(--acento); border-color: var(--acento); }
+.lb-lista { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.lb-fila { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--borde); border-radius: 8px; font-size: 0.84rem; }
+.lb-fila .item-texto { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-fila small { color: var(--suave); font-size: 0.7rem; white-space: nowrap; }
+.lb-volver { background: none; border: 0; color: var(--acento); cursor: pointer; font-size: 0.76rem; white-space: nowrap; }
+.mc-cita[hidden] { display: none; }
