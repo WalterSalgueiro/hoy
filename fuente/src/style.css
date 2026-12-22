@@ -1529,3 +1529,34 @@ button.fi-fila:hover, button.fi-fila:focus-visible { background: color-mix(in sr
   .chip-vence.pronto { color: #9a5b00; border-color: #e3b45f; background: #fff6e3; }
   .chip-vence.vencida { color: #b42318; border-color: #f0a39b; background: #fff0ee; }
 }
+
+/* ---------- Notas con casillas ---------- */
+.nl { display: flex; flex-direction: column; gap: 6px; }
+.nl [hidden] { display: none; }
+.nl-items { list-style: none; margin: 0; padding: 0; }
+.nl-item { display: flex; align-items: flex-start; gap: 8px; padding: 1px 0; border-radius: 8px; background: var(--panel); }
+.nl-caja { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 1.5px solid var(--suave); border-radius: 6px; background: transparent; color: #fff; font-size: 0.75rem; line-height: 1; cursor: pointer; }
+.nl-item.hecho .nl-caja { background: var(--verde); border-color: var(--verde); }
+.nl-txt { flex: 1; min-width: 0; margin: 0; padding: 1px 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 0.88rem; line-height: 1.35; resize: none; overflow: hidden; overflow-wrap: anywhere; }
+.nl-txt:focus { outline: none; box-shadow: 0 1px 0 var(--acento); }
+.nl-txt a { color: var(--acento); }
+.nl-item.hecho .nl-txt { color: var(--suave); text-decoration: line-through; }
+.nl-asa { flex: none; display: grid; place-items: center; width: 18px; height: 20px; color: var(--suave); font-size: 0.85rem; letter-spacing: -0.45em; text-indent: -0.45em; white-space: nowrap; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.nl-x { flex: none; width: 18px; height: 20px; padding: 0; border: 0; background: transparent; color: var(--suave); font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.nl-hueco { opacity: 0.35; }
+.nl-arrastrado { box-shadow: 0 6px 18px rgb(0 0 0 / 0.35); }
+.nl-nuevo { display: flex; align-items: center; gap: 8px; color: var(--suave); }
+.nl-nuevo span { flex: none; width: 20px; text-align: center; }
+.nl-campo { flex: 1; min-width: 0; padding: 4px 0; border: 0; background: transparent; color: var(--texto); font: inherit; font-size: 0.88rem; }
+.nl-campo:focus { outline: none; box-shadow: 0 1px 0 var(--acento); }
+.nl-hechos:not(:empty) { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--borde); }
+.nl-completa { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--verde); border-radius: 10px; font-size: 0.86rem; }
+.nl-completa span { flex: 1 1 100%; }
+.nl-completa button, .nl-pie button { padding: 4px 10px; border: 1px solid var(--borde); border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 0.82rem; cursor: pointer; }
+.nl-completa .primario { background: var(--acento); border-color: var(--acento); color: #fff; }
+.nl-pie { display: flex; gap: 8px; }
+.nl-pie:not(:has(button:not([hidden]))) { display: none; }
+.fi-notas.con-lista { min-height: 36px; }
+.fi-notas { max-height: 320px; }
+.nl-item .nl-x { opacity: 0; }
+.nl-item:hover .nl-x, .nl-item:focus-within .nl-x { opacity: 1; }

@@ -5,6 +5,7 @@ import './movil.css';
 import { diagnostico } from './ancho.js'; // corrige la página si se arma más ancha que la pantalla
 import * as sync from './sync.js';
 import Sortable from 'sortablejs';
+import * as N from './lista.js';
 import * as E from './eventos.js';
 import * as A from './agenda.js';
 import * as C from './crono.js';
@@ -180,6 +181,7 @@ let arrastrando = false;
 let ordenable = null;
 
 function render() {
+  for (const h of ['hoja-ficha', 'hoja-notas']) document.getElementById(h)?._notas?.refrescar(); // lo que llegó de la compu
   if (arrastrando) return; // se redibuja al soltar
   const { pendientes, pasadas, atrasadas, hechas, diario, camino } = listas();
   const ahoraMin = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
@@ -328,7 +330,7 @@ function render() {
           ${(hecha && lineaTiempo(t, { terminada: true })) || (camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : '')}
         </div>
         ${hecha ? '' : marcaChoque(t.id) + (A.estadoHora(t)?.estado === 'atrasada' && corriendo ? `<button type="button" class="cuenta ahora toca demas" data-a="enCurso" data-id="${t.id}" aria-label="El bloque terminó: extender, más tarde o parar">⏱ +${compacto(A.duracionTexto(Math.max(1, minAhora() - aMinHH(t.horaFin || t.hora))))}</button>` : A.estadoHora(t)?.estado === 'atrasada' ? `<button class="ahora-rapido" data-a="moverAhora" data-id="${t.id}" aria-label="Mover a la hora actual">⟳ Ahora</button>` : pastillaHora(t))}
-        ${t.notas?.trim() ? `<button class="chip-nota" data-a="verNotas" data-id="${t.id}" aria-label="Ver notas">📝</button>` : ''}
+        ${t.notas?.trim() ? `<button class="chip-nota" data-a="verNotas" data-id="${t.id}" aria-label="Ver notas">${N.etiqueta(t.notas) || '📝'}</button>` : ''}
         ${fotos(t.id).length ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" aria-label="Ver imágenes">${ICONO_IMG}${fotos(t.id).length}</button>` : ''}
         ${hecha ? '' : masHora(t, t.id)}
         ${!hecha && t.limite ? `<button type="button" class="chip-limite" data-a="limite" data-id="${t.id}" aria-label="Límite por día: ${A.minCorto(t.limite)}">⏳ ${A.minCorto(t.limite)}</button>` : ''}
@@ -377,7 +379,7 @@ function render() {
     <form class="nueva-idea" data-form="idea"><input class="idea-input hoja-input" name="idea" placeholder="Anotá una idea…" autocomplete="off" enterkeyhint="done" aria-label="Nueva idea" /><button type="submit" class="primario" aria-label="Agregar idea">+</button></form>
     ${ideas.length ? '<p class="pista-gestos">→ deslizá a la derecha para hoy · ← a la izquierda para descartar · tocá para clasificar</p>' : ''}
     <ul class="lista bandeja">${ideas.map((t) => { const an = D.antiguedad(t.creada); const sug = D.sugerirDestino(t.titulo, datos.tareas); return `<li class="tarea idea" data-id="${t.id}">
-        <div class="texto"><span class="titulo">${esc(t.titulo)}</span><span class="camino"><span class="idea-edad ${an.vieja ? 'vieja' : ''}">${an.texto}</span>${t.notas?.trim() ? ' · 📝 con notas' : ''}</span>${sug ? `<button type="button" class="chip-sugerido" data-a="aceptarSugerido" data-id="${t.id}" data-dest="${sug.id}">¿${esc(sug.camino.split(' › ').slice(-2).join(' › '))}?</button>` : ''}</div>
+        <div class="texto"><span class="titulo">${esc(t.titulo)}</span><span class="camino"><span class="idea-edad ${an.vieja ? 'vieja' : ''}">${an.texto}</span>${t.notas?.trim() ? ` · ${N.etiqueta(t.notas) || '📝 con notas'}` : ''}</span>${sug ? `<button type="button" class="chip-sugerido" data-a="aceptarSugerido" data-id="${t.id}" data-dest="${sug.id}">¿${esc(sug.camino.split(' › ').slice(-2).join(' › '))}?</button>` : ''}</div>
         <span class="idea-flecha" aria-hidden="true">›</span>
       </li>`; }).join('') || '<li class="vacio">No hay ideas por clasificar.<br>Anotá una arriba.</li>'}</ul>
     ${listasBandeja()}`;
@@ -874,27 +876,41 @@ function abrirCuandoSigues(id) {
   });
 }
 
-// ---------- Notas (solo lectura en el celular) ----------
+// ---------- Notas y listas ----------
+// Las notas de una tarea, con su lista. Al tildar el último ítem se ofrece completar la tarea (o la rutina de hoy).
+function notasDe(caja, id, { alTerminar, ...opciones }) {
+  const hoyDe = () => (tarea(id)?.estado === 'rutina' ? A.ocurrencias(datos.tareas, hoyISO()).find((o) => o.id === `r:${id}:${hoyISO()}` && !o.hecha && !o.grupo) : null);
+  return N.montarNotas(caja, {
+    leerNotas: () => tarea(id)?.notas || '',
+    escribir: (notas) => { cambiar(id, { notas }); guardarYSubir(); },
+    puedeCompletar: () => { const t = tarea(id); return !!hoyDe() || (t?.estado === 'activa' && !E.esEvento(t) && !t.objetivo); },
+    alCompletar: () => { const o = hoyDe(); alTerminar(); if (o) acciones.tildarRutina({ id, dia: hoyISO() }); else acciones.tildar({ id }); },
+    ...opciones,
+  });
+}
+// Desde la pastilla de la fila: tocar un ítem lo tilda. Para cambiar los textos, "Editar" abre la ficha.
 function verNotas(id) {
-  const t = datos.tareas.find((x) => x.id === id);
+  const t = tarea(id);
   if (!t) return;
   document.getElementById('hoja-notas')?.remove();
-  const conLinks = esc(t.notas || '').replace(/https?:\/\/[^\s)<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
   const n = fotos(id).length;
   const el = document.createElement('div');
   el.id = 'hoja-notas';
   el.className = 'hoja-fondo';
   el.innerHTML = `<div class="hoja">
       <p class="hoja-titulo"></p>
-      <div class="notas-texto">${conLinks}</div>
-      <div class="hoja-pie">${n ? `<button type="button" data-ver>Ver ${n} imagen${n === 1 ? '' : 'es'}</button>` : ''}<button type="button" class="primario" data-cerrar>Cerrar</button></div>
+      <div class="hoja-lista"></div>
+      <div class="hoja-pie">${n ? `<button type="button" data-ver>Ver ${n} imagen${n === 1 ? '' : 'es'}</button>` : ''}<button type="button" data-editar>Editar</button><button type="button" class="primario" data-cerrar>Cerrar</button></div>
     </div>`;
   el.querySelector('.hoja-titulo').textContent = t.titulo;
-  el.addEventListener('click', (e) => {
-    if (e.target === el || e.target.closest('[data-cerrar]')) el.remove();
-    if (e.target.closest('[data-ver]')) { el.remove(); abrirVisor(id); }
-  });
   document.body.appendChild(el);
+  const cerrar = () => { el._notas.cerrar(); el.remove(); };
+  el._notas = notasDe(el.querySelector('.hoja-lista'), id, { tocar: true, alTerminar: cerrar });
+  el.addEventListener('click', (e) => {
+    if (e.target === el || e.target.closest('[data-cerrar]')) cerrar();
+    if (e.target.closest('[data-editar]')) { cerrar(); abrirFicha(id); }
+    if (e.target.closest('[data-ver]')) { cerrar(); abrirVisor(id); }
+  });
 }
 
 // ---------- Agregar (botón +) ----------
@@ -1332,7 +1348,6 @@ async function achicarFoto(archivo) {
   } catch { return archivo; }
 }
 
-let notasPendientes = null;
 const guardarYSubir = () => { guardarLocal(); render(); sincronizar(); };
 
 function abrirFicha(idFila) {
@@ -1350,8 +1365,8 @@ function abrirFicha(idFila) {
   let eligiendoObjetivo = false;
 
   const cerrar = (porAtras = false) => {
-    if (notasPendientes) { clearTimeout(notasPendientes); notasPendientes = null; guardarYSubir(); }
     document.activeElement?.blur?.();
+    el._notas?.cerrar();
     removeEventListener('popstate', el._alVolver);
     el.remove();
     if (!porAtras && history.state?.ficha) history.back();
@@ -1361,8 +1376,9 @@ function abrirFicha(idFila) {
   el._alVolver = () => { if (!history.state?.ficha) cerrar(true); };
   addEventListener('popstate', el._alVolver);
   const dibujar = () => {
+    if (!tarea(id)) return cerrar();
+    el._notas?.cerrar();
     const t = tarea(id);
-    if (!t) return cerrar();
     const evento = E.esEvento(t);
     const rutina = t.estado === 'rutina';
     const tipo = rutina ? 'Rutina' : t.tipo === 'cita' ? 'Cita' : t.tipo === 'info' ? 'Información' : t.estado === 'posible' ? 'Posible' : t.estado === 'sin_clasificar' ? 'Idea · a clasificar' : 'Tarea';
@@ -1396,7 +1412,7 @@ function abrirFicha(idFila) {
           </div>` : ''}
         ${evento || rutina ? '' : tiempoFicha(id)}
         <p class="fi-sub">Notas</p>
-        <textarea class="fi-notas" name="notas" rows="4" placeholder="Anotá lo que haga falta (links, detalles, próximos pasos)…"></textarea>
+        <div class="fi-caja-notas"></div>
         ${evento ? '' : `<p class="fi-sub">Imágenes${fs.length ? ` · ${fs.length}` : ''}</p>
         <div class="fi-fotos">${fs.map((m) => `<figure class="fi-foto" data-foto="${m.id}"><span class="fi-espera"></span><button type="button" class="fi-quitar" data-quitar-foto="${m.id}" aria-label="Quitar imagen">×</button></figure>`).join('')}
           <label class="fi-sumar" title="Agregar desde la cámara o la galería">＋<small>Foto</small><input type="file" accept="image/*" multiple hidden data-sumar-foto /></label>
@@ -1411,8 +1427,8 @@ function abrirFicha(idFila) {
       </div>`;
     const tit = el.querySelector('[name="titulo"]');
     if (tit) { tit.value = t.titulo; ajustarAlto(tit); }
-    const notas = el.querySelector('[name="notas"]');
-    if (notas) { notas.value = t.notas || ''; ajustarAlto(notas); }
+    const cajaNotas = el.querySelector('.fi-caja-notas'); // no está mientras se elige el objetivo
+    el._notas = cajaNotas && notasDe(cajaNotas, id, { alTerminar: cerrar, placeholder: 'Anotá lo que haga falta (links, detalles, próximos pasos)…' });
     fs.forEach(async (m) => {
       const fig = el.querySelector(`[data-foto="${m.id}"]`);
       try {
@@ -1514,13 +1530,7 @@ function abrirFicha(idFila) {
   });
   el.addEventListener('input', (e) => {
     const c = e.target;
-    if (c.name === 'notas') {
-      ajustarAlto(c);
-      cambiar(id, { notas: c.value });
-      guardarLocal();
-      clearTimeout(notasPendientes);
-      notasPendientes = setTimeout(() => { notasPendientes = null; render(); sincronizar(); }, 900);
-    } else if (c.name === 'titulo') ajustarAlto(c);
+    if (c.name === 'titulo') ajustarAlto(c);
     else if (c.classList.contains('fi-buscar')) {
       const q = normal(c.value);
       el.querySelectorAll('[data-elegir-objetivo]').forEach((b) => { b.hidden = q && !normal(b.textContent).includes(q); });

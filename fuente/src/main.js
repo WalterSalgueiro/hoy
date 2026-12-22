@@ -3,6 +3,7 @@ import './style.css';
 import * as db from './db.js';
 import * as L from './logic.js';
 import Sortable from 'sortablejs';
+import * as N from './lista.js';
 import * as sync from './sync.js';
 import * as E from './eventos.js';
 import * as A from './agenda.js';
@@ -795,7 +796,7 @@ function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '', co
   const nueva = nuevaHoy(t) ? '<span class="chip-nueva" title="Se activó hoy">nueva hoy</span>' : '';
   const datosFila = `${fechas}
           ${conHora && t.limite && t.estado === 'activa' ? `<button type="button" class="chip-limite" data-a="menuLimite" data-id="${t.id}" title="Límite por día: ${A.minCorto(t.limite)} · tocá para cambiarlo">⏳ ${A.minCorto(t.limite)}</button>` : ''}
-          ${t.notas?.trim() ? `<button class="chip-dato" data-a="ficha" data-id="${t.id}" title="${esc(t.notas.trim().split('\n').slice(0, 3).join(' · ').slice(0, 160))}" aria-label="Ver notas">${ICONO.nota}<span>nota</span></button>` : ''}
+          ${t.notas?.trim() ? `<button class="chip-dato" data-a="ficha" data-id="${t.id}" title="${esc(N.resumen(t.notas))}" aria-label="Ver notas">${N.avance(t.notas) ? N.etiqueta(t.notas) : `${ICONO.nota}<span>nota</span>`}</button>` : ''}
           ${n ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes" aria-label="Ver ${n} imagen${n === 1 ? '' : 'es'}">${ICONO.imagen}${n}</button>` : ''}${nueva}`;
   return `<div class="item fila2 ${hoy ? 'comprometida' : ''} ${diferida(t) ? 'diferida' : ''} ${state.destello === t.id ? 'destello' : ''} ${clases}" data-drag-id="${t.id}" ${atributos}>
       <button class="caja" data-a="toggle" data-id="${t.id}" aria-label="Completar"></button>
@@ -1502,7 +1503,7 @@ function itemCompacto(t, { check = true } = {}) {
   return `<div class="item ${hecha ? 'hecha' : ''} ${state.destello === t.id ? 'destello' : ''}" data-drag-id="${t.id}">
       ${check ? `<button class="caja ${hecha ? 'marcada' : ''}" data-a="toggle" data-id="${t.id}" aria-label="${hecha ? 'Marcar como pendiente' : 'Completar'}">${hecha ? ICONO.check : ''}</button>` : ''}
       ${titulo(t, 'item-texto')}
-      ${t.notas?.trim() ? `<button class="chip-nota" data-a="ficha" data-id="${t.id}" title="${esc(t.notas.trim().split('\n').slice(0, 3).join(' · ').slice(0, 160))}" aria-label="Ver notas">📝</button>` : ''}
+      ${t.notas?.trim() ? `<button class="chip-nota" data-a="ficha" data-id="${t.id}" title="${esc(N.resumen(t.notas))}" aria-label="Ver notas">${N.etiqueta(t.notas) || '📝'}</button>` : ''}
       ${datos.imagenes?.[t.id] ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes">${ICONO.imagen}${datos.imagenes[t.id]}</button>` : ''}
       ${t.estado === 'sin_clasificar' ? extrasIdea(t) : `<span class="acciones-item">${botonesEdicion(t, false)}</span>`}
       ${hecha ? '' : asa}
@@ -2563,7 +2564,7 @@ async function abrirFicha(id, ancla, { convertir = false } = {}) {
   el.innerHTML = `
     <p class="sd-titulo">${ICONO.nota}<input class="fi-tit" aria-label="Nombre" title="Tocá para cambiar el nombre" /></p>
     <div class="fi-filas"></div>
-    <textarea class="fi-notas" placeholder="Notas… (podés pegar texto o imágenes con Ctrl+V)" aria-label="Notas"></textarea>
+    <div class="fi-caja-notas"></div>
     <div class="fi-links"></div>
     <div class="fi-imgs"></div>
     <div class="fi-acc"></div>
@@ -2573,9 +2574,25 @@ async function abrirFicha(id, ancla, { convertir = false } = {}) {
   tit.value = t.titulo;
   tit.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tit.blur(); } if (e.key === 'Escape') { e.stopPropagation(); tit.value = porId(id)?.titulo || t.titulo; tit.blur(); } });
   tit.addEventListener('change', () => renombrarTarea(id, tit.value));
-  const ta = el.querySelector('.fi-notas');
-  ta.value = t.notas || '';
   document.body.appendChild(el);
+  let registrado = false;
+  const hoyDe = () => (porId(id)?.estado === 'rutina' ? A.ocurrencias(datos.tareas, L.hoyISO()).find((o) => o.id === `r:${id}:${L.hoyISO()}` && !o.hecha && !o.grupo) : null);
+  const notas = N.montarNotas(el.querySelector('.fi-caja-notas'), {
+    placeholder: 'Notas… (podés pegar texto o imágenes con Ctrl+V)',
+    leerNotas: () => porId(id)?.notas || '',
+    // Lo escrito de corrido es un solo paso de Deshacer; cada cambio de la lista (tildar, mover, quitar) es otro.
+    escribir: async (texto, { escribiendo }) => {
+      if (!escribiendo || !registrado) await registrar(`notas de "${t.titulo}"`);
+      registrado = escribiendo;
+      await db.guardarTarea(id, { notas: texto });
+      await render();
+      programarSubida();
+      pintarLinks();
+    },
+    puedeCompletar: () => { const x = porId(id); return !!hoyDe() || (x?.estado === 'activa' && !E.esEvento(x) && !esObjetivo(x, L.indexar(datos.tareas))); },
+    alCompletar: () => { const o = hoyDe(); cerrarSelectorDesde(); return acciones.toggle({ id: o ? o.id : id }); },
+  });
+  el._alCerrar = notas.cerrar;
   const campos = camposFicha(el, id, fija, convertir);
   const acomodar = () => {
     const r = fija.getBoundingClientRect();
@@ -2588,22 +2605,13 @@ async function abrirFicha(id, ancla, { convertir = false } = {}) {
     const x = porId(id);
     if (!x || P.fuera(x)) return cerrarSelectorDesde();
     if (document.activeElement !== tit) tit.value = x.titulo;
-    if (document.activeElement !== ta && !temporizador) { ta.value = x.notas || ''; pintarLinks(); }
+    notas.refrescar();
+    pintarLinks();
     campos();
   };
-  let registrado = false, temporizador = null;
-  const guardar = async () => {
-    if (!registrado) { await registrar(`notas de "${t.titulo}"`); registrado = true; }
-    await db.guardarTarea(id, { notas: ta.value });
-    await render();
-  };
   const links = el.querySelector('.fi-links');
-  const pintarLinks = () => { const us = [...new Set(ta.value.match(/https?:\/\/[^\s)]+/g) || [])]; links.innerHTML = us.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//, '').slice(0, 48))}</a>`).join(''); };
-  ta.addEventListener('input', pintarLinks);
-  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = `${Math.min(320, ta.scrollHeight + 2)}px`; clearTimeout(temporizador); temporizador = setTimeout(guardar, 500); });
-  ta.addEventListener('blur', () => { if (temporizador) { clearTimeout(temporizador); temporizador = null; guardar(); } });
-  ta.dispatchEvent(new Event('input'));
-  clearTimeout(temporizador); temporizador = null;
+  function pintarLinks() { const us = [...new Set((porId(id)?.notas || '').match(/https?:\/\/[^\s)]+/g) || [])]; links.innerHTML = us.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//, '').slice(0, 48))}</a>`).join(''); }
+  pintarLinks();
   await pintarImagenesFicha(id);
   pintarTiempoFicha(id);
   acomodar();
@@ -2639,8 +2647,7 @@ async function abrirFicha(id, ancla, { convertir = false } = {}) {
     await cargar(); await render(); pintarTiempoFicha(id);
   });
   if (convertir) return;
-  ta.focus({ preventScroll: true });
-  ta.setSelectionRange(ta.value.length, ta.value.length);
+  notas.enfocar();
 }
 // Filas de la ficha (objetivo, fecha y hora, vence, desde, límite, regla) y sus acciones. Devuelve la función que las repinta.
 function camposFicha(el, id, fija, convertir) {
