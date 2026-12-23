@@ -501,7 +501,7 @@ let servidorAvisa = false;
 let errorServidor = '';
 async function anotarAvisos() {
   try {
-    const reg = await navigator.serviceWorker?.getRegistration();
+    const reg = (await navigator.serviceWorker?.getRegistration()) && (await navigator.serviceWorker.ready); // anotarse pide que ya esté activo
     if (!reg?.pushManager) throw new Error('Este navegador no recibe avisos con la app cerrada');
     if (avisos.activo && puedeAvisar()) await sync.anotarCelular(reg, avisos);
     else await sync.borrarCelular(reg);

@@ -31,6 +31,12 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
+// Aviso que manda el servidor, también con la app cerrada.
+self.addEventListener('push', (event) => {
+  const m = event.data?.json() || {};
+  event.waitUntil(self.registration.showNotification(m.titulo || 'HOY', { body: m.cuerpo || '', tag: m.tag, icon: './icon.svg', vibrate: [200, 100, 200], data: { url: './movil.html' } }));
+});
+
 // Al tocar un aviso se vuelve a la app (o se abre, si estaba cerrada).
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
