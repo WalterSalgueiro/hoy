@@ -30,3 +30,15 @@ self.addEventListener('fetch', (event) => {
       .catch(() => caches.match(req).then((r) => r || caches.match('./index.html')))
   );
 });
+
+// Al tocar un aviso se vuelve a la app (o se abre, si estaba cerrada).
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || './movil.html', self.registration.scope).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
+      const abierta = cs.find((c) => c.url.startsWith(url));
+      return abierta ? abierta.focus() : self.clients.openWindow(url);
+    })
+  );
+});

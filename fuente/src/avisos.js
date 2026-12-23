@@ -1,0 +1,44 @@
+// Avisos del celular: qué está por empezar hoy y con cuánta antelación se avisa.
+// Vale para todo lo que tiene hora de inicio: citas e informaciones, tareas con reserva y rutinas (también las de solo horario).
+import * as A from './agenda.js';
+import * as E from './eventos.js';
+
+export const TIPOS = [['cita', 'Citas e informaciones'], ['tarea', 'Tareas con horario'], ['rutina', 'Rutinas']];
+export const ANTELACIONES = [[-1, 'No avisar'], [0, 'Al empezar'], [5, '5 min antes'], [10, '10 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 h antes'], [120, '2 h antes']];
+export const POR_DEFECTO = { activo: false, cita: 30, tarea: 10, rutina: 10 };
+const GRACIA = 5 * 60000; // con "Al empezar", el aviso vale hasta 5′ después del inicio
+
+const aMs = (iso, hhmm) => new Date(`${iso}T${hhmm}:00`).getTime();
+
+// Todo lo de ese día con hora de inicio que sigue pendiente.
+export function conHorario(tareas, iso) {
+  const item = (tipo, id, t, ini, fin) => ({ tipo, id, titulo: t.titulo, hora: ini, fin: fin || null, ini: aMs(iso, ini), clave: `${id}|${iso}|${ini}` });
+  return [
+    ...tareas.filter((t) => t.estado === 'activa' && E.esEvento(t) && t.fecha === iso && t.inicio).map((t) => item('cita', t.id, t, t.inicio, t.fin)),
+    ...tareas.filter((t) => t.estado === 'activa' && !E.esEvento(t) && t.compromiso === iso && t.hora).map((t) => item('tarea', t.id, t, t.hora, t.horaFin)),
+    ...A.ocurrencias(tareas, iso).filter((o) => o.hora && !o.hecha).map((o) => item('rutina', o.id, o, o.hora, o.horaFin)),
+  ].sort((a, b) => a.ini - b.ini);
+}
+
+// Lo que hay que avisar ahora. `avisados`: claves que ya sonaron.
+export function pendientes(tareas, iso, config, avisados, ahora = Date.now()) {
+  if (!config.activo) return [];
+  return conHorario(tareas, iso).filter((x) => {
+    const min = config[x.tipo];
+    if (min < 0 || avisados.includes(x.clave)) return false;
+    return ahora >= x.ini - min * 60000 && ahora < x.ini + (min ? 0 : GRACIA);
+  });
+}
+
+export function texto(x, ahora = Date.now()) {
+  const falta = Math.ceil((x.ini - ahora) / 60000);
+  return {
+    titulo: x.titulo,
+    cuerpo: `${falta > 0 ? `Empieza en ${A.minCorto(falta)}` : 'Empieza ahora'} · ${x.hora}${x.fin ? `–${x.fin}` : ''}`,
+  };
+}
+export const resumen = (c) => {
+  if (!c.activo) return 'Avisos antes de empezar: desactivados';
+  const xs = TIPOS.map(([t]) => c[t]);
+  return xs.every((x) => x === xs[0]) ? `Avisos: ${ANTELACIONES.find(([m]) => m === xs[0])?.[1].toLowerCase()}` : 'Avisos antes de empezar: activados';
+};
