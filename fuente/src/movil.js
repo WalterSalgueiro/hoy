@@ -495,11 +495,25 @@ async function notificar(titulo, cuerpo, tag) {
   if (reg) await reg.showNotification(titulo, op);
   else new Notification(titulo, op);
 }
+// Con el celular anotado, los avisos los manda el servidor (también con la app cerrada). Si no se pudo anotar,
+// avisa la app mientras está abierta.
+let servidorAvisa = false;
+let errorServidor = '';
+async function anotarAvisos() {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (!reg?.pushManager) throw new Error('Este navegador no recibe avisos con la app cerrada');
+    if (avisos.activo && puedeAvisar()) await sync.anotarCelular(reg, avisos);
+    else await sync.borrarCelular(reg);
+    servidorAvisa = avisos.activo && puedeAvisar();
+    errorServidor = '';
+  } catch (e) { servidorAvisa = false; errorServidor = e.message === 'sesion' ? 'Conectá la app para recibirlos con la app cerrada' : e.message; }
+}
 function revisarHorarios() {
-  if (!avisos.activo || !puedeAvisar()) return;
+  if (!avisos.activo || !puedeAvisar() || servidorAvisa) return;
   const hoy = hoyISO();
-  const avisados = leerLocal('hoy-avisados', []).filter((k) => k.includes(`|${hoy}|`));
-  const toca = V.pendientes(datos.tareas, hoy, avisos, avisados);
+  const avisados = leerLocal('hoy-avisados', []).filter((k) => k.split('|')[1] >= hoy);
+  const toca = V.pendientes(datos.tareas, avisos, avisados);
   if (!toca.length) return;
   localStorage.setItem('hoy-avisados', JSON.stringify([...avisados, ...toca.map((x) => x.clave)]));
   toca.forEach((x) => { const { titulo, cuerpo } = V.texto(x); notificar(titulo, cuerpo, x.clave).catch(() => {}); });
@@ -511,7 +525,7 @@ function abrirAvisos() {
   el.id = 'hoja-avisos';
   el.className = 'hoja-fondo';
   document.body.appendChild(el);
-  const guardar = (cambios) => { avisos = { ...avisos, ...cambios }; localStorage.setItem('hoy-avisos', JSON.stringify(avisos)); render(); revisarHorarios(); };
+  const guardar = (cambios) => { avisos = { ...avisos, ...cambios }; localStorage.setItem('hoy-avisos', JSON.stringify(avisos)); render(); return anotarAvisos().then(() => { revisarHorarios(); if (el.isConnected) dibujar(); }); };
   const dibujar = () => {
     const bloqueado = 'Notification' in window && Notification.permission === 'denied';
     el.innerHTML = `<div class="hoja" role="dialog" aria-label="Avisos">
@@ -519,7 +533,7 @@ function abrirAvisos() {
       <label class="av-fila"><span>Avisarme en este celular</span><input type="checkbox" name="activo" ${avisos.activo ? 'checked' : ''} /></label>
       ${V.TIPOS.map(([t, txt]) => `<label class="av-fila ${avisos.activo ? '' : 'apagada'}"><span>${txt}</span><select name="${t}" ${avisos.activo ? '' : 'disabled'}>${V.ANTELACIONES.map(([m, x]) => `<option value="${m}" ${avisos[t] === m ? 'selected' : ''}>${x}</option>`).join('')}</select></label>`).join('')}
       ${bloqueado ? '<p class="hoja-ayuda av-mal">Las notificaciones de esta app están bloqueadas en el teléfono. Permitilas en los ajustes de la app y volvé a activar esto.</p>' : ''}
-      <p class="hoja-ayuda">Por ahora, los avisos llegan con la app abierta o usada hace pocos minutos.</p>
+      <p class="hoja-ayuda">${!avisos.activo ? 'Llegan aunque la app esté cerrada.' : servidorAvisa ? 'Listo: van a llegar aunque la app esté cerrada.' : errorServidor ? `Por ahora llegan solo con la app abierta. ${esc(errorServidor)}.` : 'Anotando este celular…'}</p>
       <div class="hoja-pie">${avisos.activo ? '<button type="button" data-probar>Probar</button>' : ''}<button type="button" class="primario" data-cerrar>Listo</button></div>
     </div>`;
   };
@@ -2060,6 +2074,7 @@ render();
 if (CLIENT_ID && !MODO_PRUEBA) {
   sync
     .preparar()
+    .then(() => { if (sync.conectado() && avisos.activo && !MODO_PRUEBA) anotarAvisos(); }) // el teléfono puede cambiar su dirección de avisos
     .then(() => (sync.conectado() ? sincronizar() : ((estado = 'conectar'), render())))
     .catch(() => { estado = 'error'; mensajeError = 'No se pudo conectar con la nube'; render(); });
 }

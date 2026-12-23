@@ -222,3 +222,25 @@ export async function escribirCrono(c) {
   revisar(error);
   return true;
 }
+
+// ---------- Avisos con la app cerrada ----------
+// Anota este celular (o actualiza su antelación) para que el servidor le mande los avisos.
+const claveBytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+export async function anotarCelular(reg, config) {
+  if (!sesion) throw new Error('sesion');
+  let sus = await reg.pushManager.getSubscription();
+  if (!sus) {
+    const r = await fetch(`${CONFIG.url}/functions/v1/avisos`);
+    if (!r.ok) throw new Error(`El servidor de avisos respondió ${r.status}`);
+    sus = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: claveBytes((await r.json()).clave) });
+  }
+  const { endpoint, keys } = sus.toJSON();
+  const { error } = await cliente.from('avisos_celulares').upsert({ endpoint, user_id: sesion.user.id, claves: keys, config, zona: Intl.DateTimeFormat().resolvedOptions().timeZone }, { onConflict: 'endpoint' });
+  revisar(error);
+}
+export async function borrarCelular(reg) {
+  const sus = await reg.pushManager.getSubscription();
+  if (!sus) return;
+  if (sesion) revisar((await cliente.from('avisos_celulares').delete().eq('endpoint', sus.endpoint)).error);
+  await sus.unsubscribe();
+}

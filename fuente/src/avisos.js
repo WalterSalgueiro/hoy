@@ -12,7 +12,7 @@ const aMs = (iso, hhmm) => new Date(`${iso}T${hhmm}:00`).getTime();
 
 // Todo lo de ese día con hora de inicio que sigue pendiente.
 export function conHorario(tareas, iso) {
-  const item = (tipo, id, t, ini, fin) => ({ tipo, id, titulo: t.titulo, hora: ini, fin: fin || null, ini: aMs(iso, ini), clave: `${id}|${iso}|${ini}` });
+  const item = (tipo, id, t, ini, fin) => ({ tipo, que: t.tipo === 'info' ? 'info' : tipo, id, titulo: t.titulo, hora: ini, fin: fin || null, ini: aMs(iso, ini), clave: `${id}|${iso}|${ini}` });
   return [
     ...tareas.filter((t) => t.estado === 'activa' && E.esEvento(t) && t.fecha === iso && t.inicio).map((t) => item('cita', t.id, t, t.inicio, t.fin)),
     ...tareas.filter((t) => t.estado === 'activa' && !E.esEvento(t) && t.compromiso === iso && t.hora).map((t) => item('tarea', t.id, t, t.hora, t.horaFin)),
@@ -20,20 +20,23 @@ export function conHorario(tareas, iso) {
   ].sort((a, b) => a.ini - b.ini);
 }
 
-// Lo que hay que avisar ahora. `avisados`: claves que ya sonaron.
-export function pendientes(tareas, iso, config, avisados, ahora = Date.now()) {
+const isoDe = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+// Lo que hay que avisar ahora, incluido lo que empieza pasada la medianoche. `avisados`: claves que ya sonaron.
+export function pendientes(tareas, config, avisados, ahora = Date.now()) {
   if (!config.activo) return [];
-  return conHorario(tareas, iso).filter((x) => {
+  return [isoDe(ahora), isoDe(ahora + 864e5)].flatMap((iso) => conHorario(tareas, iso)).filter((x) => {
     const min = config[x.tipo];
     if (min < 0 || avisados.includes(x.clave)) return false;
     return ahora >= x.ini - min * 60000 && ahora < x.ini + (min ? 0 : GRACIA);
   });
 }
 
+const NOMBRE = { cita: 'Cita', info: 'Información', tarea: 'Tarea', rutina: 'Rutina' };
 export function texto(x, ahora = Date.now()) {
   const falta = Math.ceil((x.ini - ahora) / 60000);
   return {
-    titulo: x.titulo,
+    titulo: `${NOMBRE[x.que || x.tipo]}: ${x.titulo}`,
     cuerpo: `${falta > 0 ? `Empieza en ${A.minCorto(falta)}` : 'Empieza ahora'} · ${x.hora}${x.fin ? `–${x.fin}` : ''}`,
   };
 }
