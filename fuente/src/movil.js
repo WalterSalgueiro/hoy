@@ -2093,11 +2093,12 @@ document.addEventListener('pointercancel', soltarIdea);
 const vista = window.visualViewport;
 const medirVista = () => {
   const raiz = document.documentElement;
+  const zoom = Number(raiz.style.zoom) || 1; // la página agrandada (ancho.js) multiplica las medidas que se le ponen
   const teclado = vista.scale < 1.05 && window.innerHeight - vista.height > 120;
   raiz.classList.toggle('teclado', teclado);
   if (!teclado) return;
-  raiz.style.setProperty('--vista-arriba', `${Math.max(0, Math.round(vista.offsetTop))}px`);
-  raiz.style.setProperty('--vista-alto', `${Math.round(vista.height)}px`);
+  raiz.style.setProperty('--vista-arriba', `${Math.max(0, Math.round(vista.offsetTop / zoom))}px`);
+  raiz.style.setProperty('--vista-alto', `${Math.round(vista.height / zoom)}px`);
 };
 if (vista) { medirVista(); vista.addEventListener('resize', medirVista); vista.addEventListener('scroll', medirVista); }
 

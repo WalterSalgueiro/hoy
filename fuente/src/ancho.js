@@ -15,17 +15,31 @@ export const diagnostico = () => ({
   instalada: matchMedia('(display-mode: standalone)').matches,
 });
 
+let anchoCorregido = 0;
+// --zoom deja que el resto de la app descuente el agrandado donde el navegador mide sin él (altos de pantalla, teclado).
+function agrandar(valor) {
+  const html = document.documentElement;
+  html.style.zoom = valor;
+  if (valor) html.style.setProperty('--zoom', valor); else html.style.removeProperty('--zoom');
+}
+
 function corregir() {
   const html = document.documentElement;
-  html.style.zoom = '';
+  agrandar('');
+  anchoCorregido = innerWidth;
   if (!demasiadoAncho()) return;
   const meta = document.querySelector('meta[name="viewport"]');
   meta?.setAttribute('content', `width=${anchoPantalla()}, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover`);
   requestAnimationFrame(() => setTimeout(() => {
-    if (demasiadoAncho()) html.style.zoom = String(Math.round((html.clientWidth / anchoPantalla()) * 100) / 100);
+    if (demasiadoAncho()) agrandar(String(Math.round((html.clientWidth / anchoPantalla()) * 100) / 100));
+    anchoCorregido = innerWidth;
   }, 120));
 }
 
 corregir();
-addEventListener('resize', () => { clearTimeout(corregir.t); corregir.t = setTimeout(corregir, 200); });
+// El teclado solo cambia el alto: ahí no se toca nada, porque sacar y volver a poner el agrandado hace saltar la pantalla.
+addEventListener('resize', () => {
+  clearTimeout(corregir.t);
+  corregir.t = setTimeout(() => { if (Math.abs(innerWidth - anchoCorregido) > 8) corregir(); }, 200);
+});
 addEventListener('orientationchange', () => setTimeout(corregir, 300));

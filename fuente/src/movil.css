@@ -268,7 +268,7 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 .sf-movil span { color: #e0a800; } .sf-movil small { color: var(--suave); margin-left: auto; font-size: 0.75rem; }
 .horas-ag[hidden] { display: none; }
 .chip-nota { border: 0; background: transparent; padding: 2px; font-size: 0.9rem; }
-.notas-texto { white-space: pre-wrap; font-size: 0.95rem; line-height: 1.5; max-height: 55vh; overflow-y: auto; overflow-wrap: anywhere; }
+.notas-texto { white-space: pre-wrap; font-size: 0.95rem; line-height: 1.5; max-height: calc(55vh / var(--zoom, 1)); overflow-y: auto; overflow-wrap: anywhere; }
 .notas-texto a { color: var(--acento); }
 
 /* ---------- Arrastre animado ---------- */
@@ -312,7 +312,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .cab .modo-vista.on { color: var(--acento); border-color: var(--acento); background: color-mix(in srgb, var(--acento) 14%, transparent); }
 body.avanzada .lista > .tarea .texto, body.avanzada .lista > .tarea > .titulo { cursor: pointer; }
 
-.hoja-ficha { max-height: 90vh; max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain; gap: 8px; padding-top: 12px; }
+.hoja-ficha { max-height: calc(90vh / var(--zoom, 1)); max-height: calc(90dvh / var(--zoom, 1)); overflow-y: auto; overscroll-behavior: contain; gap: 8px; padding-top: 12px; }
 .fi-cab { display: flex; align-items: center; justify-content: space-between; }
 .fi-tipo { font-size: 0.74rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--suave); }
 .fi-cerrar { width: 34px; height: 34px; border-radius: 50%; border: none; background: color-mix(in srgb, var(--texto) 8%, transparent); color: inherit; font-size: 1.3rem; line-height: 1; }
@@ -348,7 +348,7 @@ body.avanzada .lista > .tarea .texto, body.avanzada .lista > .tarea > .titulo { 
 .fi-sel-cab { display: flex; gap: 8px; align-items: center; }
 .fi-sel-cab .hoja-input { flex: 1; }
 .fi-volver { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--borde); background: transparent; color: inherit; font-size: 1.3rem; }
-.fi-sel-lista { display: flex; flex-direction: column; max-height: 55vh; overflow-y: auto; border: 1px solid var(--borde); border-radius: 12px; }
+.fi-sel-lista { display: flex; flex-direction: column; max-height: calc(55vh / var(--zoom, 1)); overflow-y: auto; border: 1px solid var(--borde); border-radius: 12px; }
 .fi-op { padding: 12px 14px; border: none; border-bottom: 1px solid var(--borde); background: transparent; color: inherit; font: inherit; font-size: 0.9rem; text-align: left; }
 .fi-op.on { color: var(--acento); font-weight: 700; }
 .fi-op[hidden] { display: none; }
@@ -557,7 +557,7 @@ button.cuenta.demas { color: #f0b45a !important; border-color: #f0b45a !importan
 .chip-nota { white-space: nowrap; color: var(--suave); }
 .fi-notas.con-lista { min-height: 44px; }
 .hoja-ficha .nl-item:not(.hecho):not(:focus-within) .nl-x { display: none; }
-#hoja-notas .hoja { max-height: 88vh; max-height: 88dvh; }
+#hoja-notas .hoja { max-height: calc(88vh / var(--zoom, 1)); max-height: calc(88dvh / var(--zoom, 1)); }
 #hoja-notas .hoja-lista { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 #hoja-notas .hoja-lista > * { flex-shrink: 0; }
 #hoja-notas .notas-texto { max-height: none; }

@@ -8,7 +8,7 @@ import{M as $a,a as Os,f as La,b as Ru,c as Bu,t as Fi,l as os,d as qu,e as Pa,g
     ${Zu('<button type="button" data-a="recopiarPrueba">Volver a copiar mis datos</button>')}
     <header class="top">
       <div class="barra-sup">
-        <h1>Tareas y objetivos <span class="version" title="Versión (año_mes_día_hora_minuto)">v2026_12_23_19_55</span></h1>
+        <h1>Tareas y objetivos <span class="version" title="Versión (año_mes_día_hora_minuto)">v2026_12_23_20_04</span></h1>
         ${v.vista==="inicio"?`<div class="herramientas">
               <label class="buscador">${V.buscar}<input id="busqueda" type="search" placeholder="Buscar" value="${T(v.busqueda)}" aria-label="Buscar" /></label>
               ${dc()}
