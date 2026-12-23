@@ -615,3 +615,7 @@ body.con-crono.con-pestanas .aviso-movil { bottom: calc(var(--alto-crono, 130px)
 .av-fila input { width: 24px; height: 24px; accent-color: var(--acento); }
 .av-fila select { font: inherit; font-size: 0.88rem; color: inherit; background: var(--fondo); border: 1px solid var(--borde); border-radius: 10px; padding: 9px 10px; }
 .av-mal { color: #f0b45a; }
+
+.cab-volver { min-width: 40px; min-height: 40px; margin-left: -8px; padding: 0; border: 0; background: transparent; color: var(--texto); font-size: 1.7rem; line-height: 1; }
+.fila-avisos + .fila-avisos { margin-top: 10px; }
+#hoja-notas .hoja { overflow-y: auto; }

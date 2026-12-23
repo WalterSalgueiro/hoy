@@ -54,7 +54,7 @@ export function montarNotas(caja, { leerNotas, escribir, puedeCompletar = () => 
       <div class="nl-completa" role="status" hidden><span>Lista completa. ¿Completar la tarea?</span><button type="button" data-nl="no">Ahora no</button><button type="button" class="primario" data-nl="si">Completar</button></div>
       <ul class="nl-items nl-hechos"></ul>
     </div>
-    <div class="nl-pie">${tocar ? '' : '<button type="button" data-nl="lista" title="Agrega ítems con casilla. También podés empezar una línea con “-”.">☑ Lista</button>'}<button type="button" data-nl="destildar" hidden>Destildar todo</button></div>`;
+    <div class="nl-pie">${tocar ? '' : '<button type="button" data-nl="lista" title="Agrega ítems con casilla. También podés empezar una línea con “-”.">☑ Casillas</button>'}<button type="button" data-nl="destildar" hidden>Destildar todo</button></div>`;
   const $ = (s) => caja.querySelector(s);
   const ta = $('.fi-notas'), campo = $('.nl-campo'), pend = $('.nl-pend'), hechos = $('.nl-hechos');
 

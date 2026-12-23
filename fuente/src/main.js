@@ -4,6 +4,7 @@ import * as db from './db.js';
 import * as L from './logic.js';
 import Sortable from 'sortablejs';
 import * as N from './lista.js';
+import * as Ls from './listas.js';
 import * as sync from './sync.js';
 import * as E from './eventos.js';
 import * as A from './agenda.js';
@@ -112,9 +113,11 @@ async function render() {
   // Conservar lo que se estaba escribiendo en los campos de ingreso.
   const previos = ['captura', 'ingreso', 'ingreso-hoy', 'ingreso-objetivo'].map((id) => ({ id, valor: document.getElementById(id)?.value || '' }));
   const enfocado = document.activeElement?.id || null;
+  const focoListas = seccionListas.foco();
   const scroll = window.scrollY;
   document.getElementById('sug-frec')?.remove();
   app.innerHTML = layout();
+  seccionListas.poner(document.getElementById('hueco-listas'), focoListas);
   marcarSeleccion();
   for (const p of previos) {
     const el = document.getElementById(p.id);
@@ -137,6 +140,24 @@ async function render() {
   firmaDiaVista = firmaDia();
   document.getElementById('selector-desde')?._refrescar?.();
 }
+
+// ---------- Listas ----------
+const apiListas = {
+  tareas: () => datos.tareas,
+  hoy: () => L.hoyISO(),
+  guardar: async (cambios, { que, aviso: texto }) => {
+    await registrar(que);
+    await db.guardarVarias(cambios);
+    await render();
+    if (texto) avisoDeshacer(texto);
+  },
+  crear: async (registro, { que }) => { await registrar(que); await db.crearRegistro(registro); await render(); },
+  borrar: async (l) => { await registrar(`borrar la lista "${l.titulo}"`); await db.descartarTarea(l.id); await render(); avisoDeshacer(`Lista borrada: ${l.titulo}. Está en la Papelera`); },
+};
+const seccionListas = Ls.crearSeccion(apiListas);
+// Pastilla de notas y listas de una tarjeta.
+const etiquetaListas = (t) => Ls.etiqueta(t, datos.tareas, L.hoyISO());
+const resumenListas = (t) => Ls.resumen(t, datos.tareas, L.hoyISO());
 
 // ---------- Estructura general ----------
 
@@ -796,7 +817,7 @@ function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '', co
   const nueva = nuevaHoy(t) ? '<span class="chip-nueva" title="Se activó hoy">nueva hoy</span>' : '';
   const datosFila = `${fechas}
           ${conHora && t.limite && t.estado === 'activa' ? `<button type="button" class="chip-limite" data-a="menuLimite" data-id="${t.id}" title="Límite por día: ${A.minCorto(t.limite)} · tocá para cambiarlo">⏳ ${A.minCorto(t.limite)}</button>` : ''}
-          ${t.notas?.trim() ? `<button class="chip-dato" data-a="ficha" data-id="${t.id}" title="${esc(N.resumen(t.notas))}" aria-label="Ver notas">${N.avance(t.notas) ? N.etiqueta(t.notas) : `${ICONO.nota}<span>nota</span>`}</button>` : ''}
+          ${t.notas?.trim() || Ls.tiene(t) ? `<button class="chip-dato" data-a="ficha" data-id="${t.id}" title="${esc(resumenListas(t))}" aria-label="Ver notas y listas">${etiquetaListas(t) || `${ICONO.nota}<span>nota</span>`}</button>` : ''}
           ${n ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes" aria-label="Ver ${n} imagen${n === 1 ? '' : 'es'}">${ICONO.imagen}${n}</button>` : ''}${nueva}`;
   return `<div class="item fila2 ${hoy ? 'comprometida' : ''} ${diferida(t) ? 'diferida' : ''} ${state.destello === t.id ? 'destello' : ''} ${clases}" data-drag-id="${t.id}" ${atributos}>
       <button class="caja" data-a="toggle" data-id="${t.id}" aria-label="Completar"></button>
@@ -954,7 +975,7 @@ function filaRutina(o) {
         <span class="f2-l1">
           <span class="ru-tit" title="${regla}">${ICONO.rutina}<span class="item-texto" data-ficha="${o.rutinaId}">${esc(o.titulo)}</span>${o.cambiada ? `<span class="ru-cambiada" title="Hora cambiada solo este día${r?.hora ? ` (la de siempre: ${r.hora})` : ''}">${o.fecha === L.hoyISO() ? 'solo hoy' : 'solo ese día'}</span>` : ''}</span>
         </span>
-        <span class="f2-l2"><span class="f2-izq">${ch || '<span class="chip-suelta">suelta</span>'}</span></span>
+        <span class="f2-l2"><span class="f2-izq">${ch || '<span class="chip-suelta">suelta</span>'}${r && Ls.tiene(r) ? `<button class="chip-dato" data-a="ficha" data-id="${r.id}" title="${esc(resumenListas(r))}" aria-label="Ver listas">${etiquetaListas(r)}</button>` : ''}</span></span>
       </span>
       <span class="f2-der">${marcaChoque(o.id)}<span class="f2-pila">${acciones}<span class="f2-cuenta">${pastillaHora(o)}</span></span>${o.fecha === L.hoyISO() ? '<span class="lugar-crono" aria-hidden="true"></span>' : ''}</span>
       ${asa}
@@ -1503,7 +1524,7 @@ function itemCompacto(t, { check = true } = {}) {
   return `<div class="item ${hecha ? 'hecha' : ''} ${state.destello === t.id ? 'destello' : ''}" data-drag-id="${t.id}">
       ${check ? `<button class="caja ${hecha ? 'marcada' : ''}" data-a="toggle" data-id="${t.id}" aria-label="${hecha ? 'Marcar como pendiente' : 'Completar'}">${hecha ? ICONO.check : ''}</button>` : ''}
       ${titulo(t, 'item-texto')}
-      ${t.notas?.trim() ? `<button class="chip-nota" data-a="ficha" data-id="${t.id}" title="${esc(N.resumen(t.notas))}" aria-label="Ver notas">${N.etiqueta(t.notas) || '📝'}</button>` : ''}
+      ${t.notas?.trim() || Ls.tiene(t) ? `<button class="chip-nota" data-a="ficha" data-id="${t.id}" title="${esc(resumenListas(t))}" aria-label="Ver notas y listas">${etiquetaListas(t) || '📝'}</button>` : ''}
       ${datos.imagenes?.[t.id] ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" title="Ver imágenes">${ICONO.imagen}${datos.imagenes[t.id]}</button>` : ''}
       ${t.estado === 'sin_clasificar' ? extrasIdea(t) : `<span class="acciones-item">${botonesEdicion(t, false)}</span>`}
       ${hecha ? '' : asa}
@@ -2566,6 +2587,7 @@ async function abrirFicha(id, ancla, { convertir = false } = {}) {
     <div class="fi-filas"></div>
     <div class="fi-caja-notas"></div>
     <div class="fi-links"></div>
+    ${E.esEvento(t) ? '' : '<div class="fi-listas"></div>'}
     <div class="fi-imgs"></div>
     <div class="fi-acc"></div>
     ${E.esEvento(t) ? '' : '<div class="fi-tiempo"></div>'}
@@ -2577,6 +2599,9 @@ async function abrirFicha(id, ancla, { convertir = false } = {}) {
   document.body.appendChild(el);
   let registrado = false;
   const hoyDe = () => (porId(id)?.estado === 'rutina' ? A.ocurrencias(datos.tareas, L.hoyISO()).find((o) => o.id === `r:${id}:${L.hoyISO()}` && !o.hecha && !o.grupo) : null);
+  // Se ofrece completar cuando no queda nada sin tildar, ni en las notas ni en las listas: cada una revisa lo suyo y acá se mira lo de las listas.
+  const puedeCompletar = () => { const x = porId(id); return !!x && !Ls.quedaEnListas(x, datos.tareas, L.hoyISO()) && (!!hoyDe() || (x.estado === 'activa' && !E.esEvento(x) && !esObjetivo(x, L.indexar(datos.tareas)))); };
+  const alCompletar = () => { const o = hoyDe(); cerrarSelectorDesde(); return acciones.toggle({ id: o ? o.id : id }); };
   const notas = N.montarNotas(el.querySelector('.fi-caja-notas'), {
     placeholder: 'Notas… (podés pegar texto o imágenes con Ctrl+V)',
     leerNotas: () => porId(id)?.notas || '',
@@ -2589,9 +2614,11 @@ async function abrirFicha(id, ancla, { convertir = false } = {}) {
       programarSubida();
       pintarLinks();
     },
-    puedeCompletar: () => { const x = porId(id); return !!hoyDe() || (x?.estado === 'activa' && !E.esEvento(x) && !esObjetivo(x, L.indexar(datos.tareas))); },
-    alCompletar: () => { const o = hoyDe(); cerrarSelectorDesde(); return acciones.toggle({ id: o ? o.id : id }); },
+    puedeCompletar,
+    alCompletar,
   });
+  const cajaListas = el.querySelector('.fi-listas');
+  const listas = cajaListas && Ls.montarEnTarea(cajaListas, id, apiListas, { puedeCompletar, alCompletar });
   el._alCerrar = notas.cerrar;
   const campos = camposFicha(el, id, fija, convertir);
   const acomodar = () => {
@@ -2606,6 +2633,7 @@ async function abrirFicha(id, ancla, { convertir = false } = {}) {
     if (!x || P.fuera(x)) return cerrarSelectorDesde();
     if (document.activeElement !== tit) tit.value = x.titulo;
     notas.refrescar();
+    listas?.refrescar();
     pintarLinks();
     campos();
   };
@@ -3599,11 +3627,12 @@ function vistaInicio() {
             <button role="tab" class="pestana ${state.vistaObj === 'objetivos' ? 'on' : ''}" data-a="vistaObj" data-v="objetivos" aria-selected="${state.vistaObj === 'objetivos'}">Objetivos</button>
             <button role="tab" class="pestana ${state.vistaObj === 'tareas' ? 'on' : ''}" data-a="vistaObj" data-v="tareas" aria-selected="${state.vistaObj === 'tareas'}">Tareas</button>
             <button role="tab" class="pestana ${state.vistaObj === 'rutinas' ? 'on' : ''}" data-a="vistaObj" data-v="rutinas" aria-selected="${state.vistaObj === 'rutinas'}">Rutinas</button>
+            <button role="tab" class="pestana ${state.vistaObj === 'listas' ? 'on' : ''}" data-a="vistaObj" data-v="listas" aria-selected="${state.vistaObj === 'listas'}">Listas</button>
           </div>
           ${state.vistaObj === 'rutinas' ? `<button type="button" class="boton-panorama ru-ampliar" data-a="abrirRutinas" title="Ver ampliado" aria-label="Ver rutinas ampliado">${ICONO_AMPLIAR}</button>` : ''}
           ${state.vistaObj === 'tareas' ? `<button class="juntar" data-a="juntar" title="Deja seguidas las tareas de un mismo objetivo, respetando el orden en que aparecen">${ICONO.objetivo}Juntar por objetivo</button>` : ''}
         </div>
-        ${state.vistaObj === 'rutinas' ? columnaRutinas(idx, coincide) : state.vistaObj === 'tareas' ? `${filtroActivo()
+        ${state.vistaObj === 'listas' ? '<div id="hueco-listas"></div>' : state.vistaObj === 'rutinas' ? columnaRutinas(idx, coincide) : state.vistaObj === 'tareas' ? `${filtroActivo()
           ? campoColumna('ingreso-objetivo', 'enObjetivo', `Nueva tarea en ${esc(filtroActivo().titulo)}…`, filtroActivo().id)
           : campoColumna('ingreso-objetivo', 'suelta', 'Nueva tarea…')}${vistaTareas(idx, coincide)}` : `
         ${campoColumna('ingreso-objetivo', 'objetivo', state.tipoNuevo === 'ambito' ? 'Nuevo ámbito (Hogar, Salud, Trabajo…)…' : 'Nuevo objetivo…')}

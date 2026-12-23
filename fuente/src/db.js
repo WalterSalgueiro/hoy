@@ -106,6 +106,9 @@ export function guardarOrden(ids, campo = 'orden') {
   return db.transaction('rw', db.tareas, () => Promise.all(ids.map((id, i) => db.tareas.update(id, { [campo]: i, actualizada: ahora }))));
 }
 
+// Guarda un registro ya armado (una lista).
+export const crearRegistro = (r) => db.tareas.add(r);
+
 // Eliminar = descartar: va a la Papelera (se puede deshacer o recuperar). extra: ver alDescartar.
 export function descartarVarias(ids, extra) {
   const ahora = Date.now();

@@ -1,0 +1,65 @@
+/* Módulo Listas: sección (.ls) y listas dentro de una ficha (.le). En el celular, dentro de .ls-cel, todo es más grande. */
+.ls, .le { display: flex; flex-direction: column; gap: 10px; }
+.ls [hidden] { display: none; }
+.ls button, .le button { font: inherit; cursor: pointer; }
+.ls-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ls .ls-chip, .le .ls-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: 1px solid var(--borde); border-radius: 999px; background: transparent; color: inherit; font-size: 0.84rem; }
+.ls .ls-chip.on, .le .ls-chip.on { background: var(--acento-claro); border-color: var(--acento); }
+.ls .ls-mas { border-style: dashed; color: var(--suave); }
+.ls-num { font-size: 0.74rem; font-weight: 700; color: #d99a2b; }
+.ls-nota { margin: 0; font-size: 0.82rem; line-height: 1.45; color: var(--suave); }
+.ls-nota b { color: var(--texto); }
+.ls-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ls-cab > .ls-nota { flex: 1 1 200px; }
+.ls-acc { display: flex; gap: 6px; margin-left: auto; }
+.ls-acc button, .ls form button, .le-modos button, .le-pie button, .le .le-mas { padding: 5px 12px; border: 1px solid var(--borde); border-radius: 8px; background: transparent; color: inherit; font-size: 0.82rem; }
+.ls .primario, .le .primario { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; }
+.ls .primario:disabled, .le .primario:disabled { opacity: 0.45; cursor: default; }
+.ls .peligro { color: var(--alerta); border-color: color-mix(in srgb, var(--alerta) 45%, transparent); }
+.ls form { display: flex; gap: 8px; }
+.ls form input, .ls-titulo { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--borde); border-radius: 9px; background: var(--fondo); color: var(--texto); font: inherit; font-size: 0.9rem; }
+.ls-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ls-item { display: flex; align-items: center; gap: 4px; min-height: 34px; border-radius: 8px; background: var(--panel); }
+.ls-item:hover { background: color-mix(in srgb, var(--suave) 12%, var(--panel)); }
+.ls-item.falta { background: color-mix(in srgb, #d99a2b 16%, var(--panel)); }
+.ls .ls-txt { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 10px; padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--suave); font: inherit; font-size: 0.9rem; text-align: left; }
+.ls .ls-txt span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ls .falta .ls-txt { color: var(--texto); font-weight: 600; }
+.ls input.ls-txt { color: var(--texto); border: 1px solid var(--borde); background: var(--fondo); }
+.ls-pf { flex: none; padding: 1px 9px; border: 1px solid color-mix(in srgb, #d99a2b 55%, transparent); border-radius: 999px; font-style: normal; font-size: 0.72rem; font-weight: 600; color: #d99a2b; }
+.ls .ls-x { flex: none; width: 30px; height: 30px; padding: 0; border: 0; background: transparent; color: var(--suave); font-size: 1.15rem; line-height: 1; }
+.ls-asa { flex: none; display: grid; place-items: center; width: 26px; align-self: stretch; color: var(--suave); font-size: 0.85rem; letter-spacing: -0.45em; text-indent: -0.45em; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ls-hueco { opacity: 0.35; }
+.ls button:focus-visible, .le button:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+
+.le { margin-top: 8px; }
+.le-lista { display: flex; flex-direction: column; }
+.le-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.le-cab b { font-size: 0.84rem; }
+.le-cab small { flex: 1; font-size: 0.74rem; color: var(--suave); }
+.le .le-cab button { padding: 3px 4px; border: 0; background: transparent; color: var(--suave); font-size: 0.78rem; }
+.le .le-cab button:hover { color: var(--texto); text-decoration: underline; }
+.le .le-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 2px 0; border: 0; background: transparent; color: inherit; font-size: 0.88rem; text-align: left; }
+.le-item i { flex: none; display: grid; place-items: center; width: 20px; height: 20px; box-sizing: border-box; border: 1.5px solid var(--suave); border-radius: 6px; font-style: normal; font-size: 0.75rem; line-height: 1; color: #fff; }
+.le-item span { min-width: 0; overflow-wrap: anywhere; }
+.le-item.ok { color: var(--suave); }
+.le-item.ok span { text-decoration: line-through; }
+.le-item.ok i { background: var(--verde); border-color: var(--verde); }
+.le .le-mas { align-self: flex-start; }
+.le-panel { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--borde); border-radius: 12px; background: var(--fondo); }
+.le-modos { display: flex; flex-wrap: wrap; gap: 6px; }
+.le-modos button.on { background: var(--acento-claro); border-color: var(--acento); }
+.le-pie { display: flex; justify-content: flex-end; gap: 8px; }
+
+.ls-cel .ls-chip { min-height: 42px; padding: 0 15px; font-size: 0.92rem; }
+.ls-cel .ls-nota { font-size: 0.86rem; }
+.ls-cel .ls-acc button, .ls-cel .le-modos button, .ls-cel .le-pie button, .ls-cel .le .le-mas { min-height: 42px; padding: 0 15px; font-size: 0.88rem; }
+.ls-cel .ls form input, .ls-cel .ls form button, .ls-cel .ls-titulo { min-height: 46px; box-sizing: border-box; font-size: 1rem; }
+.ls-cel .ls-item { min-height: 48px; }
+.ls-cel .ls .ls-txt { font-size: 1rem; min-height: 44px; }
+.ls-cel .ls .ls-x { width: 44px; height: 44px; font-size: 1.4rem; }
+.ls-cel .ls-asa { width: 40px; font-size: 1rem; }
+.ls-cel .le .le-item { min-height: 42px; gap: 12px; font-size: 1rem; }
+.ls-cel .le-item i { width: 26px; height: 26px; }
+.ls-cel .le-cab b { font-size: 0.95rem; }
+.ls-cel .le .le-cab button { min-height: 40px; padding: 0 8px; font-size: 0.84rem; }

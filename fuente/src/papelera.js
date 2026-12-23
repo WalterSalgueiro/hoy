@@ -30,6 +30,7 @@ export function estadoAntes(t) {
   if (t.estadoPrevio) return t.estadoPrevio;
   if (esEvento(t)) return 'activa';
   if (t.regla) return 'rutina';
+  if (t.items) return 'lista';
   if (t.usos !== undefined && !t.completada) return 'frecuente';
   if (t.completada) return 'completada';
   return !t.padreId && !t.objetivo ? 'sin_clasificar' : 'activa';
@@ -51,6 +52,7 @@ function lugar(t, porId) {
 function tipo(t, estado, conAdentro) {
   if (t.tipo === 'cita') return 'cita';
   if (t.tipo === 'info') return 'información';
+  if (estado === 'lista') return 'lista';
   if (estado === 'rutina') return t.esGrupo ? 'grupo de rutinas' : 'rutina';
   if (estado === 'frecuente') return 'frecuente';
   if (estado === 'posible') return 'posible';
@@ -110,7 +112,7 @@ export function alRecuperar(f, tareas) {
   let texto;
   if (hay) {
     const donde = lugar(t, porId);
-    texto = estado === 'sin_clasificar' ? 'Volvió a A clasificar' : estado === 'algun_dia' ? 'Volvió a Algún día ☁' : estado === 'frecuente' ? 'Volvió al banco de frecuentes ★' : `Recuperada${donde ? `: volvió a ${donde}` : ''}`;
+    texto = estado === 'lista' ? 'Lista recuperada' : estado === 'sin_clasificar' ? 'Volvió a A clasificar' : estado === 'algun_dia' ? 'Volvió a Algún día ☁' : estado === 'frecuente' ? 'Volvió al banco de frecuentes ★' : `Recuperada${donde ? `: volvió a ${donde}` : ''}`;
   } else if (t.objetivo || f.adentro.length) { raiz.padreId = null; texto = 'Recuperado, en el primer nivel: el objetivo donde estaba ya no existe'; }
   else if (estado === 'completada' || estado === 'frecuente') { raiz.padreId = SUELTAS; texto = 'Recuperada en Sin ámbito: el objetivo donde estaba ya no existe'; }
   else { Object.assign(raiz, { estado: 'sin_clasificar', padreId: null, compromiso: null, hora: null, horaFin: null }); texto = 'Está en A clasificar: el lugar donde estaba ya no existe'; }
@@ -127,6 +129,7 @@ export function alEliminar(fs, tareas, ahora = Date.now()) {
 }
 
 export function preguntaEliminar(f) {
+  if (f.t.items) return { titulo: `¿Eliminar la lista “${f.t.titulo}” para siempre?`, texto: 'Se borra en todos tus dispositivos. No se puede deshacer. En las tareas queda lo que ya habías tildado.', boton: 'Eliminar' };
   const n = f.adentro.length;
   return { titulo: `¿Eliminar “${f.t.titulo}” para siempre?`, texto: `${n ? `Incluye ${n === 1 ? 'lo que tiene' : `las ${n} cosas que tiene`} adentro. ` : ''}Se borran las notas y las imágenes, en todos tus dispositivos. No se puede deshacer. El tiempo trabajado se conserva como “Tarea eliminada”.`, boton: 'Eliminar' };
 }

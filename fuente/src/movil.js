@@ -6,6 +6,7 @@ import { diagnostico } from './ancho.js'; // corrige la página si se arma más 
 import * as sync from './sync.js';
 import Sortable from 'sortablejs';
 import * as N from './lista.js';
+import * as Ls from './listas.js';
 import * as V from './avisos.js';
 import * as E from './eventos.js';
 import * as A from './agenda.js';
@@ -73,7 +74,8 @@ const colHora = (ini, fin) => (fin
   : `<b>${ini || '—'}</b><small>momento</small>`);
 const expandidas = new Set(); // títulos largos que se tocaron para verlos completos
 let avanzada = (() => { try { return localStorage.getItem('vistaMovil') === 'avanzada'; } catch { return false; } })();
-let pestana = (() => { try { return localStorage.getItem('pestanaMovil') || 'hoy'; } catch { return 'hoy'; } })(); // vista avanzada: hoy | bandeja
+let pestana = (() => { try { return localStorage.getItem('pestanaMovil') || 'hoy'; } catch { return 'hoy'; } })(); // vista avanzada: hoy | bandeja | listas
+let listasSimple = false; // vista simple: Listas se abre desde el botón de abajo y se vuelve con ‹
 let borradorIdea = '';
 let verHuecos = (() => { try { return localStorage.getItem('verHuecos') !== '0'; } catch { return true; } })();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -187,7 +189,7 @@ let ordenable = null;
 
 function render() {
   for (const h of ['hoja-ficha', 'hoja-notas']) document.getElementById(h)?._notas?.refrescar(); // lo que llegó de la compu
-  if (arrastrando) return; // se redibuja al soltar
+  if (arrastrando || seccionListas.arrastrando()) return; // se redibuja al soltar
   const l = listas();
   const { pendientes, hechas, camino } = l;
   // Vista simple: arriba de la línea de hora no van las rutinas (hechas o vencidas) ni los avances de tareas que siguen abiertas.
@@ -284,7 +286,7 @@ function render() {
     return `<li class="tarea ${hecha ? 'hecha con-hora' : ''} ${o.hora && !hecha ? 'con-hora' : ''} ${expandidas.has(o.id) ? 'expandida' : ''}${curso}" data-id="${o.id}">
         ${hecha ? colHecha(hecha) : bloqueHora(o)}
         <button class="caja ${hecha ? 'marcada' : ''}" data-a="tildarRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" aria-label="${hecha ? 'Marcar como no hecha' : 'Hecha'}">${hecha ? '✓' : ''}</button>
-        <div class="texto"><span class="titulo">${esc(o.titulo)} <span class="mini-rutina">🔁</span>${o.cambiada ? `<span class="ru-cambiada">${o.fecha === hoyISO() ? 'solo hoy' : 'solo ese día'}</span>` : ''}</span>${camino(o) ? `<span class="camino">${esc(camino(o))}</span>` : ''}</div>
+        <div class="texto"><span class="titulo">${esc(o.titulo)} <span class="mini-rutina">🔁</span>${o.cambiada ? `<span class="ru-cambiada">${o.fecha === hoyISO() ? 'solo hoy' : 'solo ese día'}</span>` : ''}</span>${camino(o) ? `<span class="camino">${esc(camino(o))}</span>` : ''}${tarea(o.rutinaId) && Ls.tiene(tarea(o.rutinaId)) ? `<span class="datos-fila"><button class="chip-nota" data-a="verNotas" data-id="${o.rutinaId}" aria-label="Ver listas">${etiquetaListas(tarea(o.rutinaId))}</button></span>` : ''}</div>
         ${hecha ? '' : marcaChoque(o.id) + pastillaHora(o) + masHora(o, o.id)}
         ${hecha ? '' : asaHtml}
       </li>`;
@@ -335,7 +337,7 @@ function render() {
     // Las pastillas van debajo del nombre, para no quitarle lugar. Con el cronómetro en marcha, el tiempo está en la ventanita.
     const datosFila = [
       hecha ? '' : marcaChoque(t.id),
-      t.notas?.trim() ? `<button class="chip-nota" data-a="verNotas" data-id="${t.id}" aria-label="Ver notas">${N.etiqueta(t.notas) || '📝'}</button>` : '',
+      t.notas?.trim() || Ls.tiene(t) ? `<button class="chip-nota" data-a="verNotas" data-id="${t.id}" aria-label="Ver notas y listas">${etiquetaListas(t) || '📝'}</button>` : '',
       fotos(t.id).length ? `<button class="chip-img" data-a="verImagenes" data-id="${t.id}" aria-label="Ver imágenes">${ICONO_IMG}${fotos(t.id).length}</button>` : '',
       hecha ? '' : masHora(t, t.id),
       !hecha && t.limite ? `<button type="button" class="chip-limite" data-a="limite" data-id="${t.id}" aria-label="Límite por día: ${A.minCorto(t.limite)}">⏳ ${A.minCorto(t.limite)}</button>` : '',
@@ -375,6 +377,9 @@ function render() {
   const hora = ultima ? new Date(ultima).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
   const estadoCorto = { inicial: '', conectar: 'Conectar', cargando: '', ok: hora, error: 'Sin conexión' }[estado];
   const enBandeja = avanzada && pestana === 'bandeja';
+  const enListas = avanzada ? pestana === 'listas' : listasSimple;
+  const enHoy = !enBandeja && !enListas;
+  const focoListas = seccionListas.foco();
   const ideas = datos.tareas.filter((t) => t.estado === 'sin_clasificar').sort((a, b) => (a.creada || 0) - (b.creada || 0));
   const focoIdea = document.activeElement?.classList.contains('idea-input');
   const cabHoy = `
@@ -391,37 +396,41 @@ function render() {
     <form class="nueva-idea" data-form="idea"><input class="idea-input hoja-input" name="idea" placeholder="Anotá una idea…" autocomplete="off" enterkeyhint="done" aria-label="Nueva idea" /><button type="submit" class="primario" aria-label="Agregar idea">+</button></form>
     ${ideas.length ? '<p class="pista-gestos">→ deslizá a la derecha para hoy · ← a la izquierda para descartar · tocá para clasificar</p>' : ''}
     <ul class="lista bandeja">${ideas.map((t) => { const an = D.antiguedad(t.creada); const sug = D.sugerirDestino(t.titulo, datos.tareas); return `<li class="tarea idea" data-id="${t.id}">
-        <div class="texto"><span class="titulo">${esc(t.titulo)}</span><span class="camino"><span class="idea-edad ${an.vieja ? 'vieja' : ''}">${an.texto}</span>${t.notas?.trim() ? ` · ${N.etiqueta(t.notas) || '📝 con notas'}` : ''}</span>${sug ? `<button type="button" class="chip-sugerido" data-a="aceptarSugerido" data-id="${t.id}" data-dest="${sug.id}">¿${esc(sug.camino.split(' › ').slice(-2).join(' › '))}?</button>` : ''}</div>
+        <div class="texto"><span class="titulo">${esc(t.titulo)}</span><span class="camino"><span class="idea-edad ${an.vieja ? 'vieja' : ''}">${an.texto}</span>${t.notas?.trim() || Ls.tiene(t) ? ` · ${etiquetaListas(t) || '📝 con notas'}` : ''}</span>${sug ? `<button type="button" class="chip-sugerido" data-a="aceptarSugerido" data-id="${t.id}" data-dest="${sug.id}">¿${esc(sug.camino.split(' › ').slice(-2).join(' › '))}?</button>` : ''}</div>
         <span class="idea-flecha" aria-hidden="true">›</span>
       </li>`; }).join('') || '<li class="vacio">No hay ideas por clasificar.<br>Anotá una arriba.</li>'}</ul>
     ${listasBandeja()}`;
   const barra = avanzada ? `<nav class="pestanas" aria-label="Secciones">
-      <button type="button" class="${enBandeja ? '' : 'on'}" data-a="pestana" data-p="hoy" aria-current="${!enBandeja}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span>Hoy</span></button>
+      <button type="button" class="${enHoy ? 'on' : ''}" data-a="pestana" data-p="hoy" aria-current="${enHoy}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span>Hoy</span></button>
       <button type="button" class="${enBandeja ? 'on' : ''}" data-a="pestana" data-p="bandeja" aria-current="${enBandeja}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg><span>A clasificar</span>${ideas.length ? `<b class="pest-num ${ideas.some((t) => D.antiguedad(t.creada).vieja) ? 'viejo' : ''}">${ideas.length}</b>` : ''}</button>
+      <button type="button" class="${enListas ? 'on' : ''}" data-a="pestana" data-p="listas" aria-current="${enListas}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17M11 6h10M11 12h10M11 18h10"/></svg><span>Listas</span></button>
     </nav>` : '';
   document.body.classList.toggle('con-pestanas', avanzada);
   app.innerHTML = `
     ${franjaPrueba()}
     <header class="cab">
-      <h1>${enBandeja ? 'A clasificar' : 'Hoy'}</h1>
-      ${enBandeja ? '' : `<span class="fecha">${fechaCorta()}</span>`}
-      ${enBandeja ? '<span class="cab-espacio"></span>' : cabHoy}
+      ${enListas && !avanzada ? '<button type="button" class="cab-volver" data-a="listas" aria-label="Volver a Hoy">‹</button>' : ''}
+      <h1>${enBandeja ? 'A clasificar' : enListas ? 'Listas' : 'Hoy'}</h1>
+      ${enHoy ? `<span class="fecha">${fechaCorta()}</span>` : ''}
+      ${enHoy ? cabHoy : '<span class="cab-espacio"></span>'}
       <button class="modo-vista ${avanzada ? 'on' : ''}" data-a="cambiarVista" aria-pressed="${avanzada}" aria-label="${avanzada ? 'Vista avanzada (tocá para la simple)' : 'Vista simple (tocá para la avanzada)'}" title="${avanzada ? 'Vista avanzada' : 'Vista simple'}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
       <button class="estado ${estado}" data-a="${conectadoAhora ? 'refrescar' : 'conectar'}" title="${esc(textoEstado)}" aria-label="${esc(textoEstado)}">
         <span class="punto"></span>${esc(estadoCorto)}
       </button>
     </header>
     ${cuerpo}
-    ${enBandeja ? cuerpoBandeja : cuerpoHoy}
-    ${enBandeja ? '' : `<button type="button" class="fila-avisos ${avisos.activo ? 'on' : ''}" data-a="avisos">🔔 ${esc(V.resumen(avisos))}</button>`}
+    ${enBandeja ? cuerpoBandeja : enListas ? '<div class="ls-cel"><div id="hueco-listas"></div></div>' : cuerpoHoy}
+    ${enHoy && !avanzada ? '<button type="button" class="fila-avisos" data-a="listas">☑ Listas</button>' : ''}
+    ${!enHoy ? '' : `<button type="button" class="fila-avisos ${avisos.activo ? 'on' : ''}" data-a="avisos">🔔 ${esc(V.resumen(avisos))}</button>`}
     <p class="version" data-a="diagnostico">v${__VERSION__}</p>
     ${barra}
   `;
+  seccionListas.poner(document.getElementById('hueco-listas'), focoListas);
   pintarBarra();
   const campoIdea = app.querySelector('.idea-input');
   if (campoIdea) { campoIdea.value = borradorIdea; if (focoIdea) campoIdea.focus(); }
   activarArrastre();
-  if (ubicarEnLinea && !enBandeja && datos.tareas.length) {
+  if (ubicarEnLinea && enHoy && datos.tareas.length) {
     const linea = app.querySelector('.linea-hora, .hora-sobre-bloque');
     if (linea) {
       ubicarEnLinea = false;
@@ -460,7 +469,7 @@ function pintarBarra() {
   const chips = [
     deHoy ? `<button type="button" data-a="enCurso" data-id="${t.id}">🕑 ${t.hora}${t.horaFin ? `–${t.horaFin}` : ''} ▾</button>` : '',
     rutina ? '' : `<button type="button" data-a="limite" data-id="${t.id}">⏳ ${t.limite ? `${A.minCorto(t.limite)} por día` : 'Límite'}</button>`,
-    t.notas?.trim() ? `<button type="button" data-a="verNotas" data-id="${t.id}">${N.etiqueta(t.notas) || '📝 Notas'}</button>` : '',
+    t.notas?.trim() || Ls.tiene(t) ? `<button type="button" data-a="verNotas" data-id="${t.id}">${etiquetaListas(t) || '📝 Notas'}</button>` : '',
   ].join('');
   barraCrono.classList.toggle('pausada', !corre);
   barraCrono.innerHTML = `
@@ -1021,16 +1030,39 @@ function abrirCuandoSigues(id) {
 }
 
 // ---------- Notas y listas ----------
+const apiListas = {
+  tareas: () => datos.tareas,
+  hoy: hoyISO,
+  guardar: (cambios, { aviso }) => {
+    const previos = new Map(cambios.map((c) => [c.id, tarea(c.id)]));
+    cambios.forEach(({ id, ...c }) => cambiar(id, c));
+    guardarYSubir();
+    if (aviso) avisoMovil(aviso, () => { datos.tareas = datos.tareas.map((t) => (previos.has(t.id) ? { ...previos.get(t.id), actualizada: Date.now() } : t)); guardarYSubir(); });
+  },
+  crear: (registro) => { datos.tareas = [...datos.tareas, registro]; guardarYSubir(); },
+  borrar: (l) => {
+    cambiar(l.id, P.alDescartar(l));
+    guardarYSubir();
+    avisoMovil(`Lista borrada: ${l.titulo}`, () => { cambiar(l.id, { estado: 'lista', estadoPrevio: undefined, descartadaA: undefined }); guardarYSubir(); });
+  },
+};
+const seccionListas = Ls.crearSeccion(apiListas);
+const etiquetaListas = (t) => Ls.etiqueta(t, datos.tareas, hoyISO());
 // Las notas de una tarea, con su lista. Al tildar el último ítem se ofrece completar la tarea (o la rutina de hoy).
-function notasDe(caja, id, { alTerminar, ...opciones }) {
+// Se ofrece completar cuando no queda nada sin tildar, ni en las notas ni en las listas: cada una revisa lo suyo y acá se mira lo de las listas.
+function notasDe(caja, id, { alTerminar, cajaListas = null, soloTildar = false, ...opciones }) {
   const hoyDe = () => (tarea(id)?.estado === 'rutina' ? A.ocurrencias(datos.tareas, hoyISO()).find((o) => o.id === `r:${id}:${hoyISO()}` && !o.hecha && !o.grupo) : null);
-  return N.montarNotas(caja, {
+  const puedeCompletar = () => { const t = tarea(id); return !!t && !Ls.quedaEnListas(t, datos.tareas, hoyISO()) && (!!hoyDe() || (t.estado === 'activa' && !E.esEvento(t) && !t.objetivo)); };
+  const alCompletar = () => { const o = hoyDe(); alTerminar(); if (o) acciones.tildarRutina({ id, dia: hoyISO() }); else acciones.tildar({ id }); };
+  const notas = caja && N.montarNotas(caja, {
     leerNotas: () => tarea(id)?.notas || '',
-    escribir: (notas) => { cambiar(id, { notas }); guardarYSubir(); },
-    puedeCompletar: () => { const t = tarea(id); return !!hoyDe() || (t?.estado === 'activa' && !E.esEvento(t) && !t.objetivo); },
-    alCompletar: () => { const o = hoyDe(); alTerminar(); if (o) acciones.tildarRutina({ id, dia: hoyISO() }); else acciones.tildar({ id }); },
+    escribir: (texto) => { cambiar(id, { notas: texto }); guardarYSubir(); },
+    puedeCompletar,
+    alCompletar,
     ...opciones,
   });
+  const listas = cajaListas && Ls.montarEnTarea(cajaListas, id, apiListas, { soloTildar, puedeCompletar, alCompletar });
+  return { refrescar: () => { notas?.refrescar(); listas?.refrescar(); }, cerrar: () => notas?.cerrar() };
 }
 // Desde la pastilla de la fila: tocar un ítem lo tilda. Para cambiar los textos, "Editar" abre la ficha.
 function verNotas(id) {
@@ -1043,13 +1075,14 @@ function verNotas(id) {
   el.className = 'hoja-fondo';
   el.innerHTML = `<div class="hoja">
       <p class="hoja-titulo"></p>
-      <div class="hoja-lista"></div>
+      ${t.notas?.trim() || !Ls.tiene(t) ? '<div class="hoja-lista"></div>' : ''}
+      ${Ls.tiene(t) ? '<div class="ls-cel"><div class="fi-listas"></div></div>' : ''}
       <div class="hoja-pie">${n ? `<button type="button" data-ver>Ver ${n} imagen${n === 1 ? '' : 'es'}</button>` : ''}<button type="button" data-editar>Editar</button><button type="button" class="primario" data-cerrar>Cerrar</button></div>
     </div>`;
   el.querySelector('.hoja-titulo').textContent = t.titulo;
   document.body.appendChild(el);
   const cerrar = () => { el._notas.cerrar(); el.remove(); };
-  el._notas = notasDe(el.querySelector('.hoja-lista'), id, { tocar: true, alTerminar: cerrar });
+  el._notas = notasDe(el.querySelector('.hoja-lista'), id, { tocar: true, alTerminar: cerrar, cajaListas: el.querySelector('.fi-listas'), soloTildar: true });
   el.addEventListener('click', (e) => {
     if (e.target === el || e.target.closest('[data-cerrar]')) cerrar();
     if (e.target.closest('[data-editar]')) { cerrar(); abrirFicha(id); }
@@ -1214,6 +1247,7 @@ const acciones = {
     }
   },
   refrescar: () => sincronizar(),
+  listas: () => { listasSimple = !listasSimple; render(); scrollTo(0, 0); },
   pestana: ({ p }) => {
     pestana = p;
     try { localStorage.setItem('pestanaMovil', p); } catch {}
@@ -1572,6 +1606,7 @@ function abrirFicha(idFila) {
         ${evento || rutina ? '' : tiempoFicha(id)}
         <p class="fi-sub">Notas</p>
         <div class="fi-caja-notas"></div>
+        ${evento ? '' : '<p class="fi-sub">Listas</p><div class="ls-cel"><div class="fi-listas"></div></div>'}
         ${evento ? '' : `<p class="fi-sub">Imágenes${fs.length ? ` · ${fs.length}` : ''}</p>
         <div class="fi-fotos">${fs.map((m) => `<figure class="fi-foto" data-foto="${m.id}"><span class="fi-espera"></span><button type="button" class="fi-quitar" data-quitar-foto="${m.id}" aria-label="Quitar imagen">×</button></figure>`).join('')}
           <label class="fi-sumar" title="Agregar desde la cámara o la galería">＋<small>Foto</small><input type="file" accept="image/*" multiple hidden data-sumar-foto /></label>
@@ -1588,7 +1623,7 @@ function abrirFicha(idFila) {
     const tit = el.querySelector('[name="titulo"]');
     if (tit) { tit.value = t.titulo; ajustarAlto(tit); }
     const cajaNotas = el.querySelector('.fi-caja-notas'); // no está mientras se elige el objetivo
-    el._notas = cajaNotas && notasDe(cajaNotas, id, { alTerminar: cerrar, placeholder: 'Anotá lo que haga falta (links, detalles, próximos pasos)…' });
+    el._notas = cajaNotas && notasDe(cajaNotas, id, { alTerminar: cerrar, cajaListas: el.querySelector('.fi-listas'), placeholder: 'Anotá lo que haga falta (links, detalles, próximos pasos)…' });
     fs.forEach(async (m) => {
       const fig = el.querySelector(`[data-foto="${m.id}"]`);
       try {
