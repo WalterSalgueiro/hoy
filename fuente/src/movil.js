@@ -55,7 +55,7 @@ function adoptarCrono(remoto) {
   if (timer && !mismo && remoto.tareaId) {
     // El otro dispositivo arrancó otra tarea sin saber de esta: se guarda el tramo de acá hasta que arrancó aquella.
     const fin = Math.min(Date.now(), remoto.inicio);
-    if (fin - timer.inicio >= 5000) datos.sesiones = sync.fusionar(datos.sesiones, [C.sesionDe(timer, fin, 'movil')]);
+    guardarTramo(timer, fin);
   }
   if (timer && !remoto.tareaId) enPausa = { tareaId: timer.tareaId, desde: Date.now(), sesion: C.idSesion(timer) }; // se paró desde la compu
   else if (remoto.tareaId) enPausa = null;
@@ -112,9 +112,10 @@ const minAhora = () => { const d = new Date(); return d.getHours() * 60 + d.getM
 const aMinHH = (x) => { const [a, b] = x.split(':').map(Number); return a * 60 + b; };
 function listas() {
   const hoy = hoyISO();
-  choques = A.superposiciones(A.franjasDelDia(datos.tareas, hoy, E.esEvento));
-  const porId = new Map(datos.tareas.map((t) => [t.id, t]));
-  const conHijas = new Set(datos.tareas.filter((t) => t.padreId && (t.estado === 'activa' || t.estado === 'completada')).map((t) => t.padreId));
+  const tareas = datos.tareas.map((t) => C.extender(t, timer)); // la que corre pasada su hora de fin, con el fin corrido
+  choques = A.superposiciones(A.franjasDelDia(tareas, hoy, E.esEvento));
+  const porId = new Map(tareas.map((t) => [t.id, t]));
+  const conHijas = new Set(tareas.filter((t) => t.padreId && (t.estado === 'activa' || t.estado === 'completada')).map((t) => t.padreId));
   const esObjetivo = (t) => t.objetivo || conHijas.has(t.id);
   const camino = (t) => {
     const partes = [];
@@ -122,9 +123,9 @@ function listas() {
     while (p) { if (!p.sistema) partes.unshift(p.titulo); p = p.padreId ? porId.get(p.padreId) : null; }
     return partes.length ? `◎ ${partes[0]}${partes.length > 1 ? ` › ${partes[partes.length - 1]}` : ''}` : ''; // las sueltas no llevan nada
   };
-  const comprometidas = datos.tareas.filter((t) => t.compromiso === hoy && !E.esEvento(t) && !esObjetivo(t) && (t.estado === 'activa' || t.estado === 'completada'));
-  const eventos = datos.tareas.filter((t) => t.estado === 'activa' && E.esEvento(t) && t.fecha === hoy);
-  const rutinas = A.ocurrencias(datos.tareas, hoy);
+  const comprometidas = tareas.filter((t) => t.compromiso === hoy && !E.esEvento(t) && !esObjetivo(t) && (t.estado === 'activa' || t.estado === 'completada'));
+  const eventos = tareas.filter((t) => t.estado === 'activa' && E.esEvento(t) && t.fecha === hoy);
+  const rutinas = A.ocurrencias(tareas, hoy);
   const orden = (t) => t.ordenHoy;
   const pendientes = [...comprometidas.filter((t) => t.estado === 'activa'), ...eventos, ...rutinas.filter((o) => !o.hecha)]
     .sort((a, b) => {
@@ -246,9 +247,9 @@ function render() {
   };
   const pastillaHora = (t) => {
     const e = t.hora && A.estadoHora(t);
-    if (e && e.texto && e.estado === 'curso' && !t.virtual) return `<button type="button" class="cuenta ahora toca" data-a="enCurso" data-id="${t.id}" data-cuenta-hora="${t.id}" aria-label="Extender o seguir más tarde"><span class="punto" aria-label="en curso"></span>${compacto(e.texto.replace(/^quedan /, ''))}</button>`;
+    if (e && e.texto && e.estado === 'curso' && !t.virtual) return `<button type="button" class="cuenta ahora toca" data-a="enCurso" data-id="${t.id}" data-cuenta-hora="${t.id}" aria-label="Extender o seguir más tarde"><span class="punto" aria-label="en curso"></span>${compacto(e.texto.replace(/^quedan /, 'termina en '))}</button>`;
     if (!avanzada && e?.estado !== 'curso' && t !== proximo) return '';
-    return e && e.texto ? `<span class="cuenta ${e.estado === 'curso' ? 'ahora' : e.estado}" data-cuenta-hora="${t.id}">${e.estado === 'curso' ? `<span class="punto" aria-label="en curso"></span>${compacto(e.texto.replace(/^quedan /, ''))}` : compacto(e.texto.replace('atrasada ', '+').replace(/^en /, ''))}</span>` : '';
+    return e && e.texto ? `<span class="cuenta ${e.estado === 'curso' ? 'ahora' : e.estado}" data-cuenta-hora="${t.id}">${e.estado === 'curso' ? `<span class="punto" aria-label="en curso"></span>${compacto(e.texto.replace(/^quedan /, 'termina en '))}` : compacto(e.texto.replace('atrasada ', '+').replace(/^en /, ''))}</span>` : '';
   };
   const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
   const colHecha = (x) => `<div class="hora-cita hora-hecha"><b>✓ ${hhmm(x.min)}</b></div>`;
@@ -462,7 +463,7 @@ function enBarra() {
   return t;
 }
 function pintarBarra() {
-  const t = enBarra();
+  const t = enBarra() && C.extender(enBarra(), timer);
   document.body.classList.toggle('con-crono', !!t);
   barraCrono.hidden = !t;
   if (!t) { barraCrono.innerHTML = ''; return; }
@@ -498,7 +499,7 @@ function tiempoBarra() {
   if (!t || !caja) return;
   const te = timer ? C.textoEtapa(timer) : null;
   caja.querySelector('b').textContent = duracion(tiempoHoy(t.id));
-  caja.querySelector('small').textContent = !timer ? 'en pausa · hoy' : te ? (te.pasado ? `${te.texto} de más` : `quedan ${te.texto}`) : 'trabajado hoy';
+  caja.querySelector('small').textContent = !timer ? 'en pausa · hoy' : te ? (te.pasado ? `${te.texto} de más` : `quedan ${te.texto}`) : C.sigue(timer) ? 'hoy · siguiendo' : 'trabajado hoy';
   caja.classList.toggle('pasado', !!te?.pasado);
 }
 
@@ -532,7 +533,9 @@ function revisarHorarios() {
   const toca = V.pendientes(datos.tareas, avisos, avisados);
   if (!toca.length) return;
   localStorage.setItem('hoy-avisados', JSON.stringify([...avisados, ...toca.map((x) => x.clave)]));
-  toca.forEach((x) => { const { titulo, cuerpo } = V.texto(x); notificar(titulo, cuerpo, x.clave).catch(() => {}); });
+  // Lo que pisa el cronómetro ya sale como advertencia en pantalla: un solo aviso.
+  const enPantalla = document.hidden ? [] : pisadosAhora().map((x) => x.clave);
+  toca.filter((x) => !enPantalla.includes(x.clave)).forEach((x) => { const { titulo, cuerpo } = V.texto(x); notificar(titulo, cuerpo, x.clave).catch(() => {}); });
 }
 setInterval(revisarHorarios, 15_000);
 function abrirAvisos() {
@@ -632,8 +635,9 @@ function horarioDe(id) {
     const hd = A.horaRutina(r, iso);
     return { tipo: 'rutina', id: rid, titulo: r.titulo, fecha: iso, ini: hd.hora, fin: hd.horaFin, cambiada: hd.cambiada, alcance: 'dia' };
   }
-  const t = datos.tareas.find((x) => x.id === id);
-  if (!t) return null;
+  const guardada = datos.tareas.find((x) => x.id === id);
+  if (!guardada) return null;
+  const t = C.extender(guardada, timer);
   if (E.esEvento(t)) return { tipo: t.tipo, id, titulo: t.titulo, fecha: t.fecha, ini: t.inicio || null, fin: t.fin || null };
   return { tipo: 'tarea', id, titulo: t.titulo, fecha: t.compromiso || null, ini: t.hora || null, fin: t.horaFin || null };
 }
@@ -881,20 +885,26 @@ function cambiar(id, cambios) {
   datos.tareas = datos.tareas.map((t) => (t.id === id ? { ...t, ...cambios, actualizada: Date.now() } : t));
 }
 
+// Guarda el tramo trabajado y, si se siguió después de la hora de fin, la deja fija en ese momento.
+function guardarTramo(c, fin) {
+  if (fin - c.inicio >= 5000) datos.sesiones = sync.fusionar(datos.sesiones, [C.sesionDe(c, fin, 'movil')]);
+  const horaFin = C.finAlParar(c, tarea(c.tareaId), fin);
+  if (horaFin) cambiar(c.tareaId, { horaFin });
+}
 // Arranca el cronómetro (o lo arranca "hacia atrás": empecé hace N minutos). Si había otro corriendo, se guarda su tramo.
 // minutos: lo elegido en "¿Cuánto esta vez?" (con límite). La etapa termina ahí, en el fin del bloque o en el límite del día.
 function iniciarTimer(id, inicio = Date.now(), { minutos = null } = {}) {
   const anterior = timer && timer.tareaId !== id ? tarea(timer.tareaId) : null;
   detenerTimer({ publicar: false });
   enPausa = null;
-  const t = tarea(id);
+  const t = tarea(id); // después de detener: puede haber quedado con otra hora de fin
   // Retomar dentro de los 10′: sigue el mismo tramo y la pausa queda registrada (no cuenta como trabajado).
   const previo = inicio >= Date.now() - 1000 ? C.tramoParaSeguir(id, datos.sesiones) : null;
   if (previo) {
     datos.sesiones = sync.fusionar(datos.sesiones, [{ ...previo, borrada: true, actualizada: Date.now() }]);
     timer = { tareaId: id, inicio: previo.inicio, pausas: [...(previo.pausas || []), { inicio: previo.fin, fin: Date.now() }] };
   } else timer = { tareaId: id, inicio };
-  Object.assign(timer, { etapaFin: C.etapaAlEmpezar(t, datos.sesiones, { minutos, c: timer }), aviso5: false, avisoFin: false, seguir: false });
+  Object.assign(timer, C.alEmpezar(t, datos.sesiones, { minutos, c: timer, previo }));
   publicarCrono(); render(); sincronizar();
   if (anterior) avisoMovil(`Pausé "${anterior.titulo}" y arranqué esta`, () => {}, 'OK');
 }
@@ -907,7 +917,7 @@ function tocarPlay(id) {
 // Pausar guarda el tramo y deja la tarea en la ventanita, para seguir desde ahí.
 function pausarTimer() {
   if (!timer) return;
-  enPausa = { tareaId: timer.tareaId, desde: Date.now(), sesion: C.idSesion(timer) };
+  enPausa = { tareaId: timer.tareaId, desde: Date.now(), sesion: C.idSesion(timer), horaFin: tarea(timer.tareaId)?.horaFin };
   detenerTimer();
   guardarLocal(); render(); sincronizar();
 }
@@ -923,13 +933,17 @@ function descartarCrono() {
   const poner = (s) => { datos.sesiones = sync.fusionar(datos.sesiones, [{ ...s, actualizada: Math.max(Date.now(), (datos.sesiones.find((x) => x.id === s.id)?.actualizada || 0) + 1) }]); };
   if (anterior) poner(anterior);
   else if (guardado) poner({ ...guardado, borrada: true });
+  // Al pausar pudo quedar corrida la hora de fin: vuelve a la de antes.
+  const corrida = !corria && pausa.horaFin && tarea(id)?.horaFin !== pausa.horaFin ? tarea(id).horaFin : null;
+  if (corrida) cambiar(id, { horaFin: pausa.horaFin });
   timer = null; enPausa = null;
   document.getElementById('hoja-corte')?.remove();
   if (corria) publicarCrono();
   guardarYSubir();
   avisoMovil(anterior ? 'Descartado: queda lo de antes de retomarla' : 'Tiempo descartado', () => {
+    if (corrida) cambiar(id, { horaFin: corrida });
     if (guardado) poner(guardado);
-    else if (corria && timer) poner(C.sesionDe(corria, ahora, 'movil')); // ya corre otra cosa: vuelve como tramo guardado
+    else if (corria && timer) guardarTramo(corria, ahora); // ya corre otra cosa: vuelve como tramo guardado
     else if (corria) {
       if (anterior) poner({ ...anterior, borrada: true });
       timer = { ...corria };
@@ -944,7 +958,7 @@ function revisarTimer() {
   if (!timer || Date.now() <= limiteTimer(timer)) return;
   const fin = limiteTimer(timer);
   const id = timer.tareaId;
-  datos.sesiones = sync.fusionar(datos.sesiones, [C.sesionDe(timer, fin, 'movil')]);
+  guardarTramo(timer, fin);
   timer = null;
   publicarCrono(); render(); sincronizar();
   const hh = new Date(fin);
@@ -953,9 +967,7 @@ function revisarTimer() {
 function detenerTimer({ publicar = true } = {}) {
   if (!timer) return;
   const fin = Date.now();
-  if (fin - timer.inicio >= 5000) {
-    datos.sesiones = sync.fusionar(datos.sesiones, [C.sesionDe(timer, fin, 'movil')]);
-  }
+  guardarTramo(timer, fin);
   timer = null;
   document.getElementById('hoja-corte')?.remove();
   if (publicar) publicarCrono();
@@ -963,11 +975,8 @@ function detenerTimer({ publicar = true } = {}) {
 // Si cambia el horario de la tarea que se está cronometrando, la etapa se acomoda al nuevo fin del bloque (sin pasar el límite).
 function reajustarEtapa(id) {
   if (!timer || timer.tareaId !== id) return;
-  const t = tarea(id);
-  const bloque = C.finBloque(t);
-  const tope = t?.limite ? Date.now() + Math.max(0, t.limite - C.trabajadoHoy(id, datos.sesiones, timer)) * 60000 : null;
-  const nuevo = bloque && tope ? Math.min(bloque, tope) : bloque || tope || timer.etapaFin;
-  if (nuevo !== timer.etapaFin) { Object.assign(timer, { etapaFin: nuevo, aviso5: false, avisoFin: false, seguir: false }); publicarCrono(); }
+  const cambios = C.reajustar(timer, tarea(id), datos.sesiones);
+  if (cambios) { Object.assign(timer, cambios); publicarCrono(); }
 }
 
 // ---------- Límites: "¿Cuánto esta vez?" y aviso de corte ----------
@@ -1002,8 +1011,14 @@ function abrirCuantoEstaVez(id) {
 }
 function revisarAvisos() {
   const a = C.avisoPendiente(timer);
-  if (!a) return;
+  if (!a) return revisarPisados();
   const t = tarea(timer.tareaId);
+  if (a === 'hora') {
+    Object.assign(timer, C.llegoHora(timer, t, datos.sesiones)); publicarCrono();
+    navigator.vibrate?.([300, 150, 300, 150, 300]);
+    render();
+    return abrirPararOSeguir();
+  }
   if (a === 'aviso5') {
     timer.aviso5 = true; publicarCrono();
     navigator.vibrate?.(200);
@@ -1014,6 +1029,59 @@ function revisarAvisos() {
   navigator.vibrate?.([300, 150, 300, 150, 300]);
   abrirCorte();
 }
+// Lo que está por pisar el cronómetro. Cada advertencia sale una vez por arranque en este celular.
+const pisadosAhora = () => (timer ? V.pisados(datos.tareas, avisos, { id: timer.tareaId, inicio: timer.inicio, fin: timer.finHora, sigue: C.sigue(timer) }) : []);
+const clavePisado = (x) => `${timer.inicio}|${x.clave}|${x.etapa}`;
+const vistos = () => leerLocal('hoy-pisados', []);
+function revisarPisados() {
+  if (document.hidden || document.getElementById('hoja-corte')?.dataset.tipo === 'limite') return;
+  const ya = vistos();
+  if (!pisadosAhora().some((x) => !ya.includes(clavePisado(x)))) return;
+  navigator.vibrate?.([200, 100, 200]);
+  abrirPararOSeguir();
+}
+// Llegó la hora de fin, o empieza otra cosa: Parar o Seguir. Si no se elige, se sigue.
+function abrirPararOSeguir() {
+  if (!timer) return;
+  const id = timer.tareaId, t = tarea(id), xs = pisadosAhora();
+  const ya = vistos();
+  const porHora = C.sigue(timer) && !timer.siguio;
+  if (!porHora && !xs.length) return;
+  localStorage.setItem('hoy-pisados', JSON.stringify([...ya, ...xs.map(clavePisado)].slice(-60)));
+  document.getElementById('hoja-corte')?.remove();
+  const linea = (x) => `${V.textoPisado(x)} (${x.hora})`;
+  const el = document.createElement('div');
+  el.id = 'hoja-corte';
+  el.className = 'hoja-fondo';
+  el.dataset.tipo = 'hora';
+  el.innerHTML = `<div class="hoja hoja-corte" role="alertdialog" aria-label="Parar o seguir">
+      <p class="hoja-titulo">${porHora ? '⏰ Llegó la hora de fin' : `⚠ ${esc(linea(xs[0]))}`}</p>
+      <p class="hoja-de"></p>
+      <p class="hh-etq">Hoy: ${A.minCorto(Math.round(C.trabajadoHoy(id, datos.sesiones, timer)))}</p>
+      ${xs.slice(porHora ? 0 : 1).map((x) => `<p class="corte-pisa">⚠ ${esc(linea(x))}</p>`).join('')}
+      <div class="corte-dos"><button type="button" data-parar>■ Parar</button><button type="button" class="primario" data-seguir>▶ Seguir</button></div>
+      <p class="hoja-ayuda">${t?.horaFin && t.compromiso === hoyISO() ? 'Si seguís, la hora de fin se corre sola.' : 'Si seguís, el cronómetro no se detiene.'}</p>
+    </div>`;
+  el.querySelector('.hoja-de').textContent = porHora ? t?.titulo || '' : `Estás con ${t?.titulo || 'una tarea'}`;
+  document.body.appendChild(el);
+  el.addEventListener('click', (e) => {
+    const parar = e.target.closest('[data-parar]');
+    if (!parar && e.target !== el && !e.target.closest('[data-seguir]')) return;
+    el.remove();
+    if (!timer || timer.tareaId !== id) return;
+    if (parar) { detenerTimer(); guardarLocal(); render(); sincronizar(); return avisoMovil('Tiempo registrado', () => {}, 'OK'); }
+    if (C.sigue(timer) && !timer.siguio) { timer.siguio = true; publicarCrono(); }
+  });
+}
+// Un aviso del servidor sobre el cronómetro: al tocarlo se abre la pregunta. Con la app a la vista no hace falta la notificación.
+async function traerCrono() { try { if (adoptarCrono(await sync.leerCrono())) render(); } catch { /* sin conexión */ } }
+navigator.serviceWorker?.addEventListener('message', async ({ data: m }) => {
+  if (!m?.corte) return;
+  await traerCrono();
+  if (m.tocado) return abrirPararOSeguir();
+  revisarAvisos();
+  if (!timer || (m.clave && !vistos().some((k) => k.includes(`|${m.clave}|`)))) notificar(m.titulo, m.cuerpo, m.tag).catch(() => {});
+});
 function abrirCorte() {
   if (!timer) return;
   const id = timer.tareaId;
@@ -1025,6 +1093,7 @@ function abrirCorte() {
   const el = document.createElement('div');
   el.id = 'hoja-corte';
   el.className = 'hoja-fondo';
+  el.dataset.tipo = 'limite';
   el.innerHTML = `<div class="hoja hoja-corte" role="alertdialog" aria-label="Se terminó el tiempo">
       <p class="hoja-titulo">⏰ Se terminó el tiempo</p>
       <p class="hoja-de"></p>
@@ -1615,7 +1684,7 @@ function abrirFicha(idFila) {
     const evento = E.esEvento(t);
     const rutina = t.estado === 'rutina';
     const tipo = rutina ? 'Rutina' : t.tipo === 'cita' ? 'Cita' : t.tipo === 'info' ? 'Información' : t.estado === 'posible' ? 'Posible' : t.estado === 'sin_clasificar' ? 'Idea · a clasificar' : 'Tarea';
-    const ini = evento ? t.inicio : t.hora, fin = evento ? t.fin : t.horaFin;
+    const ini = evento ? t.inicio : t.hora, fin = evento ? t.fin : C.extender(t, timer).horaFin;
     const dia = evento ? t.fecha : rutina ? null : t.compromiso;
     const cuando = rutina
       ? (ini ? `${ini}${fin ? `–${fin}` : ''} · todos los días que toca` : 'Sin hora')
@@ -2187,6 +2256,9 @@ if (vista) { medirVista(); vista.addEventListener('resize', medirVista); vista.a
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
 
 // ---------- Inicio ----------
+// Se abrió tocando el aviso de la hora de fin: cuando esté el cronómetro, se pregunta si parar o seguir.
+let pideCorte = new URLSearchParams(location.search).has('corte');
+if (pideCorte) history.replaceState(history.state, '', location.pathname);
 
 render();
 if (CLIENT_ID && !MODO_PRUEBA) {
@@ -2194,5 +2266,6 @@ if (CLIENT_ID && !MODO_PRUEBA) {
     .preparar()
     .then(() => { if (sync.conectado() && avisos.activo && !MODO_PRUEBA) anotarAvisos(); }) // el teléfono puede cambiar su dirección de avisos
     .then(() => (sync.conectado() ? sincronizar() : ((estado = 'conectar'), render())))
+    .then(() => { if (pideCorte) { pideCorte = false; revisarAvisos(); if (!document.getElementById('hoja-corte')) abrirPararOSeguir(); } })
     .catch(() => { estado = 'error'; mensajeError = 'No se pudo conectar con la nube'; render(); });
 }

@@ -224,6 +224,13 @@ export async function escribirCrono(c) {
 }
 
 // ---------- Avisos con la app cerrada ----------
+// La antelación elegida en el celular (el último anotado), para que la compu advierta a la misma hora. Null si no hay.
+export async function leerAntelacion() {
+  if (!sesion) return null;
+  const { data, error } = await cliente.from('avisos_celulares').select('config').order('creado', { ascending: false }).limit(1);
+  revisar(error);
+  return data?.[0]?.config || null;
+}
 // Anota este celular (o actualiza su antelación) para que el servidor le mande los avisos.
 const claveBytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 export async function anotarCelular(reg, config) {

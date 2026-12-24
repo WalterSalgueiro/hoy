@@ -27,24 +27,34 @@ self.addEventListener('fetch', (event) => {
         caches.open(CACHE).then((c) => c.put(req, copy));
         return res;
       })
-      .catch(() => caches.match(req).then((r) => r || caches.match('./index.html')))
+      .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('./index.html')))
   );
 });
 
 // Aviso que manda el servidor, también con la app cerrada.
+// Los del cronómetro ("corte"), con la app a la vista, los muestra la app: ahí se elige parar o seguir.
+const delCelular = (c) => new URL(c.url).pathname.endsWith('/movil.html');
 self.addEventListener('push', (event) => {
   const m = event.data?.json() || {};
-  event.waitUntil(self.registration.showNotification(m.titulo || 'HOY', { body: m.cuerpo || '', tag: m.tag, icon: './icon.svg', vibrate: [200, 100, 200], data: { url: './movil.html' } }));
+  event.waitUntil((async () => {
+    if (m.corte) {
+      const vista = (await self.clients.matchAll({ type: 'window' })).find((c) => delCelular(c) && c.visibilityState === 'visible');
+      if (vista) return vista.postMessage(m);
+    }
+    return self.registration.showNotification(m.titulo || 'HOY', { body: m.cuerpo || '', tag: m.tag, icon: './icon.svg', vibrate: [200, 100, 200], data: { url: './movil.html', corte: !!m.corte } });
+  })());
 });
 
 // Al tocar un aviso se vuelve a la app (o se abre, si estaba cerrada).
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = new URL(event.notification.data?.url || './movil.html', self.registration.scope).href;
+  const { url = './movil.html', corte = false } = event.notification.data || {};
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
-      const abierta = cs.find((c) => c.url.startsWith(url));
-      return abierta ? abierta.focus() : self.clients.openWindow(url);
+      const abierta = cs.find(delCelular);
+      if (!abierta) return self.clients.openWindow(new URL(corte ? `${url}?corte=1` : url, self.registration.scope).href);
+      if (corte) abierta.postMessage({ corte: true, tocado: true });
+      return abierta.focus();
     })
   );
 });

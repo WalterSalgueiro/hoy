@@ -2,6 +2,8 @@
 //
 // Estado del cronómetro: { tareaId, inicio, etapaFin, aviso5, avisoFin, seguir, actualizada, origen }
 //   tareaId null = parado. etapaFin: hasta cuándo va esta etapa (ms) o null si no tiene tope.
+//   finHora: la hora de fin de la tarea (ms) o null; porHora: la etapa termina por esa hora y no por el límite.
+//   avisoHora: ya se preguntó parar o seguir; siguio: se eligió seguir. Pasada finHora, la hora de fin se corre sola.
 // Límite de una tarea: campo "limite" (minutos por día). "prorroga": día ('AAAA-MM-DD') en que ya se usó el +10′.
 
 export const TOPE = 3 * 60 * 60 * 1000; // un cronómetro olvidado se para a las 3 h o a la medianoche
@@ -52,13 +54,63 @@ export function quedaHoy(t, sesiones, ahora = Date.now()) {
   if (!t?.limite) return null;
   return Math.max(0, Math.round(t.limite - trabajadoHoy(t.id, sesiones, null, ahora)));
 }
-// Fin del bloque horario de hoy de la tarea, si todavía no pasó.
-export function finBloque(t, ahora = Date.now()) {
+// Hora de fin de la tarea de hoy (ms), aunque ya haya pasado.
+export function finHoraDe(t, ahora = Date.now()) {
   if (!t?.hora || !t?.horaFin || t.compromiso !== hoyIso(ahora)) return null;
   const [h, m] = t.horaFin.split(':').map(Number);
   const d = new Date(ahora); d.setHours(h, m, 0, 0);
-  return d.getTime() > ahora ? d.getTime() : null;
+  return d.getTime();
 }
+// Fin del bloque horario de hoy de la tarea, si todavía no pasó.
+export function finBloque(t, ahora = Date.now()) {
+  const fin = finHoraDe(sinExtender(t), ahora);
+  return fin > ahora ? fin : null;
+}
+
+// ---------- Seguir después de la hora de fin ----------
+// Mientras corre, la hora de fin se muestra corrida pero no se guarda: recién queda fija al parar. Así, dos dispositivos
+// abiertos no se pisan con un cambio por minuto. "_fin" es la hora guardada.
+const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+export const sigue = (c, ahora = Date.now()) => !!(corriendo(c) && c.finHora && ahora >= c.finHora);
+export const sinExtender = (t) => (t?._fin ? { ...t, horaFin: t._fin, _fin: undefined } : t);
+export function extender(t, c, ahora = Date.now()) {
+  if (!sigue(c, ahora) || c.tareaId !== t.id || finHoraDe(t, ahora) !== c.finHora) return t;
+  const fin = hhmm(Math.min(ahora + 60000, limiteOlvido(c)));
+  return fin > t.horaFin ? { ...t, horaFin: fin, _fin: t.horaFin } : t;
+}
+// La hora de fin que queda guardada al parar, o null si no cambia.
+export function finAlParar(c, t, fin) {
+  const r = sinExtender(t);
+  if (!r || !sigue(c, fin) || finHoraDe(r, fin) !== c.finHora) return null;
+  return hhmm(fin) > r.horaFin ? hhmm(fin) : null;
+}
+const topeLimite = (t, sesiones, c, ahora) => (t?.limite ? ahora + Math.max(0, t.limite - trabajadoHoy(t.id, sesiones, c, ahora)) * 60000 : null);
+// Lo que se guarda en el cronómetro al arrancar. previo: el tramo que se retoma; si venía corriendo la hora de fin, la sigue corriendo.
+export function alEmpezar(t, sesiones, { minutos = null, c = null, previo = null, ahora = Date.now() } = {}) {
+  const pasado = previo && finHoraDe(t, ahora);
+  const finHora = finBloque(t, ahora) || (pasado && pasado <= previo.fin && previo.fin - pasado < 60000 ? pasado : null);
+  const etapaFin = etapaAlEmpezar(t, sesiones, { minutos, c, ahora });
+  const siguiendo = !!finHora && finHora <= ahora; // ya se había elegido seguir
+  return { etapaFin, finHora, porHora: !!etapaFin && etapaFin === finHora, avisoHora: siguiendo, siguio: siguiendo, aviso5: false, avisoFin: false, seguir: false };
+}
+// Cambió el horario o el límite de la tarea que corre: devuelve lo que hay que cambiar en el cronómetro, o null.
+export function reajustar(c, t, sesiones, ahora = Date.now()) {
+  const tope = topeLimite(t, sesiones, c, ahora);
+  const r = sinExtender(t);
+  const siguiendo = sigue(c, ahora) && finHoraDe(r, ahora) === c.finHora;
+  const finHora = siguiendo ? c.finHora : finBloque(r, ahora);
+  const bloque = siguiendo ? null : finHora;
+  const etapaFin = bloque && tope ? Math.min(bloque, tope) : bloque || tope || (c.porHora ? null : c.etapaFin || null);
+  if (etapaFin === (c.etapaFin || null) && finHora === (c.finHora || null)) return null;
+  return { etapaFin, finHora, porHora: !!bloque && etapaFin === bloque, ...(siguiendo ? {} : { avisoHora: false, siguio: false }), aviso5: false, avisoFin: false, seguir: false };
+}
+// Llegó la hora de fin: se sigue, salvo que se elija parar. Queda en pie el aviso del límite, si falta.
+export function llegoHora(c, t, sesiones, ahora = Date.now()) {
+  if (!c.porHora) return { avisoHora: true };
+  const tope = topeLimite(t, sesiones, c, ahora);
+  return { avisoHora: true, porHora: false, etapaFin: tope > ahora ? tope : null, aviso5: false, avisoFin: false };
+}
+
 // Opciones de "¿Cuánto esta vez?": nunca más que lo que queda.
 export function opcionesEtapa(queda) {
   const base = [30, 45, 60].filter((m) => m < queda);
@@ -74,8 +126,9 @@ export function etapaAlEmpezar(t, sesiones, { minutos = null, c = null, ahora = 
   if (bloque && !minutos) return Math.min(bloque, tope);
   return Math.min(minutos ? ahora + minutos * 60000 : tope, tope);
 }
-// ¿Qué aviso toca ahora? null | 'aviso5' | 'fin'
+// ¿Qué aviso toca ahora? null | 'aviso5' | 'hora' (llegó la hora de fin) | 'fin' (se terminó el límite)
 export function avisoPendiente(c, ahora = Date.now()) {
+  if (sigue(c, ahora) && !c.avisoHora) return 'hora';
   if (!corriendo(c) || !c.etapaFin || c.seguir) return null;
   if (ahora >= c.etapaFin && !c.avisoFin) return 'fin';
   if (ahora >= c.etapaFin - 5 * 60000 && ahora < c.etapaFin && !c.aviso5 && c.etapaFin - c.inicio > 6 * 60000) return 'aviso5';

@@ -1,6 +1,6 @@
 // Función "avisos" de Supabase: el reloj de la base la llama cada minuto y manda las notificaciones.
 // Con GET devuelve la clave pública con la que cada celular se anota.
-// Al instalarla van juntos index.ts, motor.js y, de fuente/src, avisos.js, agenda.js y eventos.js.
+// Al instalarla van juntos index.ts, motor.js y, de fuente/src, avisos.js, agenda.js, eventos.js y crono.js.
 import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { procesar } from './motor.js';
@@ -29,6 +29,13 @@ Deno.serve(async (req) => {
     const db = {
       celulares: async () => ok(await sb.from('avisos_celulares').select('*')),
       tareas: async (u: string) => ok(await sb.rpc('avisos_tareas', { usuario: u })),
+      // El cronómetro en marcha, con el nombre de su tarea.
+      crono: async (u: string) => {
+        const c = ok(await sb.from('registros').select('datos').eq('user_id', u).eq('tabla', 'crono').eq('id', 'actual').maybeSingle())?.datos;
+        if (!c?.tareaId) return null;
+        const t = ok(await sb.from('registros').select('titulo:datos->>titulo').eq('user_id', u).eq('tabla', 'tareas').eq('id', c.tareaId).maybeSingle());
+        return { tareaId: c.tareaId, inicio: c.inicio, finHora: c.finHora, siguio: c.siguio, titulo: t?.titulo };
+      },
       marcar: async (endpoint: string, clave: string) => ok(await sb.from('avisos_enviados').upsert({ endpoint, clave }, { onConflict: 'endpoint,clave', ignoreDuplicates: true }).select('clave')).length > 0,
       desmarcar: async (endpoint: string, clave: string) => ok(await sb.from('avisos_enviados').delete().eq('endpoint', endpoint).eq('clave', clave)),
       borrarCelular: async (endpoint: string) => ok(await sb.from('avisos_celulares').delete().eq('endpoint', endpoint)),

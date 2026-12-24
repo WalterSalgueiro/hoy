@@ -6,7 +6,7 @@ import * as E from './eventos.js';
 export const TIPOS = [['cita', 'Citas e informaciones'], ['tarea', 'Tareas con horario'], ['rutina', 'Rutinas']];
 export const ANTELACIONES = [[-1, 'No avisar'], [0, 'Al empezar'], [5, '5 min antes'], [10, '10 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 h antes'], [120, '2 h antes']];
 export const POR_DEFECTO = { activo: false, cita: 30, tarea: 10, rutina: 10 };
-const GRACIA = 5 * 60000; // con "Al empezar", el aviso vale hasta 5′ después del inicio
+export const GRACIA = 5 * 60000; // con "Al empezar", el aviso vale hasta 5′ después del inicio
 
 const aMs = (iso, hhmm) => new Date(`${iso}T${hhmm}:00`).getTime();
 
@@ -16,7 +16,7 @@ export function conHorario(tareas, iso) {
   return [
     ...tareas.filter((t) => t.estado === 'activa' && E.esEvento(t) && t.fecha === iso && t.inicio).map((t) => item('cita', t.id, t, t.inicio, t.fin)),
     ...tareas.filter((t) => t.estado === 'activa' && !E.esEvento(t) && t.compromiso === iso && t.hora).map((t) => item('tarea', t.id, t, t.hora, t.horaFin)),
-    ...A.ocurrencias(tareas, iso).filter((o) => o.hora && !o.hecha).map((o) => item('rutina', o.id, o, o.hora, o.horaFin)),
+    ...A.ocurrencias(tareas, iso).filter((o) => o.hora && !o.hecha).map((o) => ({ ...item('rutina', o.id, o, o.hora, o.horaFin), pasos: o.pasos?.map((p) => p.id) })),
   ].sort((a, b) => a.ini - b.ini);
 }
 
@@ -30,6 +30,23 @@ export function pendientes(tareas, config, avisados, ahora = Date.now()) {
     if (min < 0 || avisados.includes(x.clave)) return false;
     return ahora >= x.ini - min * 60000 && ahora < x.ini + (min ? 0 : GRACIA);
   });
+}
+
+// Lo que el cronómetro en marcha está por pisar, desde su aviso previo ('previa') y al empezar ('inicio').
+// corre: { id, inicio, fin (ms, o null si no tiene hora de fin), sigue (ya pasó su hora de fin) }.
+// Sin antelación, solo al empezar.
+export function pisados(tareas, config, corre, ahora = Date.now()) {
+  return conHorario(tareas, isoDe(ahora)).flatMap((x) => {
+    if (x.id === corre.id || x.pasos?.includes(corre.id) || x.ini <= corre.inicio || ahora >= x.ini + GRACIA) return [];
+    if (!corre.sigue && corre.fin && corre.fin <= x.ini) return [];
+    if (ahora >= x.ini) return [{ ...x, etapa: 'inicio' }];
+    const min = config.activo ? config[x.tipo] : -1;
+    return min > 0 && ahora >= x.ini - min * 60000 ? [{ ...x, etapa: 'previa' }] : [];
+  });
+}
+export function textoPisado(x, ahora = Date.now()) {
+  const falta = Math.ceil((x.ini - ahora) / 60000);
+  return falta > 0 ? `En ${A.minCorto(falta)} empieza ${x.titulo}` : `Ahora empieza ${x.titulo}`;
 }
 
 const NOMBRE = { cita: 'Cita', info: 'Información', tarea: 'Tarea', rutina: 'Rutina' };
