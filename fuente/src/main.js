@@ -1057,8 +1057,7 @@ app.addEventListener('click', (e) => {
 });
 
 // Ocurrencia de una rutina en la columna del día. Las dos clases comparten la fila:
-// casilla (o su lugar) → hora → ⟲ y título → objetivo abajo → pastilla → tirador.
-// Borde punteado = rutina; la de bloque, además, rayado de fondo (tiempo reservado, no se tilda).
+// casilla → hora → ⟲ y título → objetivo abajo → pastilla → tirador. La de bloque es solo una línea fina.
 function filaRutina(o) {
   if (o.grupo) return filaGrupo(o);
   const r = porId(o.rutinaId);
@@ -1070,9 +1069,16 @@ function filaRutina(o) {
       <button class="ico" data-a="saltearRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" title="Saltear este día" aria-label="Saltear este día">${ICONO.saltear}</button>
       <label class="ico mover-rutina" title="Mover a otro día">${ICONO.calendario}<input type="date" data-mover-rutina="${o.rutinaId}" data-dia="${o.fecha}" min="${L.hoyISO()}" aria-label="Mover a otro día" /></label>
     </span>`;
-  return `<div class="item fila2 ocurrencia ${bloque ? 'rutina-bloque' : 'rutina-tilde'} ${o.hora ? `con-hora ${e?.estado || ''}` : 'sin-hora'}" data-drag-id="${o.id}">
-      ${bloque ? '<span class="lugar-caja" aria-hidden="true"></span>' : `<button class="caja" data-a="tildarRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" aria-label="Hecha"></button>`}
-      ${bloqueHora(o, { vacia: true, aviso: bloque })}
+  // Solo reserva el horario: una línea fina. Las acciones aparecen al pasar el mouse.
+  if (bloque) {
+    return `<div class="item ocurrencia rutina-bloque ${o.hora ? `con-hora ${e?.estado || ''}` : 'sin-hora'}" data-drag-id="${o.id}" title="${regla}">
+      ${o.hora ? `<b data-ficha="${o.rutinaId}">${o.hora}</b>` : ''}<span class="hl" data-ficha="${o.rutinaId}"></span><span class="ro-t" data-ficha="${o.rutinaId}">${esc(o.titulo)}${o.hora && o.horaFin ? ` · ${A.duracion(o.hora, o.horaFin)}` : ''}</span>${e?.estado === 'curso' ? pastillaHora(o) : ''}${marcaChoque(o.id)}<span class="hl" data-ficha="${o.rutinaId}"></span>${o.horaFin ? `<b data-ficha="${o.rutinaId}">${o.horaFin}</b>` : ''}
+      ${acciones}
+    </div>`;
+  }
+  return `<div class="item fila2 ocurrencia rutina-tilde ${o.hora ? `con-hora ${e?.estado || ''}` : 'sin-hora'}" data-drag-id="${o.id}">
+      <button class="caja" data-a="tildarRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" aria-label="Hecha"></button>
+      ${bloqueHora(o, { vacia: true })}
       <span class="f2-cuerpo">
         <span class="f2-l1">
           <span class="ru-tit" title="${regla}">${ICONO.rutina}<span class="item-texto" data-ficha="${o.rutinaId}">${esc(o.titulo)}</span>${o.cambiada ? `<span class="ru-cambiada" title="Hora cambiada solo este día${r?.hora ? ` (la de siempre: ${r.hora})` : ''}">${o.fecha === L.hoyISO() ? 'solo hoy' : 'solo ese día'}</span>` : ''}</span>
@@ -1937,7 +1943,6 @@ function bloqueLogros(idx) {
 }
 
 // ---------- Huecos libres ----------
-let huecosDesordenados = false;
 function filaHueco(h) {
   const alto = Math.round(24 + Math.min(36, Math.log2(1 + h.min / 15) * 12));
   return `<div class="hueco" data-hueco-ini="${h.ini}" style="height:${alto}px" title="Soltá una tarea acá para ponerle este horario"><span class="hl"></span><span class="ht"><b>libre</b> · ${A.duracionTexto(h.min)} · ${h.ini}–${h.fin}${h.finJornada ? ' · fin de la jornada' : ''}</span><span class="hl"></span></div>`;
@@ -1974,6 +1979,7 @@ async function guardarHorario(h, { fecha, ini, fin }) {
     if (h.alcance === 'todos') { delete horasDia[h.fecha]; await db.guardarTarea(h.id, { hora: ini, horaFin: fin, horasDia }); }
     else if (h.alcance === 'volver') { delete horasDia[h.fecha]; await db.guardarTarea(h.id, { horasDia }); ini = r.hora || null; fin = r.horaFin || null; }
     else { horasDia[h.fecha] = { hora: ini, horaFin: fin }; await db.guardarTarea(h.id, { horasDia }); }
+    if (h.ini && !ini) await db.guardarTarea(h.id, A.alFinalDeLasHoras());
     dia = h.fecha;
   }
   else if (h.tipo === 'tarea') {
@@ -2176,44 +2182,6 @@ function abrirResolver(id, ancla) {
     opciones[Number(b.dataset.op)].aplicar();
   });
   el.querySelector('.rs-op')?.focus();
-}
-
-// ---------- Reprogramar al arrastrar ----------
-// Al soltar una tarea o información con hora debajo de un bloque con el que se superpone, se ofrece empezar cuando termina.
-// Atrasada soltada abajo de la línea: debajo de algo con hora, se ofrece empezar cuando termina; sin hora alrededor, se le quita la hora.
-function reprogramarAtrasada(id, prev) {
-  const b = prev && horarioDe(prev);
-  const h = horarioDe(id);
-  if (!h) return;
-  if (b?.ini) return ofrecerReprogramar(id, { forzar: true, prevId: prev });
-  guardarHorario(h, { fecha: h.fecha || diaVista(), ini: null, fin: null });
-}
-
-function ofrecerReprogramar(id, { forzar = false, prevId = null } = {}) {
-  const fila = document.querySelector(`[data-lista="hoy"] > [data-drag-id="${CSS.escape(id)}"]`) || (prevId && document.querySelector(`[data-drag-id="${CSS.escape(id)}"]`));
-  const prev = prevId || fila?.previousElementSibling?.dataset?.dragId;
-  if (!fila || !prev) return;
-  const t = porId(id);
-  if (!t || t.tipo === 'cita' || t.virtual) return;
-  const a = horarioDe(id), b = horarioDe(prev);
-  if (!a?.ini || !b?.ini || (!b.fin && !forzar)) return; // sobre un momento puntual no se ofrece nada
-  const choca = forzar || A.superposiciones([{ id: 'a', titulo: '', hora: a.ini, horaFin: a.fin }, { id: 'b', titulo: '', hora: b.ini, horaFin: b.fin }]).has('a');
-  if (!choca) return;
-  const nuevoIni = b.fin || b.ini;
-  const nuevoFin = a.fin ? sumarMin(nuevoIni, minEntre(a.ini, a.fin)) : null;
-  if (a.fin && !nuevoFin) return; // pasaría de medianoche
-  const el = document.createElement('div');
-  el.id = 'selector-desde';
-  el.className = 'selector-desde reprogramar';
-  el.setAttribute('role', 'dialog');
-  el.innerHTML = `<button type="button" class="primario" data-si>Nuevo horario ${nuevoIni} hs</button><button type="button" data-no>Dejar como está</button>`;
-  document.body.appendChild(el);
-  const r = fila.getBoundingClientRect();
-  el.style.left = `${Math.max(8, Math.min(r.right - el.offsetWidth - 40, innerWidth - el.offsetWidth - 8))}px`;
-  el.style.top = `${Math.min(r.bottom + 6, innerHeight - el.offsetHeight - 8)}px`;
-  el.querySelector('[data-si]').onclick = () => { cerrarSelectorDesde(); guardarHorario(a, { fecha: a.fecha, ini: nuevoIni, fin: nuevoFin }); };
-  el.querySelector('[data-no]').onclick = () => cerrarSelectorDesde();
-  el.querySelector('[data-si]').focus();
 }
 
 // ---------- Banco de tareas frecuentes ----------
@@ -3499,7 +3467,6 @@ function selectorDia(idx) {
         <button type="button" class="sd-flecha" data-a="diaMas" data-n="-1" ${dia === hoy ? 'disabled' : ''} aria-label="Día anterior">‹</button>
         <h2 class="titulo-dia">${dia === hoy ? ICONO.sol : ICONO.calendario}<span>${nombreDia(dia, true)}</span></h2>
         <button type="button" class="sd-huecos ${state.verHuecos ? 'on' : ''}" data-a="verHuecos" title="${state.verHuecos ? 'Ocultar' : 'Mostrar'} los huecos libres" aria-pressed="${state.verHuecos}">${ICONO_HUECOS}</button>
-        <button type="button" class="sd-orden ${state.verHuecos && huecosDesordenados ? 'sugerido' : ''}" data-a="ordenarPorHora" title="Ordenar por hora: lo que tiene hora arriba, el resto queda como estaba" aria-label="Ordenar por hora">⇅</button>
         <button type="button" class="sd-flecha" data-a="diaMas" data-n="1" aria-label="Día siguiente">›</button>
       </div>
       <div class="tira-dias">${tira.map(pastilla).join('')}
@@ -3680,7 +3647,7 @@ function vistaInicio() {
   const tareasHoy = tareasDelDia(dia, idx);
   const eventosHoy = eventosDelDia(dia);
   const rutinasDia = A.ocurrencias(datos.tareas, dia);
-  const todoHoy = ordenManual([...tareasHoy, ...eventosHoy, ...rutinasDia.filter((o) => !o.hecha)], (t) => t.ordenHoy).filter(coincide);
+  const todoHoy = A.ordenDelDia([...tareasHoy, ...eventosHoy, ...rutinasDia.filter((o) => !o.hecha)], E.esEvento, dia).filter(coincide);
   // Línea de hora (solo en Hoy): arriba lo que ya pasó, justo debajo lo que está en curso, después lo pendiente.
   const lugar = (t) => (esHoy ? A.lugarEnElDia(t, E.cuenta) : 'pendiente');
   const pasada = (t) => lugar(t) === 'pasado';
@@ -3698,8 +3665,7 @@ function vistaInicio() {
   // Huecos libres entre lo que tiene hora (hoy desde ahora; otros días desde las 6:00, hasta las 23:59).
   const ahoraMin = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
   const hz = state.verHuecos && !q ? A.huecos(hoy, E.esEvento, { desde: esHoy ? Math.max(360, ahoraMin) : 360 }) : null;
-  huecosDesordenados = !!hz?.desordenado;
-  const textoTerminado = state.verPasadas ? 'Ocultar lo terminado' : 'Mostrar lo terminado';
+  const textoTerminado = state.verPasadas ? 'Ocultar lo que ya pasó' : 'Mostrar lo que ya pasó';
   const botonTerminado = hayTerminado
     ? `<button type="button" class="boton-pasadas ${state.verPasadas ? 'on' : ''}" data-a="verPasadas" title="${textoTerminado}" aria-label="${textoTerminado}" aria-pressed="${state.verPasadas}">${ICONO.historial}</button>`
     : '';
@@ -3802,8 +3768,8 @@ document.addEventListener('pointerdown', (e) => { teclaBloque = e.altKey || e.sh
 
 const acepta = {
   bandeja: (el) => el.classList.contains('item') && !el.classList.contains('evento') && !el.classList.contains('ocurrencia'),
-  hoy: (el, lista, from) => el.classList.contains('item') && !(from?.el?.dataset.lista === 'atrasadas' && el.classList.contains('cita')),
-  atrasadas: () => false, // de las atrasadas solo se saca (para reprogramarlas abajo)
+  hoy: (el, lista, from) => el.classList.contains('item') && from?.el?.dataset.lista !== 'atrasadas', // lo atrasado tiene hora: se cambia tocándola
+  atrasadas: () => false,
   panel: (el) => el.classList.contains('objetivo'),
   tareas: (el) => el.classList.contains('fila-tarea') && !el.classList.contains('ocurrencia'),
   // En "Tareas sueltas" solo entran tareas; en los demás objetivos, tareas y objetivos.
@@ -3838,6 +3804,8 @@ function activarArrastre() {
         dragClass: 'arrastrado',
         delayOnTouchOnly: true,
         delay: 150,
+        // En Hoy, lo que tiene hora se ordena solo: no cambia de lugar, pero se puede llevar a otro día u objetivo.
+        onMove: (evt) => !(evt.from === evt.to && ['hoy', 'atrasadas'].includes(tipo) && horarioDe(evt.dragged.dataset.dragId)?.ini),
         // Los recuadros "Soltar en…" solo aparecen al arrastrar una tarea, no un objetivo.
         onStart: (evt) => {
           state.arrastrandoAlgo = true;
@@ -3880,12 +3848,8 @@ async function alSoltar(evt) {
   const t = porId(id);
   if (!t) return render();
   const destino = to.dataset.lista;
-  const desdeAtrasadas = from.dataset.lista === 'atrasadas';
   const destinoId = to.dataset.id || null;
   const antesDeEl = el.previousElementSibling;
-  let prevConId = el.previousElementSibling;
-  while (prevConId && !prevConId.dataset.dragId) prevConId = prevConId.previousElementSibling;
-  const prevId = prevConId?.dataset.dragId || null; // lo que quedó justo arriba al soltar
   const huecoIni = destino === 'hoy' && antesDeEl?.classList.contains('hueco') ? antesDeEl.dataset.huecoIni : null;
   const idx = L.indexar(datos.tareas);
   if (destino === 'hoy' && from !== to && E.esEvento(t) && t.fecha !== diaVista()) {
@@ -3939,13 +3903,17 @@ async function alSoltar(evt) {
   }
   bloque = null;
   if (destino === 'hoy') {
-    // Puede haber citas pasadas ocultas o una búsqueda: lo visible cambia de lugar entre sí, el resto queda.
-    const dia = diaVista();
-    const general = ordenManual([...tareasDelDia(dia, idx), ...eventosDelDia(dia), ...A.ocurrencias(datos.tareas, dia)], (x) => x.ordenHoy).map((x) => x.id);
-    if (!general.includes(id)) general.unshift(id);
-    const visibles = new Set(ids);
-    const cola = [...ids];
-    ids = general.map((x) => (visibles.has(x) ? cola.shift() : x)).concat(cola);
+    // Lo que tiene hora se ordena solo. Lo que no, toma la hora de la franja libre donde se soltó o queda intercalado ahí.
+    await cargar();
+    const suelta = porId(id);
+    if (huecoIni && !E.esEvento(t) && suelta?.estado === 'activa') return ponerEnHueco(id, huecoIni);
+    const idCol = el.dataset.dragId || id;
+    if (!horarioDe(idCol)?.ini) {
+      const dia = diaVista();
+      const general = A.ordenDelDia([...tareasDelDia(dia, L.indexar(datos.tareas)), ...eventosDelDia(dia), ...A.ocurrencias(datos.tareas, dia)], E.esEvento, dia);
+      await db.guardarLugares(A.intercalar(general, ids, idCol, E.esEvento, dia));
+    }
+    return render();
   }
   if (destino === 'tareas') {
     // Con filtro o búsqueda se ve solo una parte: esas tareas cambian de lugar entre sí, el resto queda igual.
@@ -3954,15 +3922,9 @@ async function alSoltar(evt) {
     const cola = [...ids];
     ids = general.map((x) => (visibles.has(x) ? cola.shift() : x));
   }
-  const campo = destino === 'panel' ? 'ordenPanel' : destino === 'hoy' ? 'ordenHoy' : destino === 'tareas' ? 'ordenTareas' : 'orden';
-  if (destino === 'hoy') ids = ids.map((x) => (x.startsWith('r:') ? x.split(':')[1] : x)); // una ocurrencia guarda su orden en la rutina
+  const campo = destino === 'panel' ? 'ordenPanel' : destino === 'tareas' ? 'ordenTareas' : 'orden';
   await db.guardarOrden(ids, campo);
   await render();
-  if (destino === 'hoy') {
-    if (huecoIni && (!E.esEvento(t) || (desdeAtrasadas && t.tipo === 'info')) && porId(id)?.estado === 'activa') ponerEnHueco(id, huecoIni);
-    else if (desdeAtrasadas) reprogramarAtrasada(id, prevId);
-    else ofrecerReprogramar(id);
-  }
 }
 
 // ---------- Ahora: el hueco ----------
@@ -4483,17 +4445,6 @@ const acciones = {
   horario: ({ id }, el) => abrirHorario(id, el),
   resolverChoque: ({ id }, el) => abrirResolver(id, el),
   verHuecos: () => { state.verHuecos = !state.verHuecos; try { localStorage.setItem('verHuecos', state.verHuecos ? '1' : '0'); } catch {} render(); },
-  ordenarPorHora: async () => {
-    const dia = diaVista();
-    const idx = L.indexar(datos.tareas);
-    const actual = ordenManual([...tareasDelDia(dia, idx), ...eventosDelDia(dia), ...A.ocurrencias(datos.tareas, dia)], (x) => x.ordenHoy);
-    const nuevo = A.ordenPorHora(actual, E.esEvento);
-    if (nuevo.every((t, i) => t === actual[i])) return aviso('Ya está ordenado por hora');
-    await registrar(`ordenar ${paraDia(dia)} por hora`);
-    await db.guardarOrden(nuevo.map((x) => (x.virtual ? x.rutinaId : x.id)), 'ordenHoy');
-    await render();
-    avisoDeshacer('Ordenado por hora');
-  },
   abrirBanco: ({ obj }, el) => abrirBanco(el, obj || null),
   guardarFrecuente: ({ id }) => guardarFrecuente(id),
   reprogramar: ({ id }, el) => abrirReprogramar(id, el),

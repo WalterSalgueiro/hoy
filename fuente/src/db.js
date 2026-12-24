@@ -3,6 +3,7 @@
 import Dexie from 'dexie';
 import { MODO_PRUEBA } from './prueba.js';
 import * as P from './papelera.js';
+import { conLugar } from './agenda.js';
 
 function esquema(base) {
   base.version(1).stores({
@@ -104,6 +105,12 @@ export async function crearObjetivo(titulo, orden = null) {
 export function guardarOrden(ids, campo = 'orden') {
   const ahora = Date.now();
   return db.transaction('rw', db.tareas, () => Promise.all(ids.map((id, i) => db.tareas.update(id, { [campo]: i, actualizada: ahora }))));
+}
+
+// Lugar en Hoy de lo que no tiene hora: [{ id, ordenHoy, trasHora? }].
+export function guardarLugares(lugares) {
+  const ahora = Date.now();
+  return db.transaction('rw', db.tareas, () => Promise.all(lugares.map(({ id, ...c }) => db.tareas.update(id, { ...c, actualizada: ahora }))));
 }
 
 // Guarda un registro ya armado (una lista).
@@ -255,8 +262,8 @@ export const todasLasTareas = () => db.tareas.toArray();
 export const bandeja = () => db.tareas.where('estado').equals('sin_clasificar').sortBy('creada');
 export const obtenerHijas = (padreId) => db.tareas.where('padreId').equals(padreId).toArray();
 
-export function guardarTarea(id, cambios) {
-  return db.tareas.update(id, { ...cambios, actualizada: Date.now() });
+export async function guardarTarea(id, cambios) {
+  return db.tareas.update(id, { ...conLugar(await db.tareas.get(id), cambios), actualizada: Date.now() });
 }
 
 export function completarTarea(id) {

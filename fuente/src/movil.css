@@ -149,7 +149,6 @@ code { background: var(--acento-claro); padding: 1px 5px; border-radius: 4px; }
 .hora-tarea.atrasada { color: #f0b45a; }
 .cuenta.atrasada { color: #f0b45a; border-color: #6b4a1c; }
 .mini-rutina { font-size: 0.8em; opacity: 0.7; }
-.tarea.rutina-bloque { border-style: dashed; }
 .tarea.en-curso { position: relative; overflow: hidden; }
 .tarea.en-curso::after { content: ''; position: absolute; left: 0; right: 0; top: var(--avance, 30%); height: 2px; background: #ff5a5f; pointer-events: none; }
 .linea-hora { display: flex; align-items: center; gap: 8px; margin: 6px 14px 8px; }
@@ -198,8 +197,6 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 .marca-choque { display: inline-grid; place-items: center; width: 20px; height: 20px; margin: 0; border-radius: 50%; flex-shrink: 0; background: rgb(245 165 36 / 0.14); border: 1px solid rgb(245 165 36 / 0.45); color: #f5a524; font-size: 0.66rem; line-height: 1; align-self: center; }
 .tarea .texto { overflow: hidden; } .tarea .titulo { overflow-wrap: break-word; hyphens: auto; }
 .tarea:not(.evento) .cuenta.ahora, .tarea:not(.evento) .cuenta.pronto { background: var(--acento, #6b9bff); }
-.orden-hora { margin-left: auto; width: 34px; height: 34px; padding: 0; border-radius: 10px; border: 1px solid var(--borde); background: transparent; color: inherit; font-size: 1.05rem; }
-.orden-hora + .estado { margin-left: 6px; }
 .aviso-movil { position: fixed; left: 50%; bottom: 24px; translate: -50% 20px; opacity: 0; pointer-events: none; transition: 0.2s; z-index: 200; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 999px; background: #e7e9ee; color: #0f1115; font-size: 0.9rem; box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); }
 .aviso-movil.visible { opacity: 1; translate: -50% 0; pointer-events: auto; }
 .aviso-movil button { border: 1px solid currentColor; background: transparent; color: inherit; border-radius: 999px; padding: 4px 12px; font-weight: 600; }
@@ -232,8 +229,6 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 .hoja-pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .hoja-pie button { padding: 9px 14px; border-radius: 10px; border: 1px solid var(--borde); background: transparent; color: inherit; font: inherit; font-size: 0.9rem; }
 .hoja-pie .primario, .aviso-movil .primario { background: var(--acento); border-color: var(--acento); color: #fff; }
-.aviso-movil.reprogramar { gap: 8px; padding: 8px; }
-.aviso-movil.reprogramar button { white-space: nowrap; }
 
 /* ---------- Huecos libres ---------- */
 .lista .hueco { list-style: none; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px; box-sizing: border-box; }
@@ -243,8 +238,6 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 @media all /* siempre oscuro */ { .hueco .ht b { color: #6fbf8f; } }
 .ver-huecos { margin-left: auto; width: 34px; height: 34px; padding: 0; border-radius: 10px; border: 1px solid var(--borde); background: transparent; color: var(--suave); display: inline-grid; place-items: center; }
 .ver-huecos.on { color: #3f9f6a; }
-.ver-huecos + .orden-hora { margin-left: 6px; }
-.orden-hora.sugerido { color: #3f9f6a; border-color: #3f9f6a; }
 
 /* ---------- Eliminar deslizando ---------- */
 .lista { position: relative; }
@@ -568,16 +561,33 @@ html.teclado .hoja-fondo { top: var(--vista-arriba, 0); bottom: auto; height: va
 /* El alto se mide contra el fondo, que siempre coincide con la pantalla: con vh/dvh la ficha podía quedar más alta que lo visible. */
 .hoja-fondo > .hoja-ficha, #hoja-notas .hoja { max-height: 94%; }
 
-/* Rutina de solo horario: no se tilda, solo muestra el lugar ocupado */
-.lista > .tarea.rutina-bloque { min-height: 44px; border: 1px dashed color-mix(in srgb, var(--suave) 45%, transparent); border-radius: 8px; box-shadow: none; padding: 0 10px 0 0; align-items: stretch; background: repeating-linear-gradient(-45deg, transparent 0 7px, color-mix(in srgb, var(--suave) 11%, transparent) 7px 9px); }
-.tarea.rutina-bloque > * { align-self: center; }
-.tarea.rutina-bloque .hora-cita { color: var(--suave); padding: 5px 0; }
-.tarea.rutina-bloque .hora-cita b { font-weight: 500; font-size: 0.88rem; }
-.tarea.rutina-bloque .titulo { color: var(--suave); font-style: italic; }
-.tarea.rutina-bloque .cuenta { border-color: transparent; color: var(--suave) !important; }
-.ico-ocupado { flex-shrink: 0; width: 26px; display: grid; place-items: center; color: var(--suave); }
+/* Rutina de solo horario: una línea fina, como la de "libre" */
+.lista > .tarea.rutina-bloque { min-height: 34px; display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 6px 0 14px; border: 0; border-radius: 8px; box-shadow: none; background: transparent; color: var(--suave); font-size: 0.78rem; cursor: pointer; font-variant-numeric: tabular-nums; }
+.rutina-bloque > b { font-weight: 500; }
+.rutina-bloque .hl { flex: 1; min-width: 8px; height: 0; border-top: 1px solid var(--borde); }
+.rutina-bloque .ro-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lista > .tarea.rutina-bloque.curso { color: var(--texto); background: color-mix(in srgb, var(--suave) 12%, transparent); }
+.rutina-bloque .marca-choque { width: 17px; height: 17px; }
 
-.tarea.rutina-bloque .texto { padding-block: 6px; }
+/* Grupo de rutinas en la vista simple: igual que una tarea */
+.tarea.grupo-ru.simple { border-color: var(--borde); }
+
+/* Sin hacer de días anteriores */
+.viejas { margin: 0 0 10px; border: 1px solid #6b4a1c; border-radius: 12px; background: rgb(245 166 35 / 0.07); }
+.vj-cab { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: #f0b45a; font: inherit; font-size: 0.9rem; font-weight: 600; text-align: left; }
+.vj-cab span { flex: 1; }
+.vj-cab small { font-weight: 400; opacity: 0.85; }
+.vj-cab i { font-style: normal; transition: rotate 0.15s; }
+.viejas.abierto .vj-cab i { rotate: 90deg; }
+.viejas ul { list-style: none; margin: 0; padding: 0 8px 8px; display: grid; gap: 6px; }
+.viejas li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--borde); background: var(--panel); }
+.vj-t { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.vj-t small { color: var(--suave); }
+.vj-d { color: #f0b45a; white-space: nowrap; }
+.vj-acc { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.vj-acc button { flex: 1 0 auto; min-height: 38px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--borde); background: transparent; color: var(--texto); font: inherit; font-size: 0.8rem; white-space: nowrap; }
+.vj-todas { padding: 0 8px 8px; }
+#elegir-dia { position: fixed; left: 50%; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; }
 
 /* Pastillas debajo del nombre */
 .tarea.con-hora:not(.hecha) .titulo { -webkit-line-clamp: 3; }
@@ -639,3 +649,6 @@ body.con-crono.con-pestanas .aviso-movil { bottom: calc(var(--alto-crono, 130px)
 .corte-dos button { flex: 1; min-height: 50px; border-radius: 12px; border: 1px solid var(--borde); background: transparent; color: inherit; font: inherit; font-size: 1.05rem; font-weight: 600; }
 .corte-dos .primario { background: var(--acento); border-color: var(--acento); color: #fff; }
 .corte-pisa { margin: 0; color: #f0b45a; font-size: 0.92rem; }
+.tarea.rutina-bloque .cuenta { border: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important; color: inherit !important; }
+.tarea.rutina-bloque.con-linea .linea-en-bloque { top: 100%; }
+.tarea.grupo-ru.simple.con-hora .gr-cab { padding-left: 0; }

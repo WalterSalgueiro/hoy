@@ -86,6 +86,7 @@ export function ocurrencias(tareas, iso) {
       clase: r.regla?.clase || 'tilde',
       hecha: (r.registro || {})[iso] === 'hecha',
       ordenHoy: r.ordenHoy ?? null,
+      trasHora: r.trasHora || null,
       creada: r.creada || 0,
       estado: 'activa',
     };
@@ -217,21 +218,56 @@ export function superposiciones(franjas) {
 }
 export const textoChoque = (otros) => `Se superpone con ${otros.map((o) => `${o.titulo} (${o.hora}${o.horaFin ? `–${o.horaFin}` : ''})`).join(', ')}`;
 
-// ---------- Orden rápido por hora ----------
-// Recibe los elementos del día en su orden actual. Lo que tiene hora de inicio sube, ordenado por hora
-// (a igual hora, primero lo que dura más); lo que no tiene hora queda debajo en el mismo orden relativo.
-export function ordenPorHora(items, esEvento) {
-  const ini = (t) => (esEvento(t) ? t.inicio : t.hora) || null;
-  const fin = (t) => (esEvento(t) ? t.fin : t.horaFin) || null;
-  const dur = (t) => (fin(t) ? aMin(fin(t)) - aMin(ini(t)) : 0);
-  const con = items.map((t, i) => ({ t, i })).filter((x) => ini(x.t));
-  con.sort((a, b) => aMin(ini(a.t)) - aMin(ini(b.t)) || dur(b.t) - dur(a.t) || a.i - b.i);
-  return [...con.map((x) => x.t), ...items.filter((t) => !ini(t))];
+// ---------- Orden del día ----------
+// Lo que tiene hora va por hora de inicio (a la misma hora, primero lo que termina antes). Lo que no tiene hora va al final,
+// salvo que se haya intercalado a mano: "trasHora" ("día|HH:MM"; "*" en las rutinas, vale todos los días) dice después de qué hora
+// va, y así conserva su lugar aunque lo de al lado cambie de horario. Entre lo que no tiene hora manda "ordenHoy";
+// lo que nunca se movió usa su creación en negativo, y por eso lo nuevo queda primero.
+const iniDe = (t, esEvento) => (esEvento(t) ? t.inicio : t.hora) || null;
+export function ordenDelDia(items, esEvento, iso) {
+  const ini = (t) => iniDe(t, esEvento);
+  const fin = (t) => aMin((esEvento(t) ? t.fin : t.horaFin) || ini(t));
+  const con = items.filter(ini).sort((a, b) => aMin(ini(a)) - aMin(ini(b)) || fin(a) - fin(b) || (a.creada || 0) - (b.creada || 0));
+  const clave = (t) => t.ordenHoy ?? -(t.creada || 0);
+  const lugar = (t) => {
+    const [dia, hora] = (t.trasHora || '').split('|');
+    if (!hora || (dia !== '*' && dia !== iso)) return Infinity;
+    return hora === 'inicio' ? 0 : con.filter((x) => ini(x) <= hora).length;
+  };
+  const sin = items.filter((t) => !ini(t)).map((t) => ({ t, en: lugar(t) })).sort((a, b) => a.en - b.en || clave(a.t) - clave(b.t));
+  const res = [];
+  con.forEach((t, i) => { res.push(...sin.filter((x) => x.en === i).map((x) => x.t), t); });
+  return [...res, ...sin.filter((x) => x.en >= con.length).map((x) => x.t)];
+}
+// Se soltó a mano algo sin hora. items: todo lo del día, en orden; visibles: los ids como quedaron en pantalla.
+// Devuelve lo que hay que guardar: [{ id, ordenHoy, trasHora? }].
+export function intercalar(items, visibles, id, esEvento, iso) {
+  const por = new Map(items.map((t) => [t.id, t]));
+  const hora = (x) => (por.has(x) ? iniDe(por.get(x), esEvento) : null);
+  const i = visibles.indexOf(id);
+  let trasHora = null;
+  if (visibles.slice(i + 1).some(hora)) {
+    const previa = visibles.slice(0, i).filter(hora).pop();
+    trasHora = `${por.get(id)?.virtual ? '*' : iso}|${previa ? hora(previa) : 'inicio'}`;
+  }
+  const real = (x) => por.get(x)?.rutinaId || x;
+  // Lo que no se ve (una búsqueda, algo que ya pasó) queda en su lugar.
+  const cola = visibles.filter((x) => !hora(x)), aLaVista = new Set(cola);
+  const orden = items.filter((t) => !iniDe(t, esEvento)).map((t) => (aLaVista.has(t.id) ? cola.shift() : t.id)).concat(cola);
+  return orden.map((x, n) => ({ id: real(x), ordenHoy: n, ...(x === id ? { trasHora } : {}) }));
+}
+// Al planificar algo para otro día o sacarle la hora, queda primero entre lo que no tiene hora.
+export const alFinalDeLasHoras = (ahora = Date.now()) => ({ ordenHoy: -ahora, trasHora: null });
+export function conLugar(antes, cambios, ahora = Date.now()) {
+  if (!antes || 'ordenHoy' in cambios) return cambios;
+  const otroDia = cambios.compromiso && cambios.compromiso !== antes.compromiso;
+  const sinHora = ['hora', 'inicio'].some((c) => c in cambios && !cambios[c] && antes[c]);
+  return otroDia || sinHora ? { ...cambios, ...alFinalDeLasHoras(ahora) } : cambios;
 }
 
 // ---------- Huecos libres ----------
 // items: lo que se ve debajo de la línea, en el orden de la lista. desde/hasta en minutos del día.
-// Devuelve { arriba: hueco|null, despues: Map(índice → hueco), desordenado }.
+// Devuelve { arriba: hueco|null, despues: Map(índice → hueco) }.
 // Un hueco va justo después del elemento que termina; un momento puntual no corta el hueco.
 export const MIN_HUECO = 15;
 const aHHMM = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -239,9 +275,7 @@ export function huecos(items, esEvento, { desde = 360, hasta = 1439 } = {}) {
   const ini = (t) => (esEvento(t) ? t.inicio : t.hora) || null;
   const fin = (t) => (esEvento(t) ? t.fin : t.horaFin) || null;
   const conHora = items.map((t, i) => ({ t, i })).filter((x) => ini(x.t));
-  const desordenado = conHora.some((x, k) => k > 0 && aMin(ini(x.t)) < aMin(ini(conHora[k - 1].t)));
-  const res = { arriba: null, despues: new Map(), desordenado };
-  if (desordenado) return res; // sin bloques con hora, todo el resto de la jornada es un solo hueco
+  const res = { arriba: null, despues: new Map() }; // sin bloques con hora, todo el resto de la jornada es un solo hueco
   let cursor = desde, ultimo = -1;
   // Los momentos (sin fin) no restan tiempo, pero dividen la fila del hueco para respetar el orden del reloj.
   const puntos = conHora.filter((x) => !fin(x.t)).map((x) => ({ i: x.i, m: aMin(ini(x.t)) }));

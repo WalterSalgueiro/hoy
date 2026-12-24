@@ -809,8 +809,8 @@ body.arrastrando-tarea .dia-tira[data-v] { outline: 1px dashed var(--borde); out
 .cuenta-hora.pronto { color: var(--acento); border-color: var(--acento); }
 .cuenta-hora.curso { color: #fff; background: var(--acento); border-color: var(--acento); }
 .cuenta-hora.atrasada { color: #f0b45a; border-color: #6b4a1c; }
-.item.fila2.con-hora.curso, .item.rutina-bloque.curso, .evento.en-curso { position: relative; overflow: hidden; }
-.item.fila2.con-hora.curso::after, .item.rutina-bloque.curso::after, .evento.en-curso::after { content: ''; position: absolute; left: 0; right: 0; top: var(--avance, 30%); height: 2px; background: #ff5a5f; box-shadow: 0 0 0 1px rgb(255 90 95 / 0.2); pointer-events: none; }
+.item.fila2.con-hora.curso, .evento.en-curso { position: relative; overflow: hidden; }
+.item.fila2.con-hora.curso::after, .evento.en-curso::after { content: ''; position: absolute; left: 0; right: 0; top: var(--avance, 30%); height: 2px; background: #ff5a5f; box-shadow: 0 0 0 1px rgb(255 90 95 / 0.2); pointer-events: none; }
 
 /* ---------- Rutinas ---------- */
 .chip-rutina { display: inline-grid; place-items: center; color: var(--suave); }
@@ -824,7 +824,6 @@ body.arrastrando-tarea .dia-tira[data-v] { outline: 1px dashed var(--borde); out
 .ru-acciones { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .ru-regla-btn { font-size: 0.72rem; padding: 2px 8px; border-radius: 6px; }
 .rutina .ru-acciones .ico { opacity: 0; } .rutina:hover .ru-acciones .ico { opacity: 1; }
-.item.rutina-bloque { display: flex; align-items: center; gap: 10px; height: 56px; box-sizing: border-box; padding: 7px 8px 7px 10px; border: 1px dashed color-mix(in srgb, var(--acento) 45%, var(--borde)); background: color-mix(in srgb, var(--acento) 7%, transparent); border-radius: 10px; }
 .rb-ico { color: var(--acento); display: inline-grid; place-items: center; }
 .rb-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .rb-texto .item-texto { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
@@ -853,7 +852,7 @@ body.arrastrando-tarea .dia-tira[data-v] { outline: 1px dashed var(--borde); out
 .pasadas-hoy > .item { opacity: 0.55; }
 
 /* ---------- Una sola línea de hora ---------- */
-.item.fila2.con-hora.curso::after, .item.rutina-bloque.curso::after, .evento.en-curso::after { content: none; }
+.item.fila2.con-hora.curso::after, .evento.en-curso::after { content: none; }
 .item.con-linea { position: relative; overflow: visible; }
 .item.con-linea > *:not(.linea-en-bloque) { position: relative; z-index: 1; }
 .linea-en-bloque { position: absolute; left: -6px; right: -6px; top: var(--avance, 30%); transform: translateY(-50%); display: flex; align-items: center; gap: 6px; z-index: 0; pointer-events: none; }
@@ -1013,8 +1012,6 @@ input[type="time"] { cursor: text; }
 .marca-choque { display: inline-grid; place-items: center; width: 20px; height: 20px; margin: 0; border-radius: 50%; flex-shrink: 0; background: rgb(245 165 36 / 0.14); border: 1px solid rgb(245 165 36 / 0.45); color: #f5a524; font-size: 0.66rem; line-height: 1; align-self: center; }
 .f2-der .marca-choque { margin-right: 2px; }
 .columna-hoy .item.evento.cita:not(.mini) .item-texto { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sd-orden { width: 28px; height: 28px; padding: 0; border-radius: 8px; border: 1px solid var(--borde); background: transparent; color: var(--suave); font-size: 0.95rem; line-height: 1; cursor: pointer; flex-shrink: 0; }
-.sd-orden:hover { color: inherit; border-color: var(--violeta); }
 
 /* ---------- Relleno reservado para las citas ---------- */
 .info .cuenta.pronto, .info .cuenta.ahora { background: transparent !important; color: var(--info) !important; border: 2px solid var(--info); font-weight: 700; }
@@ -1037,7 +1034,6 @@ button.ico-evento.ico-horario { border: 0; background: transparent; color: inher
 .hueco .ht b { color: #6fbf8f; font-weight: 600; }
 .sd-huecos { width: 28px; height: 28px; padding: 0; border-radius: 8px; border: 1px solid var(--borde); background: transparent; color: var(--suave); cursor: pointer; flex-shrink: 0; display: inline-grid; place-items: center; }
 .sd-huecos.on { color: #6fbf8f; border-color: color-mix(in srgb, #6fbf8f 55%, transparent); }
-.sd-orden.sugerido { color: #6fbf8f; border-color: #6fbf8f; box-shadow: 0 0 0 3px rgb(111 191 143 / 0.18); }
 body.arrastrando-tarea .hueco { border-radius: 10px; }
 body.arrastrando-tarea .hueco:hover { background: rgb(107 155 255 / 0.08); }
 
@@ -1166,8 +1162,6 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 /* ---------- Rutinas en el día: un solo esqueleto (tilde y bloque) ---------- */
 .item.fila2.ocurrencia { border: 1px dashed color-mix(in srgb, var(--acento) 45%, var(--borde)); border-radius: 10px; }
 .item.fila2.rutina-tilde { background: var(--panel); }
-.item.fila2.rutina-bloque { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--acento) 9%, transparent) 0 6px, color-mix(in srgb, var(--acento) 2%, transparent) 6px 12px); }
-.item.fila2.rutina-bloque.sin-hora { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--acento) 4%, transparent) 0 6px, transparent 6px 12px); }
 .lugar-caja { width: 18px; flex-shrink: 0; }
 .ru-tit { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .ru-tit > svg { width: 13px; height: 13px; color: var(--acento); flex-shrink: 0; }
@@ -1565,3 +1559,16 @@ button.fi-fila:hover, button.fi-fila:focus-visible { background: color-mix(in sr
 .corte .corte-dos button { flex: 1; min-height: 42px; text-align: center; justify-content: center; border-radius: 10px; border: 1px solid var(--borde); background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .corte .corte-dos .primario { background: var(--acento); border-color: var(--acento); color: #fff; }
 .corte-pisa { margin: 0; color: #f0b45a; font-size: 0.88rem; }
+
+/* ---------- Rutina "Solo bloque": una línea fina, como la de "libre" ---------- */
+.item.rutina-bloque { gap: 10px; min-height: 28px; padding: 0 10px 0 14px; border: 0; background: transparent; color: var(--suave); font-size: 0.78rem; cursor: pointer; position: relative; font-variant-numeric: tabular-nums; }
+.rutina-bloque > b { font-weight: 500; }
+.rutina-bloque .hl { flex: 1; min-width: 10px; height: 11px; border-bottom: 1px solid var(--borde); margin-bottom: 11px; }
+.rutina-bloque .ro-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item.rutina-bloque.curso { color: var(--texto); background: color-mix(in srgb, var(--suave) 12%, transparent); }
+.rutina-bloque .cuenta-hora { border: 0; padding: 0; background: none; color: var(--suave); }
+.rutina-bloque .marca-choque { width: 17px; height: 17px; }
+.item.rutina-bloque > .f2-acc { position: absolute !important; right: 4px; top: 50%; translate: 0 -50%; border-radius: 8px; background: var(--panel); pointer-events: none; z-index: 2; }
+.rutina-bloque:hover .f2-acc, .rutina-bloque:focus-within .f2-acc { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .rutina-bloque .f2-acc { display: none; } }
+.item.rutina-bloque.con-linea .linea-en-bloque { top: 100%; }
