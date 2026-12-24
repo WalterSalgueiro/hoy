@@ -1175,6 +1175,9 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .item:hover .f2-hora.sin-hora.falta b { opacity: 1; border-color: #f0b45a; }
 .hora-cita.sin-hora { border-right-color: var(--borde); }
 /* Con el lugar de la hora a la vista, el reloj de las acciones sobra. */
+/* Un poco aparte, para no tocarlo sin querer */
+.atr-acciones .atr-borrar { margin-left: 8px; }
+.atr-acciones .atr-borrar:hover { color: var(--alerta); border-color: var(--alerta); }
 .atr-acciones .atr-hora { color: var(--suave); border-style: dashed; }
 .atr-acciones .atr-hora:hover { color: var(--acento); border-color: var(--acento); }
 

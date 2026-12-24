@@ -6,7 +6,7 @@
 .ls .ls-chip, .le .ls-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: 1px solid var(--borde); border-radius: 999px; background: transparent; color: inherit; font-size: 0.84rem; }
 .ls .ls-chip.on, .le .ls-chip.on { background: var(--acento-claro); border-color: var(--acento); }
 .ls .ls-mas { border-style: dashed; color: var(--suave); }
-.ls-num { font-size: 0.74rem; font-weight: 700; color: #d99a2b; }
+.ls-num { font-size: 0.74rem; font-weight: 700; color: var(--falta, #d99a2b); }
 .ls-nota { margin: 0; font-size: 0.82rem; line-height: 1.45; color: var(--suave); }
 .ls-nota b { color: var(--texto); }
 .ls-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -21,12 +21,12 @@
 .ls-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .ls-item { display: flex; align-items: center; gap: 4px; min-height: 34px; border-radius: 8px; background: var(--panel); }
 .ls-item:hover { background: color-mix(in srgb, var(--suave) 12%, var(--panel)); }
-.ls-item.falta { background: color-mix(in srgb, #d99a2b 16%, var(--panel)); }
+.ls-item.falta { background: color-mix(in srgb, var(--falta, #d99a2b) 16%, var(--panel)); }
 .ls .ls-txt { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 10px; padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--suave); font: inherit; font-size: 0.9rem; text-align: left; }
 .ls .ls-txt span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ls .falta .ls-txt { color: var(--texto); font-weight: 600; }
 .ls input.ls-txt { color: var(--texto); border: 1px solid var(--borde); background: var(--fondo); }
-.ls-pf { flex: none; padding: 1px 9px; border: 1px solid color-mix(in srgb, #d99a2b 55%, transparent); border-radius: 999px; font-style: normal; font-size: 0.72rem; font-weight: 600; color: #d99a2b; }
+.ls-pf { flex: none; padding: 1px 9px; border: 1px solid color-mix(in srgb, var(--falta, #d99a2b) 55%, transparent); border-radius: 999px; font-style: normal; font-size: 0.72rem; font-weight: 600; color: var(--falta, #d99a2b); }
 .ls .ls-x { flex: none; width: 30px; height: 30px; padding: 0; border: 0; background: transparent; color: var(--suave); font-size: 1.15rem; line-height: 1; }
 .ls-asa { flex: none; display: grid; place-items: center; width: 26px; align-self: stretch; color: var(--suave); font-size: 0.85rem; letter-spacing: -0.45em; text-indent: -0.45em; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .ls-hueco { opacity: 0.35; }

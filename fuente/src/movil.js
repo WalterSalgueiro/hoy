@@ -15,6 +15,7 @@ import * as D from './destino.js';
 import * as P from './papelera.js';
 import { normHora } from './horas.js';
 import { manejarAtras } from './atras.js';
+import { TEMAS, temaElegido, elegirTema } from './tema.js';
 
 const CLIENT_ID = true; // la configuración de Supabase está en sync.js
 const app = document.getElementById('app');
@@ -202,6 +203,7 @@ function bloqueViejas({ viejas, camino }) {
               <button type="button" data-a="viejaA" data-id="${t.id}" data-v="hoy">☀ Hoy</button>
               <button type="button" data-a="viejaOtroDia" data-id="${t.id}">📅 Otro día</button>
               <button type="button" data-a="viejaA" data-id="${t.id}" data-v="">Sin fecha</button>
+              <button type="button" class="vj-borrar" data-a="viejaEliminar" data-id="${t.id}" aria-label="Eliminar">${ICONO_TACHO}</button>
             </div>
           </li>`).join('')}</ul>${viejas.length > 1 ? `<div class="vj-acc vj-todas"><button type="button" data-a="viejasTodas" data-v="hoy">☀ Todas a hoy</button><button type="button" data-a="viejasTodas" data-v="">Todas sin fecha</button></div>` : ''}` : ''}
     </div>`;
@@ -253,7 +255,7 @@ function render() {
   const asaDe = (t) => (avanzada && !t.hora && !t.inicio ? '<span class="asa" aria-label="Arrastrar para ordenar"><i></i><i></i><i></i><i></i><i></i><i></i></span>' : '');
   const filaEvento = (t) => {
     const c = E.cuenta(t);
-    const pastilla = c && !avanzada && ['pronto', 'futuro'].includes(c.estado) && t !== proximo ? '' : c
+    const pastilla = c && !avanzada && t.tipo !== 'cita' && ['pronto', 'futuro'].includes(c.estado) && t !== proximo ? '' : c
       ? `<span class="cuenta ${c.estado}" data-cuenta="${t.id}">${compacto(c.corto)}</span>`
       : (t.tipo === 'info' ? '<span class="cuenta todo">todo el día</span>' : '');
     const termino = c?.estado === 'termino';
@@ -329,7 +331,7 @@ function render() {
     const chips = (avanzada || hecha ? '' : marcaChoque(o.id)) + (conListas ? `<button class="chip-nota" data-a="verNotas" data-id="${o.rutinaId}" aria-label="Ver listas">${etiquetaListas(tarea(o.rutinaId))}</button>` : '');
     return `<li class="tarea ${hecha ? 'hecha con-hora' : ''} ${o.hora && !hecha ? 'con-hora' : ''}${curso}" data-id="${o.id}">
         ${hecha ? colHecha(hecha) : bloqueHora(o)}
-        <button class="caja ${hecha ? 'marcada' : ''}" data-a="tildarRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" aria-label="${hecha ? 'Marcar como no hecha' : 'Hecha'}">${hecha ? '✓' : ''}</button>
+        <button class="caja ${hecha ? 'marcada' : avanzada ? '' : 'ru'}" data-a="tildarRutina" data-id="${o.rutinaId}" data-dia="${o.fecha}" aria-label="${hecha ? 'Marcar como no hecha' : 'Hecha'}">${hecha ? '✓' : avanzada ? '' : ICONO_REPITE}</button>
         <div class="texto"><span class="titulo">${esc(o.titulo)}${avanzada ? ' <span class="mini-rutina">🔁</span>' : ''}${avanzada && o.cambiada ? `<span class="ru-cambiada">${o.fecha === hoyISO() ? 'solo hoy' : 'solo ese día'}</span>` : ''}</span>${camino(o) ? `<span class="camino">${esc(camino(o))}</span>` : ''}${chips ? `<span class="datos-fila">${chips}</span>` : ''}</div>
         ${hecha ? '' : (avanzada ? marcaChoque(o.id) : '') + pastillaHora(o) + masHora(o, o.id)}
         ${hecha ? '' : asaDe(o)}
@@ -356,7 +358,7 @@ function render() {
       return `<li class="tarea grupo-ru simple ${o.hora ? 'con-hora' : ''}" data-id="${o.id}">
           <div class="gr-cab">
             ${bloqueHora(o)}
-            ${o.actual ? `<button class="caja" data-a="tildarRutina" data-id="${o.actual.id}" data-dia="${o.fecha}" aria-label="Hecho: ${esc(o.actual.titulo)}"></button>` : ''}
+            ${o.actual ? `<button class="caja ru" data-a="tildarRutina" data-id="${o.actual.id}" data-dia="${o.fecha}" aria-label="Hecho: ${esc(o.actual.titulo)}">${ICONO_REPITE}</button>` : ''}
             <button type="button" class="gr-tit" data-a="plegarGrupo" data-id="${o.id}" aria-expanded="${abierto}">
               <span class="titulo">${esc(o.titulo)}</span>
               <span class="camino">${o.hechos}/${o.total}${o.actual ? ` · ${esc(o.actual.titulo)}` : ''}</span>
@@ -485,7 +487,8 @@ function render() {
     ${cuerpo}
     ${enBandeja ? cuerpoBandeja : enListas ? '<div class="ls-cel"><div id="hueco-listas"></div></div>' : cuerpoHoy}
     ${enHoy && !avanzada ? '<button type="button" class="fila-avisos" data-a="listas">☑ Listas</button>' : ''}
-    ${!enHoy ? '' : `<button type="button" class="fila-avisos ${avisos.activo ? 'on' : ''}" data-a="avisos">🔔 ${esc(V.resumen(avisos))}</button>`}
+    ${!enHoy ? '' : `<button type="button" class="fila-avisos ${avisos.activo ? 'on' : ''}" data-a="avisos">🔔 ${esc(V.resumen(avisos))}</button>
+    <button type="button" class="fila-avisos" data-a="tema">${temaActual()[1]} Modo ${temaActual()[2].toLowerCase()}</button>`}
     <p class="version" data-a="diagnostico">v${__VERSION__}</p>
     ${barra}
   `;
@@ -595,6 +598,26 @@ function revisarHorarios() {
   toca.filter((x) => !enPantalla.includes(x.clave)).forEach((x) => { const { titulo, cuerpo } = V.texto(x); notificar(titulo, cuerpo, x.clave).catch(() => {}); });
 }
 setInterval(revisarHorarios, 15_000);
+const temaActual = () => TEMAS.find(([v]) => v === temaElegido());
+function abrirTema() {
+  const el = document.createElement('div');
+  el.id = 'hoja-tema';
+  el.className = 'hoja-fondo';
+  const dibujar = () => {
+    el.innerHTML = `<div class="hoja" role="dialog" aria-label="Modo claro u oscuro">
+      <p class="hoja-titulo">Colores en este celular</p>
+      ${TEMAS.map(([v, icono, nombre, ayuda]) => `<button type="button" class="tema-op ${v === temaElegido() ? 'on' : ''}" data-tema="${v}" aria-pressed="${v === temaElegido()}"><i aria-hidden="true">${icono}</i><span>${nombre}${ayuda ? `<small>${ayuda}</small>` : ''}</span></button>`).join('')}
+      <div class="hoja-pie"><button type="button" class="primario" data-cerrar>Listo</button></div>
+    </div>`;
+  };
+  dibujar();
+  document.body.appendChild(el);
+  el.addEventListener('click', (e) => {
+    if (e.target === el || e.target.closest('[data-cerrar]')) return el.remove();
+    const b = e.target.closest('[data-tema]');
+    if (b) { elegirTema(b.dataset.tema); dibujar(); render(); }
+  });
+}
 function abrirAvisos() {
   document.getElementById('hoja-avisos')?.remove();
   const el = document.createElement('div');
@@ -1430,6 +1453,8 @@ const acciones = {
   verViejas: () => { verViejas = !verViejas; render(); },
   viejaHora: ({ id }) => abrirHorario(id, { aHoy: true }),
   viejaA: ({ id, v }) => moverViejas([id], v ? hoyISO() : null),
+  viejaEliminar: ({ id }) => eliminarMovil(id),
+  tema: () => abrirTema(),
   viejasTodas: ({ v }) => moverViejas(listas().viejas.map((t) => t.id), v ? hoyISO() : null),
   viejaOtroDia: ({ id }) => elegirDia((dia) => moverViejas([id], dia)),
   verImagenes: ({ id }) => abrirVisor(id),
@@ -1595,6 +1620,8 @@ setInterval(() => { if (!document.hidden && sync.conectado()) sincronizar(); }, 
 
 // ---------- Imágenes (en la vista avanzada también se agregan y se quitan) ----------
 
+const ICONO_REPITE = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>';
+const ICONO_TACHO = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 const ICONO_IMG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>';
 const fotos = (tareaId) => (datos.imagenes || []).filter((m) => m.tareaId === tareaId && !m.borrada).sort((a, b) => a.creada - b.creada);
 

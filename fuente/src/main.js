@@ -3583,6 +3583,7 @@ function bloqueAtrasadas(idx) {
               <button type="button" data-a="atrasadaA" data-id="${t.id}" data-v="hoy" title="Pasarla a hoy">${ICONO.sol}Hoy</button>
               <label class="atr-otro" title="Pasarla a otro día">${ICONO.calendario}<input type="date" data-atrasada="${t.id}" min="${isoMasDe(L.hoyISO(), 1)}" aria-label="Pasarla a otro día" /></label>
               <button type="button" data-a="atrasadaA" data-id="${t.id}" data-v="" title="Quitarle la fecha (sigue en su objetivo)">Sin fecha</button>
+              <button type="button" class="atr-borrar" data-a="atrasadaEliminar" data-id="${t.id}" title="Eliminar" aria-label="Eliminar">${ICONO.tacho}</button>
             </span>
           </li>`).join('')}</ul>
         ${lista.length > 1 ? `<div class="atr-todas"><button type="button" data-a="atrasadasTodas" data-v="hoy">${ICONO.sol}Todas a hoy</button><button type="button" data-a="atrasadasTodas" data-v="">Todas sin fecha</button></div>` : ''}` : ''}
@@ -4314,6 +4315,7 @@ const acciones = {
   recopiarPrueba: async () => { await db.prepararPrueba(true); await render(); aviso('Copia de prueba renovada con tus datos reales'); },
   verAtrasadas: () => { state.verAtrasadas = !state.verAtrasadas; render(); },
   atrasadaA: ({ id, v }) => moverAtrasadas([id], v),
+  atrasadaEliminar: ({ id }) => acciones.eliminar({ id, dice: 'Eliminada' }),
   atrasadasTodas: ({ v }) => moverAtrasadas(atrasadas(L.indexar(datos.tareas)).map((t) => t.id), v),
   diaMas: ({ n }) => irADia(isoMasDe(diaVista(), Number(n))),
   tipoHoy: ({ v }) => {
@@ -4405,7 +4407,7 @@ const acciones = {
     setTimeout(() => { state.destello = null; document.querySelector('.item.destello')?.classList.remove('destello'); }, 2500);
   },
   editarT: ({ id }) => { state.renombrando = id; render(); },
-  eliminar: async ({ id }) => {
+  eliminar: async ({ id, dice = 'Eliminado' }) => {
     const t = porId(id);
     if (!t) return;
     const idx = L.indexar(datos.tareas);
@@ -4414,7 +4416,7 @@ const acciones = {
     await db.descartarVarias(afectadas.map((x) => x.id));
     await render();
     const extra = afectadas.length - 1;
-    avisoDeshacer(`Eliminado: ${t.titulo}${extra ? ` (y ${extra} elemento${extra === 1 ? '' : 's'} adentro)` : ''}`);
+    avisoDeshacer(`${dice}: ${t.titulo}${extra ? ` (y ${extra} elemento${extra === 1 ? '' : 's'} adentro)` : ''}`);
   },
   // Botón "Objetivo" del campo de un objetivo: Enter agrega una tarea; este botón, un objetivo anidado.
   crearRutina: (_, el) => {
