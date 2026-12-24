@@ -13,6 +13,8 @@ import './listas.css';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const nuevoId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 const normal = (x) => (x || '').trim().toLowerCase();
+const sinTildes = (x) => normal(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const renglones = (txt) => txt.split('\n').map((x) => x.replace(/^\s*(?:[-•*]|\d+[.)])\s*(?:\[[ xX]?\]\s*)?/, '')).filter((x) => x.trim());
 
 // ---------- Listas ----------
 export const esLista = (t) => t?.estado === 'lista';
@@ -212,7 +214,7 @@ export function crearSeccion(api) {
   });
   // Varias líneas pegadas entran como varios ítems.
   fAgregar.addEventListener('paste', (e) => {
-    const ls = (e.clipboardData?.getData('text/plain') || '').split('\n').map((x) => x.replace(/^\s*(?:[-•*]|\d+[.)])\s*(?:\[[ xX]?\]\s*)?/, '')).filter((x) => x.trim());
+    const ls = renglones(e.clipboardData?.getData('text/plain') || '');
     if (ls.length < 2) return;
     e.preventDefault();
     cambiar((l) => agregar(l, ls), { que: 'agregar a la lista', aviso: `Agregué ${ls.length} ítems` });
@@ -249,7 +251,7 @@ export function crearSeccion(api) {
   };
 }
 
-// Las listas de una tarea o rutina, en su ficha. soloTildar: sin agregar ni quitar listas.
+// Las listas de una tarea o rutina, en su ficha. soloTildar: sin conectar ni quitar listas (sí se agregan ítems).
 // Al tildar lo último, si puedeCompletar(), se ofrece alCompletar().
 export function montarEnTarea(caja, id, api, { soloTildar = false, puedeCompletar = () => false, alCompletar = () => {} } = {}) {
   let abierto = false, elegidas = [], modo = 'falta', ofrecer = false, firma = null;
@@ -267,6 +269,7 @@ export function montarEnTarea(caja, id, api, { soloTildar = false, puedeCompleta
           ${g.items.some((i) => i.ok) && x.estado !== 'completada' ? '<button type="button" data-le="destildar">Destildar todo</button>' : ''}${soloTildar ? '' : '<button type="button" data-le="quitar" title="La lista no se borra: solo deja de estar en esta tarea">Quitar</button>'}</div>
         ${g.items.map((i) => `<button type="button" class="le-item ${i.ok ? 'ok' : ''}" role="checkbox" aria-checked="${i.ok}" data-le="tildar" data-id="${i.id}"><i aria-hidden="true">${i.ok ? '✓' : ''}</i><span>${esc(i.txt)}</span></button>`).join('')
         || `<p class="ls-nota">${g.modo === 'todo' ? 'La lista está vacía.' : 'No falta nada de esta lista.'}</p>`}
+        ${g.viva && x.estado !== 'completada' ? `<div class="le-nuevo"><input placeholder="＋ Agregar a ${esc(g.nombre)}…" aria-label="Agregar a ${esc(g.nombre)}" autocomplete="off" enterkeyhint="next" data-le="nuevo" /><button type="button" data-le="sumar">Agregar</button></div><div class="le-sug"></div>` : ''}
       </section>`).join('')}
       ${ofrecer ? '<div class="nl-completa" role="status"><span>Lista completa. ¿Completar la tarea?</span><button type="button" data-le="no">Ahora no</button><button type="button" class="primario" data-le="si">Completar</button></div>' : ''}
       ${soloTildar ? '' : abierto ? `<div class="le-panel">
@@ -280,15 +283,59 @@ export function montarEnTarea(caja, id, api, { soloTildar = false, puedeCompleta
     firma = html;
     const a = caja.contains(document.activeElement) ? document.activeElement : null;
     const clave = a && [a.dataset.le, a.dataset.id, a.closest('.le-lista')?.dataset.lista];
+    // Lo que se está escribiendo sigue ahí después de redibujar.
+    const escrito = new Map([...caja.querySelectorAll('.le-nuevo input')].map((c) => [c.closest('.le-lista').dataset.lista, c.value]));
     caja.innerHTML = html;
+    caja.querySelectorAll('.le-nuevo input').forEach((c) => { c.value = escrito.get(c.closest('.le-lista').dataset.lista) || ''; sugerir(c); });
     if (clave) [...caja.querySelectorAll('[data-le]')].find((b) => b.dataset.le === clave[0] && b.dataset.id === clave[1] && b.closest('.le-lista')?.dataset.lista === clave[2])?.focus({ preventScroll: true });
+  }
+  // Mientras se escribe: lo que esa lista ya tiene y no está pendiente en la tarea.
+  function sugerir(campo) {
+    const sec = campo.closest('.le-lista'), q = sinTildes(campo.value);
+    const l = api.tareas().find((x) => x.id === sec.dataset.lista);
+    const g = grupos(t(), api.tareas(), api.hoy()).find((x) => x.id === l?.id);
+    const hay = q && g ? l.items.filter((i) => sinTildes(i.txt).includes(q) && !g.items.some((y) => y.id === i.id && !y.ok)) : [];
+    hay.sort((a, b) => sinTildes(b.txt).startsWith(q) - sinTildes(a.txt).startsWith(q));
+    sec.querySelector('.le-sug').innerHTML = hay.slice(0, 4).map((i) => `<button type="button" class="ls-chip" data-le="sugerido">${esc(i.txt)}</button>`).join('');
+  }
+  // Se guarda en la lista, no solo en la tarea; si ya estaba, se marca como que falta.
+  function sumar(campo, textos) {
+    const lid = campo.closest('.le-lista').dataset.lista, vs = textos.map((x) => x.trim()).filter(Boolean);
+    campo.value = '';
+    sugerir(campo);
+    campo.focus();
+    if (!vs.length) return;
+    const l = api.tareas().find((x) => x.id === lid);
+    cambiar(() => { const ahora = api.tareas().find((x) => x.id === lid); return esLista(ahora) ? agregar(ahora, vs) : []; }, { que: `agregar a la lista "${l?.titulo}"`, aviso: vs.length === 1 ? `Agregado a ${l?.titulo}: ${vs[0]}` : `Agregué ${vs.length} ítems a ${l?.titulo}` });
   }
   const cambiar = (f, op) => enFila(() => { const x = t(); const c = x && f(x); return c?.length && api.guardar(c, op); }).then(() => { if (caja.isConnected) pintar(); });
 
+  const esNuevo = (e) => e.target.matches?.('.le-nuevo input');
+  caja.addEventListener('input', (e) => { if (esNuevo(e)) { e.stopPropagation(); sugerir(e.target); } });
+  caja.addEventListener('change', (e) => { if (esNuevo(e)) e.stopPropagation(); });
+  caja.addEventListener('keydown', (e) => {
+    if (!esNuevo(e) || e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    sumar(e.target, [e.target.value]);
+  });
+  caja.addEventListener('paste', (e) => {
+    if (!esNuevo(e)) return;
+    const ls = renglones(e.clipboardData?.getData('text/plain') || '');
+    e.stopPropagation();
+    if (ls.length > 1) { e.preventDefault(); sumar(e.target, ls); }
+  });
+  // Tocar "Agregar" o una sugerencia no le saca el foco al campo: el teclado queda abierto.
+  caja.addEventListener('pointerdown', (e) => { if (e.target.closest('.le-nuevo button, .le-sug button')) e.preventDefault(); });
+  caja.addEventListener('mousedown', (e) => { if (e.target.closest('.le-nuevo button, .le-sug button')) e.preventDefault(); });
   caja.addEventListener('click', (e) => {
     const b = e.target.closest('[data-le]');
     if (!b) return;
     e.stopPropagation();
+    const campo = b.closest('.le-lista')?.querySelector('.le-nuevo input');
+    if (b === campo) return;
+    if (b.dataset.le === 'sumar') return sumar(campo, [campo.value]);
+    if (b.dataset.le === 'sugerido') return sumar(campo, [b.textContent]);
     const lid = b.closest('.le-lista')?.dataset.lista, que = b.dataset.le;
     if (que === 'tildar') {
       return cambiar((x) => tildar(x, lid, b.dataset.id, api.tareas(), api.hoy()), { que: 'tildar en la lista' }).then(() => {

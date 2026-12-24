@@ -14,6 +14,7 @@ import * as C from './crono.js';
 import * as D from './destino.js';
 import * as P from './papelera.js';
 import { normHora } from './horas.js';
+import { manejarAtras } from './atras.js';
 
 const CLIENT_ID = true; // la configuración de Supabase está en sync.js
 const app = document.getElementById('app');
@@ -1272,6 +1273,8 @@ function abrirAgregar() {
   const form = el.querySelector('form');
   const sug = el.querySelector('.sug-frec-movil');
   const cerrar = () => el.remove();
+  // Tocar afuera o hacer "atrás" con algo escrito pregunta antes de perderlo.
+  const salir = () => (form.titulo.value.trim() ? confirmarMovil({ titulo: '¿Descartar lo que escribiste?', texto: form.titulo.value.trim(), boton: 'Descartar' }, cerrar) : cerrar());
   const frecuentes = () => datos.tareas.filter((t) => t.estado === 'frecuente').sort((a, b) => (b.usos || 0) - (a.usos || 0));
   const nombreObj = (id) => { const o = datos.tareas.find((x) => x.id === id); return !o || o.sistema ? 'Sin ámbito' : o.titulo; };
   form.titulo.addEventListener('input', () => {
@@ -1282,7 +1285,8 @@ function abrirAgregar() {
     sug.innerHTML = fs.map((f) => `<button type="button" class="sf-movil" data-frec="${f.id}"><span>★</span><b>${esc(f.titulo)}</b><small>${esc(nombreObj(f.padreId))}</small></button>`).join('');
   });
   el.addEventListener('click', (e) => {
-    if (e.target === el || e.target.closest('[data-cerrar]')) return cerrar();
+    if (e.target === el) return salir();
+    if (e.target.closest('[data-cerrar]')) return cerrar();
     const ch = e.target.closest('[data-tipo]');
     if (ch) {
       tipo = ch.dataset.tipo;
@@ -1629,8 +1633,7 @@ function abrirVisor(tareaId, desdeId = null) {
     <div class="visor-tira">${lista.map((m) => `<figure class="visor-foto" data-foto="${m.driveId}"><span class="visor-espera">Cargando…</span></figure>`).join('')}</div>
     ${lista.length > 1 ? '<p class="visor-pista">Deslizá para ver las demás</p>' : ''}`;
   document.body.appendChild(el);
-  el.querySelector('.visor-cerrar').onclick = () => (history.state?.visor ? history.back() : cerrarVisor());
-  history.pushState({ visor: true }, '');
+  el.querySelector('.visor-cerrar').onclick = cerrarVisor;
   const tira = el.querySelector('.visor-tira');
   tira.scrollLeft = Math.max(0, lista.findIndex((m) => m.id === desdeId)) * tira.clientWidth;
   lista.forEach(async (m, i) => {
@@ -1647,9 +1650,6 @@ function abrirVisor(tareaId, desdeId = null) {
     }
   });
 }
-// El botón "atrás" del teléfono cierra el visor.
-window.addEventListener('popstate', () => { if (document.getElementById('visor')) cerrarVisor(); });
-
 // ---------- Vista avanzada: ficha completa de una tarea, rutina, cita o información ----------
 // Se abre al tocar una fila (solo en la vista avanzada). Cada cambio se guarda en el momento y se sincroniza.
 
@@ -1687,8 +1687,7 @@ function abrirFicha(idFila) {
   const id = esOcurrencia ? idFila.split(':')[1] : idFila;
   const t0 = tarea(id);
   if (!t0 || P.fuera(t0)) return;
-  const vieja = document.getElementById('hoja-ficha');
-  if (vieja) { removeEventListener('popstate', vieja._alVolver); vieja.remove(); }
+  document.getElementById('hoja-ficha')?.remove();
   const el = document.createElement('div');
   el.id = 'hoja-ficha';
   el.className = 'hoja-fondo';
@@ -1697,17 +1696,11 @@ function abrirFicha(idFila) {
   let eligiendoObjetivo = false;
   let verMas = false;
 
-  const cerrar = (porAtras = false) => {
+  const cerrar = () => {
     document.activeElement?.blur?.();
     el._notas?.cerrar();
-    removeEventListener('popstate', el._alVolver);
     el.remove();
-    if (!porAtras && history.state?.ficha) history.back();
   };
-  // El botón Atrás del teléfono también cierra la ficha.
-  if (!history.state?.ficha) history.pushState({ ficha: true }, '');
-  el._alVolver = () => { if (!history.state?.ficha) cerrar(true); };
-  addEventListener('popstate', el._alVolver);
   const dibujar = () => {
     if (!tarea(id)) return cerrar();
     el._notas?.cerrar();
@@ -2285,6 +2278,28 @@ const medirVista = () => {
 if (vista) { medirVista(); vista.addEventListener('resize', medirVista); vista.addEventListener('scroll', medirVista); }
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
+
+// ---------- Gesto "atrás" ----------
+const irAHoy = () => { if (avanzada) acciones.pestana({ p: 'hoy' }); else if (listasSimple) acciones.listas(); };
+// Lo que está abierto, de abajo hacia arriba. Cerrar un cuadro con "atrás" es lo mismo que tocar afuera.
+function capasAbiertas() {
+  const capas = [];
+  if (avanzada ? pestana !== 'hoy' : listasSimple) capas.push(irAHoy);
+  else if (app.querySelector('.viejas.abierto')) capas.push(acciones.verViejas);
+  if (app.querySelector('.tarea.deslizada')) capas.push(cerrarDeslizado);
+  for (const el of document.querySelectorAll('body > .hoja-fondo, body > #visor')) {
+    if (el.id === 'visor') { capas.push(cerrarVisor); continue; }
+    capas.push(() => (el.dataset.tipo === 'limite' ? el.remove() : el.click())); // el del límite no se cierra tocando afuera
+    const volver = el.querySelector('[data-volver-ficha]'); // eligiendo el objetivo: vuelve al cuadro
+    if (volver) capas.push(() => volver.click());
+  }
+  return capas;
+}
+manejarAtras(capasAbiertas, () => {
+  avisoMovil('Volvé a hacer atrás para salir', () => {}, 'Quedarme');
+  clearTimeout(avisoMovil.t);
+  avisoMovil.t = setTimeout(() => document.getElementById('aviso-movil')?.classList.remove('visible'), 2000);
+});
 
 // ---------- Inicio ----------
 // Se abrió tocando el aviso de la hora de fin: cuando esté el cronómetro, se pregunta si parar o seguir.

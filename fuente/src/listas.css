@@ -46,6 +46,13 @@
 .le-item.ok span { text-decoration: line-through; }
 .le-item.ok i { background: var(--verde); border-color: var(--verde); }
 .le .le-mas { align-self: flex-start; }
+.le-nuevo { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.le-nuevo input { flex: 1; min-width: 0; min-height: 32px; box-sizing: border-box; padding: 4px 10px; border: 1px dashed var(--borde); border-radius: 8px; background: transparent; color: var(--texto); font: inherit; font-size: 0.88rem; }
+.le-nuevo input:focus { border-style: solid; border-color: var(--acento); outline: none; }
+.le .le-nuevo button { padding: 5px 12px; border: 1px solid var(--borde); border-radius: 8px; background: transparent; color: inherit; font-size: 0.82rem; }
+.le-nuevo input:placeholder-shown + button { display: none; }
+.le-sug { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.le-sug:empty { display: none; }
 .le-panel { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--borde); border-radius: 12px; background: var(--fondo); }
 .le-modos { display: flex; flex-wrap: wrap; gap: 6px; }
 .le-modos button.on { background: var(--acento-claro); border-color: var(--acento); }
@@ -63,3 +70,5 @@
 .ls-cel .le-item i { width: 26px; height: 26px; }
 .ls-cel .le-cab b { font-size: 0.95rem; }
 .ls-cel .le .le-cab button { min-height: 40px; padding: 0 8px; font-size: 0.84rem; }
+.ls-cel .le-nuevo input { min-height: 44px; font-size: 1rem; }
+.ls-cel .le .le-nuevo button { min-height: 44px; }
