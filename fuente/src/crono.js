@@ -11,7 +11,12 @@ export const corriendo = (c) => !!(c && c.tareaId);
 
 // Pausas: un tramo retomado dentro de los 10′ sigue siendo uno solo y guarda sus pausas, que no cuentan como trabajado.
 export const MARGEN_PAUSA = 10 * 60 * 1000;
-export const pausasMs = (s, desde = 0) => (s?.pausas || []).reduce((a, p) => a + Math.max(0, p.fin - Math.max(p.inicio, desde)), 0);
+// Solo cuenta la parte de la pausa que cae dentro del tramo: sus horas se pueden corregir después.
+export function pausasMs(s, desde = 0) {
+  const ini = Math.max(s?.inicio ?? 0, desde), fin = s?.fin ?? Infinity;
+  return (s?.pausas || []).reduce((a, p) => a + Math.max(0, Math.min(p.fin, fin) - Math.max(p.inicio, ini)), 0);
+}
+export const pausasDentro = (s) => (s?.pausas || []).filter((p) => Math.min(p.fin, s.fin) > Math.max(p.inicio, s.inicio)).length;
 export const durSesion = (s, desde = 0) => Math.max(0, s.fin - Math.max(s.inicio, desde) - pausasMs(s, desde));
 export const corridoMs = (c, ahora = Date.now(), desde = 0) => Math.max(0, ahora - Math.max(c.inicio, desde) - pausasMs(c, desde));
 // El último tramo de la tarea, si terminó hace menos de 10′ (y hoy): se retoma en vez de abrir uno nuevo.
@@ -23,6 +28,13 @@ export function tramoParaSeguir(tareaId, sesiones, ahora = Date.now()) {
 }
 // Sesión a guardar al pausar/parar el cronómetro.
 export const sesionDe = (c, fin, origen) => ({ id: idSesion(c), tareaId: c.tareaId, inicio: c.inicio, fin, ...(c.pausas?.length ? { pausas: c.pausas } : {}), hecho: '', proximo: '', origen, actualizada: Date.now() });
+
+// Descartar lo que se inició por error. x: el cronómetro o el tramo que quedó al pausarlo.
+// Si venía de retomar un tramo anterior, devuelve ese tramo como estaba antes de retomarlo; si no, null (no queda nada).
+export function antesDeRetomar(x, origen) {
+  const ult = x.pausas?.[x.pausas.length - 1];
+  return ult && ult.inicio > x.inicio ? sesionDe({ ...x, pausas: x.pausas.slice(0, -1) }, ult.inicio, origen) : null;
+}
 
 const inicioDia = (ahora = Date.now()) => { const d = new Date(ahora); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const hoyIso = (ahora = Date.now()) => { const d = new Date(ahora); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

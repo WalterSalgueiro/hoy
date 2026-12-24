@@ -8,6 +8,8 @@
 //   más "hora" y "horaFin" opcionales, y "registro": { 'AAAA-MM-DD': 'hecha' | 'salteada' | { movida: 'AAAA-MM-DD' } }.
 //   Cada día que toca genera una ocurrencia (no se guarda como tarea). Si un día no se hace, se pierde.
 
+import * as C from './crono.js';
+
 const aMs = (fecha, hhmm) => new Date(`${fecha}T${hhmm}:00`).getTime();
 const diaSemana = (iso) => new Date(`${iso}T12:00`).getDay(); // 0 = domingo
 const diasEntre = (a, b) => Math.round((new Date(`${b}T12:00`) - new Date(`${a}T12:00`)) / 864e5);
@@ -278,10 +280,9 @@ export const minCorto = (min) => { const h = Math.floor(min / 60), m = min % 60;
 // Devuelve { total (min), n, texto, dif (min, solo terminadas con plan) } o null si no hay nada que mostrar.
 export function resumenTiempo(t, sesiones, { timer = null, terminada = false, desde, ahora = Date.now() } = {}) {
   const propias = sesiones.filter((s) => s.tareaId === t.id && !s.borrada && s.fin >= desde);
-  const pausas = (x, d) => (x.pausas || []).reduce((a, p) => a + Math.max(0, p.fin - Math.max(p.inicio, d)), 0);
-  let ms = propias.reduce((acc, s) => acc + Math.max(0, s.fin - Math.max(s.inicio, desde) - pausas(s, desde)), 0);
+  let ms = propias.reduce((acc, s) => acc + C.durSesion(s, desde), 0);
   let n = propias.length;
-  if (timer && timer.tareaId === t.id) { ms += Math.max(0, ahora - Math.max(timer.inicio, desde) - pausas(timer, desde)); if (!propias.some((s) => s.inicio === timer.inicio)) n += 1; }
+  if (timer && timer.tareaId === t.id) { ms += C.corridoMs(timer, ahora, desde); if (!propias.some((s) => s.inicio === timer.inicio)) n += 1; }
   const total = Math.round(ms / 60000);
   const plan = t.hora && t.horaFin ? (() => { const [a, b] = [t.hora, t.horaFin].map((x) => { const [h, m] = x.split(':').map(Number); return h * 60 + m; }); return b > a ? b - a : 0; })() : 0;
   if (total < 1) return null;

@@ -1245,8 +1245,7 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .fi-dia[open] summary::before { content: '▾'; }
 .fi-dia summary > span:first-child { flex: 1; text-transform: capitalize; }
 .fi-dia summary:hover { background: rgb(255 255 255 / 0.05); }
-.fi-tramo-viejo { display: flex; gap: 10px; font-size: 0.78rem; color: var(--suave); padding: 1px 4px 1px 22px; font-variant-numeric: tabular-nums; }
-.fi-tramo-viejo span { margin-left: auto; }
+.fi-dia .fi-tramo { padding: 2px 0 2px 18px; }
 
 /* Rutina: hora cambiada solo por un día */
 .hz-alcance { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0 8px; }
@@ -1315,6 +1314,8 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .crono .ct:empty { display: none; }
 .crono:hover { color: inherit; border-color: var(--acento); }
 .crono.on { background: var(--acento); border-color: var(--acento); color: #fff; }
+.crono-x { width: 20px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--suave); font-size: 0.95rem; line-height: 1; cursor: pointer; flex-shrink: 0; }
+.crono-x:hover { color: var(--alerta, #f87171); }
 .crono.on.etapa .ct { font-weight: 600; }
 .crono.on.pasado { background: #b7791f; border-color: #b7791f; }
 /* Diálogos: ¿Cuánto esta vez?, aviso de corte, ¿cuándo seguís? */

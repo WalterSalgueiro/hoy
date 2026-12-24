@@ -409,6 +409,43 @@ async function iniciarCrono(id, { minutos = null, etapaFin } = {}) {
   await render();
   if (anterior) aviso(`Pausé "${anterior.titulo}" y arranqué esta`);
 }
+// ❚❚: guarda el tramo y, por si se había iniciado por error, ofrece descartarlo.
+async function pausarCrono() {
+  const c = crono;
+  if (!c) return;
+  await pararCrono();
+  await render();
+  const guardado = datos.sesiones.find((x) => x.id === C.idSesion(c));
+  if (guardado) avisoDeshacer('Tiempo guardado', () => descartarTramo(guardado), 'Descartar');
+}
+// Descarta el cronómetro en marcha. Lo trabajado antes de retomar se conserva.
+async function descartarCrono() {
+  const c = crono;
+  if (!c) return;
+  const ahora = Date.now();
+  const anterior = C.antesDeRetomar(c, 'tablero');
+  crono = null;
+  document.getElementById('corte')?.remove();
+  publicarCrono();
+  if (anterior) await db.ponerSesion(anterior);
+  await render(); programarSubida();
+  avisoDeshacer(anterior ? 'Descartado: queda lo de antes de retomarla' : 'Tiempo descartado', async () => {
+    if (crono) await guardarTramo(c, ahora); // ya corre otra cosa: vuelve como tramo guardado
+    else {
+      if (anterior) await db.cambiarSesion(anterior.id, { borrada: true });
+      crono = { ...c };
+      publicarCrono();
+    }
+    await render(); programarSubida();
+  });
+}
+async function descartarTramo(s) {
+  const anterior = C.antesDeRetomar(s, 'tablero');
+  if (anterior) await db.ponerSesion(anterior); else await db.cambiarSesion(s.id, { borrada: true });
+  await render(); programarSubida();
+  avisoDeshacer(anterior ? 'Descartado: queda lo de antes de retomarla' : 'Tiempo descartado', async () => { await db.ponerSesion({ ...s, borrada: false, actualizada: Date.now() }); await render(); programarSubida(); });
+}
+const botonDescartar = '<button type="button" class="crono-x" data-a="descartarCrono" title="Descartar este tramo (iniciado por error)" aria-label="Descartar este tramo">×</button>';
 async function pararCrono() {
   if (!crono) return;
   await guardarTramo(crono);
@@ -440,7 +477,7 @@ const textoCrono = (id) => {
 function botonCrono(t) {
   const on = crono?.tareaId === t.id;
   const te = on ? C.textoEtapa(crono) : null;
-  return `<button type="button" class="crono ${on ? 'on' : ''} ${te ? 'etapa' : ''} ${te?.pasado ? 'pasado' : ''}" data-a="crono" data-id="${t.id}" title="${on ? 'Pausar' : t.limite ? `Cronometrar (límite ${A.minCorto(t.limite)} por día)` : 'Cronometrar'}" aria-label="${on ? 'Pausar' : 'Cronometrar'}"><span class="ci">${on ? '❚❚' : '▶'}</span><span class="ct" data-crono-t="${t.id}">${textoCrono(t.id)}</span></button>`;
+  return `<button type="button" class="crono ${on ? 'on' : ''} ${te ? 'etapa' : ''} ${te?.pasado ? 'pasado' : ''}" data-a="crono" data-id="${t.id}" title="${on ? 'Pausar' : t.limite ? `Cronometrar (límite ${A.minCorto(t.limite)} por día)` : 'Cronometrar'}" aria-label="${on ? 'Pausar' : 'Cronometrar'}"><span class="ci">${on ? '❚❚' : '▶'}</span><span class="ct" data-crono-t="${t.id}">${textoCrono(t.id)}</span></button>${on ? botonDescartar : ''}`;
 }
 // Notificaciones del sistema: avisan aunque estés en otra ventana (con la pestaña abierta).
 function pedirPermisoNotif() { try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch { /* sin permiso */ } }
@@ -996,7 +1033,7 @@ function filaGrupo(o) {
     ? `${o.hechos} de ${o.total} · hecho`
     : `${o.hechos} de ${o.total}${o.actual ? ` · paso ${o.pasos.filter((p) => p.toca).findIndex((p) => p.id === o.actual.id) + 1}: ${esc(o.actual.titulo)}` : ''}`;
   const play = esHoy && !o.hecha && o.actual
-    ? `<button type="button" class="crono ${pasoCrono ? 'on' : ''}" data-a="cronoGrupo" data-id="${o.rutinaId}" data-dia="${o.fecha}" title="${pasoCrono ? 'Pausar' : `Cronometrar el paso actual (${esc(o.actual.titulo)})`}"><span class="ci">${pasoCrono ? '❚❚' : '▶'}</span><span class="ct" ${pasoCrono ? `data-crono-t="${pasoCrono.id}"` : ''}>${pasoCrono ? textoCrono(pasoCrono.id) : ''}</span></button>`
+    ? `<button type="button" class="crono ${pasoCrono ? 'on' : ''}" data-a="cronoGrupo" data-id="${o.rutinaId}" data-dia="${o.fecha}" title="${pasoCrono ? 'Pausar' : `Cronometrar el paso actual (${esc(o.actual.titulo)})`}"><span class="ci">${pasoCrono ? '❚❚' : '▶'}</span><span class="ct" ${pasoCrono ? `data-crono-t="${pasoCrono.id}"` : ''}>${pasoCrono ? textoCrono(pasoCrono.id) : ''}</span></button>${pasoCrono ? botonDescartar : ''}`
     : '';
   let n = 0;
   const pasos = o.pasos.map((p) => {
@@ -2649,8 +2686,12 @@ async function abrirFicha(id, ancla, { convertir = false } = {}) {
     if (b.dataset.sumarTiempo) {
       const fin = Date.now();
       await db.guardarSesion({ tareaId: id, inicio: fin - Number(b.dataset.sumarTiempo) * 60000, fin, hecho: '', proximo: '' });
-    } else await db.cambiarSesion(b.dataset.borrarSes, { borrada: true });
-    await cargar(); await render(); pintarTiempoFicha(id);
+    } else {
+      const sid = b.dataset.borrarSes;
+      await db.cambiarSesion(sid, { borrada: true });
+      avisoDeshacer('Tramo borrado', async () => { await db.cambiarSesion(sid, { borrada: false }); await render(); pintarTiempoFicha(id); programarSubida(); });
+    }
+    await cargar(); await render(); pintarTiempoFicha(id); programarSubida();
   });
   el.addEventListener('change', async (e) => {
     if (e.target.name === 'limite') {
@@ -2672,7 +2713,7 @@ async function abrirFicha(id, ancla, { convertir = false } = {}) {
     const ini = cambios.inicio ?? x.inicio, fin = cambios.fin ?? x.fin;
     if (fin <= ini) { aviso('El fin tiene que ser después del inicio'); return pintarTiempoFicha(id); }
     await db.cambiarSesion(x.id, cambios);
-    await cargar(); await render(); pintarTiempoFicha(id);
+    await cargar(); await render(); pintarTiempoFicha(id); programarSubida();
   });
   if (convertir) return;
   notas.enfocar();
@@ -2798,21 +2839,23 @@ function pintarTiempoFicha(id) {
   const desde = new Date(); desde.setHours(0, 0, 0, 0);
   const tramos = datos.sesiones.filter((x) => x.tareaId === id && !x.borrada && x.fin >= desde.getTime()).sort((a, b) => a.inicio - b.inicio);
   const total = tramos.reduce((acc, x) => acc + C.durSesion(x), 0);
-  // Historia: días anteriores, del más reciente al más viejo, cada uno desplegable (solo lectura).
+  // Historia: días anteriores, del más reciente al más viejo, cada uno desplegable.
   const viejos = datos.sesiones.filter((x) => x.tareaId === id && !x.borrada && x.fin < desde.getTime()).sort((a, b) => b.inicio - a.inicio);
   const porDia = new Map();
   for (const x of viejos) { const k = isoDe(new Date(x.inicio)); if (!porDia.has(k)) porDia.set(k, []); porDia.get(k).push(x); }
   const totalHist = total + viejos.reduce((acc, x) => acc + C.durSesion(x), 0);
   const ayer = new Date(desde); ayer.setDate(ayer.getDate() - 1);
   const nombreDia = (k) => (k === isoDe(ayer) ? 'Ayer' : new Date(`${k}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace(',', '').replace(/-/g, '/').replace('.', ''));
+  const abiertos = new Set([...caja.querySelectorAll('.fi-dia[open]')].map((d) => d.dataset.dia));
+  const fila = (x) => { const n = C.pausasDentro(x); return `<div class="fi-tramo"><input type="time" data-ses="${x.id}" data-campo="inicio" value="${horaDe(x.inicio)}" aria-label="Inicio" />–<input type="time" data-ses="${x.id}" data-campo="fin" value="${horaDe(x.fin)}" aria-label="Fin" /><span>${esc(minutosTexto(C.durSesion(x)))}</span><button type="button" class="ico" data-borrar-ses="${x.id}" title="Borrar este tramo" aria-label="Borrar este tramo">×</button>${n ? `<small class="fi-pausas">${n} ${n === 1 ? 'pausa' : 'pausas'} · ${A.minCorto(Math.max(1, Math.round(C.pausasMs(x) / 60000)))}</small>` : ''}</div>`; };
   const historia = [...porDia].map(([k, xs]) => {
     const suma = xs.reduce((acc, x) => acc + C.durSesion(x), 0);
-    return `<details class="fi-dia"><summary><span>${esc(nombreDia(k))}</span><span>${esc(minutosTexto(suma))}${xs.length > 1 ? ` (${xs.length})` : ''}</span></summary>
-      ${[...xs].sort((a, b) => a.inicio - b.inicio).map((x) => `<div class="fi-tramo-viejo">${horaDe(x.inicio)}–${horaDe(x.fin)}<span>${esc(minutosTexto(C.durSesion(x)))}</span></div>`).join('')}</details>`;
+    return `<details class="fi-dia" data-dia="${k}" ${abiertos.has(k) ? 'open' : ''}><summary><span>${esc(nombreDia(k))}</span><span>${esc(minutosTexto(suma))}${xs.length > 1 ? ` (${xs.length})` : ''}</span></summary>
+      ${[...xs].sort((a, b) => a.inicio - b.inicio).map(fila).join('')}</details>`;
   }).join('');
   caja.innerHTML = `${viejos.length ? `<p class="fi-tiempo-tit fi-tiempo-total">Tiempo trabajado en total · ${esc(minutosTexto(totalHist))}</p>` : ''}
     <p class="fi-tiempo-tit">${viejos.length ? 'Hoy' : 'Tiempo trabajado hoy'}${total ? ` · ${esc(minutosTexto(total))}${tramos.length > 1 ? ` (${tramos.length})` : ''}` : ''}</p>
-    ${tramos.map((x) => `<div class="fi-tramo"><input type="time" data-ses="${x.id}" data-campo="inicio" value="${horaDe(x.inicio)}" aria-label="Inicio" />–<input type="time" data-ses="${x.id}" data-campo="fin" value="${horaDe(x.fin)}" aria-label="Fin" /><span>${esc(minutosTexto(C.durSesion(x)))}</span><button type="button" class="ico" data-borrar-ses="${x.id}" title="Borrar este tramo" aria-label="Borrar este tramo">×</button>${x.pausas?.length ? `<small class="fi-pausas">${x.pausas.length} ${x.pausas.length === 1 ? 'pausa' : 'pausas'} · ${A.minCorto(Math.max(1, Math.round(C.pausasMs(x) / 60000)))}</small>` : ''}</div>`).join('')}
+    ${tramos.map(fila).join('')}
     <div class="fi-sumar-tiempo">${[15, 30, 60].map((m) => `<button type="button" data-sumar-tiempo="${m}">+${m < 60 ? `${m}′` : '1 h'}</button>`).join('')}<span>trabajados</span></div>
     ${historia ? `<div class="fi-historia">${historia}</div>` : ''}`;
 }
@@ -4419,7 +4462,7 @@ const acciones = {
   cronoGrupo: ({ id, dia }) => {
     const o = A.ocurrencias(datos.tareas, dia).find((x) => x.rutinaId === id);
     if (!o) return;
-    if (crono && o.pasos.some((p) => p.id === crono.tareaId)) return pararCrono().then(render);
+    if (crono && o.pasos.some((p) => p.id === crono.tareaId)) return pausarCrono();
     if (o.actual) tocarPlay(o.actual.id);
   },
   nuevoGrupo: async (_, el) => {
@@ -4442,7 +4485,8 @@ const acciones = {
     const inp = document.getElementById(`agregar_${clave}`);
     if (inp) { inp.scrollIntoView({ block: 'nearest' }); inp.focus(); }
   },
-  crono: ({ id }) => (crono?.tareaId === id ? pararCrono().then(render) : tocarPlay(id)),
+  crono: ({ id }) => (crono?.tareaId === id ? pausarCrono() : tocarPlay(id)),
+  descartarCrono: () => descartarCrono(),
   abrirRutinas: () => { state.rutinasAmp = true; render(); },
   cerrarRutinas: () => { state.rutinasAmp = false; render(); },
   rutinasAgrupar: ({ v }) => { state.rutinasAgrupar = v; try { localStorage.setItem('rutinasAgrupar', v); } catch {} render(); },
