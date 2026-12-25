@@ -15,6 +15,7 @@ import * as D from './destino.js';
 import * as P from './papelera.js';
 import { normHora } from './horas.js';
 import { manejarAtras } from './atras.js';
+import { crearRutinas } from './rutinas.js';
 import { TEMAS, temaElegido, elegirTema } from './tema.js';
 
 const CLIENT_ID = true; // la configuración de Supabase está en sync.js
@@ -76,7 +77,7 @@ const colHora = (ini, fin) => (fin
   ? `<b>${ini}</b><span class="hc-fin">${fin}</span><small>${compacto(A.duracion(ini, fin))}</small>`
   : `<b>${ini || '—'}</b><small>momento</small>`);
 let avanzada = (() => { try { return localStorage.getItem('vistaMovil') === 'avanzada'; } catch { return false; } })();
-let pestana = (() => { try { return localStorage.getItem('pestanaMovil') || 'hoy'; } catch { return 'hoy'; } })(); // vista avanzada: hoy | bandeja | listas
+let pestana = (() => { try { return localStorage.getItem('pestanaMovil') || 'hoy'; } catch { return 'hoy'; } })(); // vista avanzada: hoy | bandeja | rutinas | listas
 let diaVisto = null; // vista avanzada: día elegido en la franja de Hoy (null = hoy). No se guarda: siempre se abre en hoy.
 let listasSimple = false; // vista simple: Listas se abre desde el botón de abajo y se vuelve con ‹
 let borradorIdea = '';
@@ -247,6 +248,7 @@ let ordenable = null;
 
 function render() {
   for (const h of ['hoja-ficha', 'hoja-notas']) { const el = document.getElementById(h); el?._notas?.refrescar(); el?._refrescar?.(); } // lo que llegó de la compu
+  rutinas.refrescar();
   if (arrastrando || eligeFecha || seccionListas.arrastrando()) return; // se redibuja al soltar o al elegir la fecha
   const l = listas();
   const dia = diaActual(), esHoy = dia === hoyISO();
@@ -469,10 +471,11 @@ function render() {
   const estadoCorto = { inicial: '', conectar: 'Conectar', cargando: '', ok: hora, error: 'Sin conexión' }[estado];
   const enBandeja = avanzada && pestana === 'bandeja';
   const enListas = avanzada ? pestana === 'listas' : listasSimple;
-  const enHoy = !enBandeja && !enListas;
+  const enRutinas = avanzada && pestana === 'rutinas';
+  const enHoy = !enBandeja && !enListas && !enRutinas;
   const focoListas = seccionListas.foco();
   const ideas = datos.tareas.filter((t) => t.estado === 'sin_clasificar').sort((a, b) => (a.creada || 0) - (b.creada || 0));
-  const focoIdea = document.activeElement?.classList.contains('idea-input');
+  const focoIdea = document.activeElement?.classList.contains('idea-input'), focoPaso = document.activeElement?.classList.contains('rut-paso-input');
   const cabHoy = `
       ${conectadoAhora ? '<button class="agregar" data-a="agregar" aria-label="Agregar" title="Agregar">+</button>' : ''}
       ${pendientes.filter((t) => !E.esEvento(t)).length ? `<span class="contador">${pendientes.filter((t) => !E.esEvento(t)).length}</span>` : ''}
@@ -496,6 +499,7 @@ function render() {
   const barra = avanzada ? `<nav class="pestanas" aria-label="Secciones">
       <button type="button" class="${enHoy ? 'on' : ''}" data-a="pestana" data-p="hoy" aria-current="${enHoy}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span>Hoy</span></button>
       <button type="button" class="${enBandeja ? 'on' : ''}" data-a="pestana" data-p="bandeja" aria-current="${enBandeja}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg><span>A clasificar</span>${ideas.length ? `<b class="pest-num ${ideas.some((t) => D.antiguedad(t.creada).vieja) ? 'viejo' : ''}">${ideas.length}</b>` : ''}</button>
+      <button type="button" class="${enRutinas ? 'on' : ''}" data-a="pestana" data-p="rutinas" aria-current="${enRutinas}">${ICONO_REPITE.replace(/"13"/g, '"20"')}<span>Rutinas</span></button>
       <button type="button" class="${enListas ? 'on' : ''}" data-a="pestana" data-p="listas" aria-current="${enListas}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17M11 6h10M11 12h10M11 18h10"/></svg><span>Listas</span></button>
     </nav>` : '';
   document.body.classList.toggle('con-pestanas', avanzada);
@@ -503,7 +507,8 @@ function render() {
     ${franjaPrueba()}
     <header class="cab">
       ${enListas && !avanzada ? '<button type="button" class="cab-volver" data-a="listas" aria-label="Volver a Hoy">‹</button>' : ''}
-      <h1>${enBandeja ? 'A clasificar' : enListas ? 'Listas' : esHoy ? 'Hoy' : diaCorto(dia)}</h1>
+      ${enRutinas && rutinas.viendo() ? '<button type="button" class="cab-volver" data-a="rutVolver" aria-label="Volver a las rutinas">‹</button>' : ''}
+      <h1>${enBandeja ? 'A clasificar' : enRutinas ? 'Rutinas' : enListas ? 'Listas' : esHoy ? 'Hoy' : diaCorto(dia)}</h1>
       ${enHoy ? `<span class="fecha">${esHoy ? fechaCorta() : new Date(`${dia}T12:00`).toLocaleDateString('es-AR', dia === mananaISO() ? { weekday: 'short', day: 'numeric', month: 'short' } : { month: 'short' }).replace(/\./g, '')}</span>` : ''}
       ${enHoy ? cabHoy : '<span class="cab-espacio"></span>'}
       <button class="modo-vista ${avanzada ? 'on' : ''}" data-a="cambiarVista" aria-pressed="${avanzada}" aria-label="${avanzada ? 'Vista avanzada (tocá para la simple)' : 'Vista simple (tocá para la avanzada)'}" title="${avanzada ? 'Vista avanzada' : 'Vista simple'}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
@@ -512,7 +517,7 @@ function render() {
       </button>
     </header>
     ${cuerpo}
-    ${enBandeja ? cuerpoBandeja : enListas ? '<div class="ls-cel"><div id="hueco-listas"></div></div>' : cuerpoHoy}
+    ${enBandeja ? cuerpoBandeja : enRutinas ? rutinas.html() : enListas ? '<div class="ls-cel"><div id="hueco-listas"></div></div>' : cuerpoHoy}
     ${enHoy && !avanzada ? '<button type="button" class="fila-avisos" data-a="listas">☑ Listas</button>' : ''}
     ${!enHoy ? '' : `<button type="button" class="fila-avisos ${avisos.activo ? 'on' : ''}" data-a="avisos">🔔 ${esc(V.resumen(avisos))}</button>
     <button type="button" class="fila-avisos" data-a="tema">${temaActual()[1]} Modo ${temaActual()[2].toLowerCase()}</button>`}
@@ -523,6 +528,8 @@ function render() {
   pintarBarra();
   const campoIdea = app.querySelector('.idea-input');
   if (campoIdea) { campoIdea.value = borradorIdea; if (focoIdea) campoIdea.focus(); }
+  const campoPaso = app.querySelector('.rut-paso-input');
+  if (campoPaso) { campoPaso.value = rutinas.borrador(); if (focoPaso) campoPaso.focus({ preventScroll: true }); }
   activarArrastre();
   if (ubicarEnLinea && enHoy && datos.tareas.length) {
     const linea = app.querySelector('.linea-hora, .hora-sobre-bloque');
@@ -1482,6 +1489,7 @@ const acciones = {
   listas: () => { listasSimple = !listasSimple; render(); scrollTo(0, 0); },
   pestana: ({ p }) => {
     pestana = p;
+    rutinas.salir(); // tocar Rutinas lleva siempre a la lista
     diaVisto = null; // tocar Hoy, o volver desde otra pestaña, lleva siempre a hoy
     try { localStorage.setItem('pestanaMovil', p); } catch {}
     cerrarDeslizado();
@@ -1620,6 +1628,23 @@ const acciones = {
   cerrarBarra: () => { enPausa = null; guardarLocal(); render(); },
   limite: ({ id }) => abrirEmpeceHace(id, { soloLimite: true }),
 };
+
+// ---------- Pestaña Rutinas ----------
+const rutinas = crearRutinas({
+  datos: () => datos, tarea, cambiar, nuevoId, render, abrirFicha,
+  hoy: hoyISO,
+  guardar: () => guardarYSubir(),
+  agregar: (t) => { datos.tareas = [...datos.tareas, t]; },
+  // Deshacer: lo que cambió vuelve a como estaba y lo recién creado se anula.
+  restaurar: (copias, nuevas) => {
+    const antes = new Map(copias.map((t) => [t.id, t])), quitar = new Set(nuevas.map((t) => t.id));
+    datos.tareas = datos.tareas.map((t) => (antes.has(t.id) ? { ...antes.get(t.id), actualizada: Date.now() } : quitar.has(t.id) ? { ...t, ...P.alDescartar(t, Date.now(), { anulada: true }), actualizada: Date.now() } : t));
+  },
+  avisar: (texto, deshacer) => (deshacer ? avisoMovil(texto, deshacer) : avisoMovil(texto, () => {}, 'OK')),
+  pararSi: (ids) => { if (timer && ids.includes(timer.tareaId)) detenerTimer(); },
+  saltear: (id, dia) => acciones.saltearRutina({ id, dia }),
+});
+Object.assign(acciones, rutinas.acciones);
 
 // La ficha se abre tocando el nombre (vista simple) o cualquier parte libre de la fila (avanzada).
 app.addEventListener('click', (e) => {
@@ -1909,7 +1934,7 @@ function abrirFicha(idFila) {
   const cambiarRegla = (cambios) => {
     const t = tarea(id);
     const g = { ...(borradorRegla || reglaActual()), ...numerosRegla(), ...cambios };
-    if (t.estado === 'rutina') { borradorRegla = null; guardar({ regla: g }); }
+    if (t.estado === 'rutina') { borradorRegla = null; guardar(A.alCambiarRegla(t, g, hoyISO())); }
     else { borradorRegla = g; const tmp = t.regla; t.regla = g; dibujar(); t.regla = tmp; }
   };
 
@@ -2304,7 +2329,9 @@ function abrirEnCurso(id) {
 // ---------- A clasificar (vista avanzada) ----------
 // Anotar una idea, y gestos: a la derecha = para hoy, a la izquierda = descartar (los dos con Deshacer).
 app.addEventListener('input', (e) => { if (e.target.classList?.contains('idea-input')) borradorIdea = e.target.value; });
+app.addEventListener('input', (e) => { if (e.target.classList?.contains('rut-paso-input')) rutinas.escribir(e.target.value); });
 app.addEventListener('submit', (e) => {
+  if (e.target.dataset.form === 'paso') { e.preventDefault(); return rutinas.agregarPaso(); }
   if (e.target.dataset.form !== 'idea') return;
   e.preventDefault();
   const titulo = borradorIdea.replace(/\s+/g, ' ').trim();
@@ -2385,6 +2412,7 @@ function capasAbiertas() {
   if (avanzada ? pestana !== 'hoy' : listasSimple) capas.push(irAHoy);
   else if (diaActual() !== hoyISO()) capas.push(() => acciones.irDia({ v: null }));
   else if (app.querySelector('.viejas.abierto')) capas.push(acciones.verViejas);
+  if (avanzada && pestana === 'rutinas' && rutinas.viendo()) capas.push(rutinas.volver);
   if (app.querySelector('.tarea.deslizada')) capas.push(cerrarDeslizado);
   for (const el of document.querySelectorAll('body > .hoja-fondo, body > #visor')) {
     if (el.id === 'visor') { capas.push(cerrarVisor); continue; }

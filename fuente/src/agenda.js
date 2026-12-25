@@ -6,6 +6,9 @@
 //   { frecuencia: 'diaria' | 'semanal' | 'cadaN' | 'mensual', dias: [0..6], cada: n, diaMes: n,
 //     desde: 'AAAA-MM-DD', clase: 'tilde' | 'bloque' }
 //   más "hora" y "horaFin" opcionales, y "registro": { 'AAAA-MM-DD': 'hecha' | 'salteada' | { movida: 'AAAA-MM-DD' } }.
+//   En pausa: "pausada" (desde qué día) y, si tiene fecha, "vuelve" (el día que se reanuda sola). Las pausas ya terminadas quedan en
+//   "pausas": [{ desde, hasta }] ("hasta" es el día en que volvió). "reglasAntes": [{ hasta, regla }] guarda la regla que valía hasta
+//   el día de cada cambio, para que el cumplimiento de los días anteriores no cambie.
 //   Cada día que toca genera una ocurrencia (no se guarda como tarea). Si un día no se hace, se pierde.
 
 import * as C from './crono.js';
@@ -18,7 +21,7 @@ export const LETRAS = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 
 // ¿Le toca a la rutina el día iso, según su regla? (sin contar salteos ni movidas)
 export function tocaPorRegla(r, iso) {
-  const g = r.regla || { frecuencia: 'diaria' };
+  const g = (r.reglasAntes || []).find((x) => iso < x.hasta)?.regla || r.regla || { frecuencia: 'diaria' };
   const desde = g.desde || (r.creada ? new Date(r.creada - new Date(r.creada).getTimezoneOffset() * 60000).toISOString().slice(0, 10) : iso);
   if (iso < desde) return false;
   switch (g.frecuencia) {
@@ -35,8 +38,28 @@ export function horaRutina(r, iso) {
   return d ? { hora: d.hora || null, horaFin: d.horaFin || null, cambiada: true } : { hora: r.hora || null, horaFin: r.horaFin || null, cambiada: false };
 }
 
+// ¿Está en pausa ese día? El día en que vuelve ya no lo está.
+export const enPausa = (r, iso) => (!!r.pausada && iso >= r.pausada && !(r.vuelve && iso >= r.vuelve))
+  || (r.pausas || []).some((p) => iso >= p.desde && iso < p.hasta);
+// Una pausa que terminó, sola o a mano, pasa a "pausas"; así esos días siguen sin contar.
+const cerrarPausa = (r, hoy) => {
+  const hasta = r.vuelve && r.vuelve < hoy ? r.vuelve : hoy;
+  return { pausada: null, vuelve: null, ...(r.pausada && r.pausada < hasta ? { pausas: [...(r.pausas || []), { desde: r.pausada, hasta }] } : {}) };
+};
+// Cambios a guardar al pausar ("vuelve" es opcional) y al reanudar.
+export const alPausar = (r, hoy, vuelve = null) => ({ ...cerrarPausa(r, hoy), pausada: hoy, vuelve });
+export const alReanudar = (r, hoy) => cerrarPausa(r, hoy);
+// Cambios a guardar al cambiar la regla: hasta ayer sigue valiendo la anterior.
+export function alCambiarRegla(r, regla, hoy) {
+  const g = r.regla;
+  const igual = g && ['frecuencia', 'cada', 'diaMes'].every((k) => g[k] === regla[k]) && String([...(g.dias || [])].sort()) === String([...(regla.dias || [])].sort());
+  const antes = r.reglasAntes || [];
+  if (!g || igual || (g.desde && g.desde >= hoy) || antes.at(-1)?.hasta === hoy) return { regla };
+  return { regla, reglasAntes: [...antes, { hasta: hoy, regla: g }].slice(-12) };
+}
+
 export function tocaRutina(r, iso) {
-  if (r.pausada) return false;
+  if (enPausa(r, iso)) return false;
   const reg = r.registro || {};
   const propio = reg[iso];
   const movidaAqui = Object.values(reg).some((v) => v && typeof v === 'object' && v.movida === iso);
@@ -334,52 +357,49 @@ export function resumenTiempo(t, sesiones, { timer = null, terminada = false, de
 }
 
 // ---------- Vista Rutinas ----------
-const isoMas = (iso, n) => { const d = new Date(`${iso}T12:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export const isoMas = (iso, n) => { const d = new Date(`${iso}T12:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const minutosBloque = (a, b) => (a && b ? Math.max(0, aMin(b) - aMin(a)) : 0);
 
-// Últimos 7 días (el último es hoy): 'h' hecha, 's' salteada o movida, 'n' no hecha, 'x' no tocaba, 'p' hoy pendiente.
-// Un bloque cuenta como cumplido si no se salteó. Devuelve { dias, hechas, tocaban }.
-export function semanaRutina(r, hoy) {
-  const reg = r.registro || {};
-  const bloque = r.regla?.clase === 'bloque';
-  const dias = [];
-  let hechas = 0, tocaban = 0;
-  for (let i = 6; i >= 0; i--) {
-    const iso = isoMas(hoy, -i);
-    const v = reg[iso];
-    const movidaAca = Object.values(reg).some((x) => x && typeof x === 'object' && x.movida === iso);
-    let e;
-    if (v === 'salteada' || (v && typeof v === 'object' && v.movida)) e = 's';
-    else if (!movidaAca && !tocaPorRegla(r, iso)) e = 'x';
-    else if (v === 'hecha' || (bloque && iso < hoy)) e = 'h';
-    else e = iso === hoy ? 'p' : 'n';
-    if (e === 'h' || e === 'n') tocaban += 1;
-    if (e === 'h') hechas += 1;
-    dias.push(e);
+// Cómo le fue a una rutina un día: 'h' hecha, 's' salteada o movida, 'n' no hecha, 'x' no tocaba o en pausa, 'p' hoy pendiente, 'f' futuro.
+// Un bloque cuenta como cumplido si no se salteó. Con "grupo", es un paso: si el grupo no salió ese día, no tocaba.
+export function estadoDia(r, iso, hoy, grupo = null) {
+  if (iso > hoy) return 'f';
+  const reg = r.registro || {}, v = reg[iso];
+  if (v === 'hecha') return 'h';
+  if (v) return 's';
+  const cae = (x) => Object.values(x.registro || {}).some((y) => y?.movida === iso) || tocaPorRegla(x, iso);
+  if (enPausa(r, iso) || !cae(r)) return 'x';
+  if (grupo && iso >= ((grupo.reglasAntes?.[0]?.regla || grupo.regla)?.desde || '')) {
+    if ((grupo.registro || {})[iso]) return 's';
+    if (enPausa(grupo, iso) || !cae(grupo)) return 'x';
   }
-  return { dias, hechas, tocaban };
+  if (!grupo && r.regla?.clase === 'bloque' && iso < hoy) return 'h';
+  return iso === hoy ? 'p' : 'n';
 }
-
-// Últimos 7 días de un grupo: hecho solo si se hicieron todos los pasos que tocaban.
+// Un grupo: hecho si se hicieron todos los pasos que tocaban; 'm' (a medias) si se hicieron algunos.
+export function estadoGrupo(g, pasos, iso, hoy) {
+  if (iso > hoy) return 'f';
+  const tocan = pasos.map((p) => estadoDia(p, iso, hoy, g)).filter((e) => e !== 'x');
+  if (!tocan.length) return 'x';
+  const cuentan = tocan.filter((e) => e !== 's');
+  if (!cuentan.length) return 's';
+  if (cuentan.every((e) => e === 'h')) return 'h';
+  if (iso === hoy) return 'p';
+  return cuentan.includes('h') ? 'm' : 'n';
+}
+export const pasosDe = (g, tareas) => (g.pasos || []).map((id) => tareas.find((t) => t.id === id)).filter((p) => p?.estado === 'rutina');
+// Cuántas se cumplieron de las que tocaban. A medias no suma como hecha.
+export const contarDias = (dias) => ({ dias, hechas: dias.filter((e) => e === 'h').length, tocaban: dias.filter((e) => 'hnm'.includes(e)).length });
+const ultimos7 = (hoy) => [-6, -5, -4, -3, -2, -1, 0].map((n) => isoMas(hoy, n));
+export const semanaRutina = (r, hoy, grupo = null) => contarDias(ultimos7(hoy).map((iso) => estadoDia(r, iso, hoy, grupo)));
 export function semanaGrupo(g, tareas, hoy) {
-  const dias = [];
-  let hechas = 0, tocaban = 0;
-  const por = new Map(tareas.map((t) => [t.id, t]));
-  const pasos = (g.pasos || []).map((id) => por.get(id)).filter(Boolean);
-  for (let i = 6; i >= 0; i--) {
-    const iso = isoMas(hoy, -i);
-    const semanas = pasos.map((p) => ({ p, s: semanaRutina(p, hoy).dias[6 - i] }));
-    const tocan = semanas.filter((x) => x.s !== 'x' && x.s !== 's');
-    const grupoToca = tocaPorRegla(g, iso) && !g.pausada && tocan.length;
-    let e;
-    if (!grupoToca) e = 'x';
-    else if (tocan.every((x) => x.s === 'h')) e = 'h';
-    else e = iso === hoy ? 'p' : 'n';
-    if (e === 'h' || e === 'n') tocaban += 1;
-    if (e === 'h') hechas += 1;
-    dias.push(e);
-  }
-  return { dias, hechas, tocaban };
+  const pasos = pasosDe(g, tareas);
+  return contarDias(ultimos7(hoy).map((iso) => estadoGrupo(g, pasos, iso, hoy)));
+}
+// Las últimas 4 semanas, de lunes a domingo; la última es la de hoy.
+export function cuatroSemanas(hoy) {
+  const lunes = isoMas(hoy, -((diaSemana(hoy) + 6) % 7) - 21);
+  return Array.from({ length: 28 }, (_, i) => isoMas(lunes, i));
 }
 
 // Minutos fijos por día (promedio de los próximos 7 días) de un conjunto de rutinas.
@@ -387,14 +407,14 @@ export function minutosFijos(rutinas, hoy) {
   let total = 0;
   for (let i = 0; i < 7; i++) {
     const iso = isoMas(hoy, i);
-    for (const r of rutinas) if (!r.pausada && !r.esGrupo && tocaPorRegla(r, iso)) { const h = horaRutina(r, iso); total += minutosBloque(h.hora, h.horaFin); }
+    for (const r of rutinas) if (!enPausa(r, iso) && !r.esGrupo && tocaPorRegla(r, iso)) { const h = horaRutina(r, iso); total += minutosBloque(h.hora, h.horaFin); }
   }
   return Math.round(total / 7);
 }
 
 // Momento del día según la hora de la regla.
-export function momentoRutina(r) {
-  if (r.pausada) return 'pausa';
+export function momentoRutina(r, hoy) {
+  if (enPausa(r, hoy)) return 'pausa';
   if (!r.hora) return 'sin';
   const m = aMin(r.hora);
   return m < 720 ? 'manana' : m < 1140 ? 'tarde' : 'noche';
@@ -402,14 +422,14 @@ export function momentoRutina(r) {
 
 // Rutinas (de la regla) que se pisan con esta algún día de los próximos 7.
 export function choquesRutina(r, todas, hoy) {
-  if (!r.hora || r.pausada) return [];
+  if (!r.hora) return [];
   const res = new Set();
   for (let i = 0; i < 7; i++) {
     const iso = isoMas(hoy, i);
-    if (!tocaPorRegla(r, iso)) continue;
+    if (enPausa(r, iso) || !tocaPorRegla(r, iso)) continue;
     const a = horaRutina(r, iso);
     for (const o of todas) {
-      if (o.id === r.id || o.pausada || !o.hora || !tocaPorRegla(o, iso)) continue;
+      if (o.id === r.id || enPausa(o, iso) || !o.hora || !tocaPorRegla(o, iso)) continue;
       const b = horaRutina(o, iso);
       if (!a.hora || !b.hora) continue;
       const [a1, a2] = [aMin(a.hora), a.horaFin ? aMin(a.horaFin) : aMin(a.hora) + 1];

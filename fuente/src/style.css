@@ -1273,6 +1273,10 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .ru-sem i.h, .ra-ley i.h { background: #22c55e; border-color: #22c55e; }
 .ru-sem i.s, .ra-ley i.s { background: transparent; border: 1px dashed rgb(255 255 255 / 0.3); }
 .ru-sem i.n, .ra-ley i.n { background: #3a2326; border-color: #5a2f34; }
+.ru-sem i.m, .ra-ley i.m { background: linear-gradient(90deg, #f0b45a 50%, transparent 50%); border-color: #f0b45a; }
+.ru-vuelve { display: flex; white-space: nowrap; align-items: center; gap: 8px; padding: 6px 10px; font-size: 0.88rem; }
+.ru-vuelve input { min-width: 0; flex: 1; color-scheme: dark; font: inherit; color: inherit; background: transparent; border: 1px solid var(--borde); border-radius: 8px; padding: 4px 8px; }
+.menu-rutina button.sd-ir { width: 100%; box-sizing: border-box; text-align: center; background: var(--acento); color: #fff; font-weight: 600; }
 .ru-sem i.x, .ra-ley i.x { opacity: 0.3; }
 .ru-sem i.hoy, .ra-ley i.hoy { outline: 1.5px solid var(--acento); outline-offset: 1px; }
 .ru-cumpl { width: 30px; flex-shrink: 0; text-align: right; font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--texto, #e7e9ee); }
