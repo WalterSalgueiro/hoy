@@ -601,9 +601,8 @@ html.teclado .hoja-fondo { top: var(--vista-arriba, 0); bottom: auto; height: va
 .vj-t small { color: var(--suave); }
 .vj-d { color: var(--ambar); white-space: nowrap; }
 .vj-acc { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
-.vj-acc button { flex: 1 0 auto; min-height: 38px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--borde); background: transparent; color: var(--texto); font: inherit; font-size: 0.8rem; white-space: nowrap; }
+.vj-acc button, .vj-acc .vj-otro { flex: 1 0 auto; min-height: 38px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--borde); background: transparent; color: var(--texto); font: inherit; font-size: 0.8rem; white-space: nowrap; }
 .vj-todas { padding: 0 8px 8px; }
-#elegir-dia { position: fixed; left: 50%; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; }
 
 /* Pastillas debajo del nombre */
 .tarea.con-hora:not(.hecha) .titulo { -webkit-line-clamp: 3; }
@@ -675,7 +674,7 @@ body.con-crono.con-pestanas .aviso-movil { bottom: calc(var(--alto-crono, 130px)
 /* Eliminar desde "Sin hacer de días anteriores" */
 .viejas ul { grid-template-columns: minmax(0, 1fr); }
 .viejas li .vj-acc { flex-wrap: nowrap; gap: 5px; }
-.viejas li .vj-acc button { flex: 1 1 auto; min-width: 0; padding: 0 clamp(2px, calc(5vw - 15px), 10px); font-size: clamp(0.72rem, 3.3vw, 0.8rem); }
+.viejas li .vj-acc button, .viejas li .vj-acc .vj-otro { flex: 1 1 auto; min-width: 0; padding: 0 clamp(2px, calc(5vw - 15px), 10px); font-size: clamp(0.72rem, 3.3vw, 0.8rem); }
 .viejas li .vj-acc .vj-borrar { flex: 0 0 38px; padding: 0; margin-left: 5px; display: grid; place-items: center; color: var(--alerta); }
 
 /* Modo claro, oscuro o automático */
@@ -684,3 +683,21 @@ body.con-crono.con-pestanas .aviso-movil { bottom: calc(var(--alto-crono, 130px)
 .tema-op span { flex: 1; }
 .tema-op small { display: block; color: var(--suave); font-size: 0.78rem; }
 .tema-op.on { border-color: var(--acento); background: var(--acento-claro); font-weight: 600; }
+
+/* Campo de fecha encima de un botón: abre el calendario del teléfono */
+.vj-otro { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.vj-otro input, .dia.otra input { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; margin: 0; padding: 0; border: 0; opacity: 0; }
+
+.vj-otro input::-webkit-calendar-picker-indicator, .dia.otra input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
+
+/* Saltear una rutina */
+.saltear { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -6px -4px -6px 0; padding: 0; border: 0; background: transparent; color: var(--suave); }
+
+/* Semana (vista avanzada) */
+.dias { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 2px; margin: 0 0 12px; }
+.dia { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 52px; padding: 4px 0; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--suave); }
+.dia small { font-size: 0.64rem; text-transform: uppercase; }
+.dia b { font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.dia i { width: 5px; height: 5px; border-radius: 50%; }
+.dia i.si { background: var(--cita); }
+.dia.on { border-color: var(--acento); background: var(--acento-claro); color: var(--texto); }

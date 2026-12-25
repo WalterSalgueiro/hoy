@@ -8,7 +8,7 @@ import{M as We,c as Gu,a as Fs,f as La,b as Uu,d as Yu,t as Ni,l as ds,e as Qu,g
     ${gd('<button type="button" data-a="recopiarPrueba">Volver a copiar mis datos</button>')}
     <header class="top">
       <div class="barra-sup">
-        <h1>Tareas y objetivos <span class="version" title="Versión (año_mes_día_hora_minuto)">v2026_12_24_14_49</span></h1>
+        <h1>Tareas y objetivos <span class="version" title="Versión (año_mes_día_hora_minuto)">v2026_12_25_00_53</span></h1>
         ${v.vista==="inicio"?`<div class="herramientas">
               <label class="buscador">${W.buscar}<input id="busqueda" type="search" placeholder="Buscar" value="${M(v.busqueda)}" aria-label="Buscar" /></label>
               ${gc()}
