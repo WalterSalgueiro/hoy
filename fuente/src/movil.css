@@ -444,8 +444,6 @@ button.cuenta.demas { color: var(--ambar) !important; border-color: var(--ambar)
 .hh-mas { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--borde); border-radius: 14px; background: color-mix(in srgb, var(--fondo) 60%, transparent); }
 .hh-mas .hoja-fila { gap: 8px; }
 .hh-mas .hoja-fila .primario { margin-left: auto; }
-.hh-otra { position: relative; overflow: hidden; }
-.hh-otra input { position: absolute; inset: 0; opacity: 0; width: 100%; }
 .hh-pie { display: flex; align-items: center; gap: 8px; }
 .hh-quitar { margin-left: auto; border: none; background: transparent; color: var(--alerta); font: inherit; font-size: 0.9rem; padding: 8px 4px; }
 
@@ -518,8 +516,6 @@ button.cuenta.demas { color: var(--ambar) !important; border-color: var(--ambar)
 .idea-edad.vieja { color: var(--ambar); font-weight: 600; }
 .pest-num.viejo { background: var(--pasado); }
 .hoja-clasificar .hh-fila { flex-wrap: wrap; }
-.cl-fecha { position: relative; overflow: hidden; }
-.cl-fecha input { position: absolute; inset: 0; opacity: 0; }
 .cl-cita { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
 .cl-cita .hoja-input { flex: 1; min-width: 0; }
 .cl-desc { color: var(--alerta); }
@@ -686,9 +682,9 @@ body.con-crono.con-pestanas .aviso-movil { bottom: calc(var(--alto-crono, 130px)
 
 /* Campo de fecha encima de un botón: abre el calendario del teléfono */
 .vj-otro { position: relative; display: inline-flex; align-items: center; justify-content: center; }
-.vj-otro input, .dia.otra input { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; margin: 0; padding: 0; border: 0; opacity: 0; }
+.vj-otro input, .dia.otra input, .otro-dia input { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; margin: 0; padding: 0; border: 0; opacity: 0; }
 
-.vj-otro input::-webkit-calendar-picker-indicator, .dia.otra input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
+.vj-otro input::-webkit-calendar-picker-indicator, .otro-dia input::-webkit-calendar-picker-indicator, .dia.otra input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
 
 /* Saltear una rutina */
 .saltear { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -6px -4px -6px 0; padding: 0; border: 0; background: transparent; color: var(--suave); }
@@ -701,3 +697,6 @@ body.con-crono.con-pestanas .aviso-movil { bottom: calc(var(--alto-crono, 130px)
 .dia i { width: 5px; height: 5px; border-radius: 50%; }
 .dia i.si { background: var(--cita); }
 .dia.on { border-color: var(--acento); background: var(--acento-claro); color: var(--texto); }
+
+.otro-dia { position: relative; overflow: hidden; }
+.fi-empieza input { width: auto; flex: 1; min-width: 0; }

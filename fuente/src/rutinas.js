@@ -5,10 +5,10 @@
 //      guardar(), render(), avisar(texto, deshacer), hoy(), pararSi(ids), saltear(id, dia), abrirFicha(id), nuevoId().
 import * as A from './agenda.js';
 import * as P from './papelera.js';
+import { fechaDia as corta } from './dias.js';
 import './rutinas.css';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const LETRAS = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
 const CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const SEMANA = [1, 2, 3, 4, 5, 6, 0];
 const MOMENTOS = [['manana', 'Mañana'], ['tarde', 'Tarde'], ['noche', 'Noche'], ['sin', 'Sin hora'], ['pausa', 'En pausa']];
@@ -16,7 +16,6 @@ const FRECUENCIAS = [['diaria', 'Todos los días'], ['semanal', 'Algunos días']
 const ESTADOS = { h: 'hecha', m: 'a medias', s: 'salteada', n: 'sin hacer', p: 'hoy, pendiente', x: 'no tocaba', f: 'todavía no llegó' };
 
 const fecha = (iso, op) => new Date(`${iso}T12:00`).toLocaleDateString('es-AR', op).replace(/[.,]/g, '');
-const corta = (iso) => fecha(iso, { weekday: 'short', day: 'numeric', month: 'short' });
 const larga = (iso) => { const s = fecha(iso, { weekday: 'long', day: 'numeric', month: 'long' }); return s.charAt(0).toUpperCase() + s.slice(1); };
 const aMin = (h) => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
 const aHora = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -76,14 +75,14 @@ export function crearRutinas(app) {
   const min = (n) => A.duracionTexto(n);
 
   function filaLista(r) {
-    const pausa = A.enPausa(r, app.hoy()), pasos = r.esGrupo ? pasosDe(r) : [], abierto = desplegados.has(r.id);
+    const pausa = A.enPausa(r, app.hoy()), espera = !pausa && A.porEmpezar(r, app.hoy()), pasos = r.esGrupo ? pasosDe(r) : [], abierto = desplegados.has(r.id);
     const hd = A.horaRutina(r, app.hoy());
     const dura = r.esGrupo ? durGrupo(r) : hd.hora && hd.horaFin ? aMin(hd.horaFin) - aMin(hd.hora) : 0;
     const detalle = pausa ? (r.vuelve ? `Vuelve el ${corta(r.vuelve)}` : 'Hasta que la reanudes')
-      : [reglaTexto(r.regla || {}), dura > 0 ? min(dura) : '', esTilde(r) ? '' : 'ocupa horario', r.esGrupo && !pasos.length ? 'sin pasos' : '', hd.cambiada ? 'solo hoy a esta hora' : ''].filter(Boolean).join(' · ');
+      : [espera ? `Empieza el ${corta(A.empiezaRutina(r))}` : '', reglaTexto(r.regla || {}), dura > 0 ? min(dura) : '', esTilde(r) ? '' : 'ocupa horario', r.esGrupo && !pasos.length ? 'sin pasos' : '', hd.cambiada ? 'solo hoy a esta hora' : ''].filter(Boolean).join(' · ');
     return `<div class="rut-caja ${pausa ? 'pausada' : ''}">
         <div class="rut-cab">
-          <button type="button" class="rut-fila" data-a="rutAbrir" data-id="${r.id}"><span class="rut-hora">${hd.hora || '–'}</span><span class="rut-txt"><b>${esc(r.titulo)}</b><small>${esc(detalle)}</small>${esTilde(r) && !pausa && !(r.esGrupo && !pasos.length) ? puntos(semanaDe(r)) : ''}</span></button>
+          <button type="button" class="rut-fila" data-a="rutAbrir" data-id="${r.id}"><span class="rut-hora">${hd.hora || '–'}</span><span class="rut-txt"><b>${esc(r.titulo)}</b><small>${esc(detalle)}</small>${esTilde(r) && !pausa && !espera && !(r.esGrupo && !pasos.length) ? puntos(semanaDe(r)) : ''}</span></button>
           ${pasos.length && !pausa ? `<button type="button" class="rut-flecha" data-a="rutDesplegar" data-id="${r.id}" aria-expanded="${abierto}" aria-label="Ver los pasos"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l5 5 5-5"/></svg></button>` : ''}
         </div>
         ${abierto && pasos.length && !pausa ? `<ul class="rut-pasos">${pasos.map((p) => `<li><span>${esc(p.titulo)} <small>${min(A.durPaso(p))}</small></span>${puntos(A.semanaRutina(p, app.hoy(), r))}</li>`).join('')}</ul>` : ''}
@@ -93,7 +92,7 @@ export function crearRutinas(app) {
     const { tareas } = app.datos(), hoy = app.hoy(), enGrupo = A.grupoDe(tareas);
     const todas = tareas.filter((t) => t.estado === 'rutina' && !enGrupo.has(t.id))
       .sort((a, b) => (a.hora || '99').localeCompare(b.hora || '99') || a.titulo.localeCompare(b.titulo, 'es'));
-    const activas = todas.filter((r) => !A.enPausa(r, hoy));
+    const activas = todas.filter((r) => !A.enPausa(r, hoy) && !A.porEmpezar(r, hoy));
     const fijos = A.ocurrencias(tareas, hoy).reduce((a, o) => a + (o.grupo ? (o.hora ? o.durTotal : 0) : o.hora && o.horaFin ? aMin(o.horaFin) - aMin(o.hora) : 0), 0);
     const sem = activas.filter(esTilde).map(semanaDe).reduce((a, x) => ({ h: a.h + x.hechas, t: a.t + x.tocaban }), { h: 0, t: 0 });
     return `<div class="rut">
@@ -107,7 +106,7 @@ export function crearRutinas(app) {
   function calendario(de, accion) {
     const hoy = app.hoy(), dias = A.cuatroSemanas(hoy), estados = dias.map(de), c = A.contarDias(estados);
     return `<div class="rut-cal-cab"><h2 class="rut-h">Últimas 4 semanas</h2><span>${c.tocaban ? `${c.hechas} de ${c.tocaban} hechas` : 'Sin datos todavía'}</span></div>
-      <div class="rut-cal">${SEMANA.map((d) => `<span aria-hidden="true">${LETRAS[d]}</span>`).join('')}${dias.map((iso, i) => { const e = estados[i]; return `<button type="button" class="${e} ${iso === hoy ? 'hoy' : ''}" ${accion} data-dia="${iso}" ${e === 'x' || e === 'f' ? 'disabled' : ''} aria-label="${larga(iso)}: ${ESTADOS[e]}">${Number(iso.slice(8))}</button>`; }).join('')}</div>`;
+      <div class="rut-cal">${SEMANA.map((d) => `<span aria-hidden="true">${A.LETRAS[d]}</span>`).join('')}${dias.map((iso, i) => { const e = estados[i]; return `<button type="button" class="${e} ${iso === hoy ? 'hoy' : ''}" ${accion} data-dia="${iso}" ${e === 'x' || e === 'f' ? 'disabled' : ''} aria-label="${larga(iso)}: ${ESTADOS[e]}">${Number(iso.slice(8))}</button>`; }).join('')}</div>`;
   }
   const leyenda = (medias) => `<div class="rut-ley"><span><i class="h"></i>Hecha</span>${medias ? '<span><i class="m"></i>A medias</span>' : ''}<span><i class="s"></i><s>Salteada</s></span><span><i class="n"></i>Sin hacer</span></div>`;
 
@@ -121,7 +120,7 @@ export function crearRutinas(app) {
         <div class="rut-sec">
           <h2 class="rut-nombre">${esc(r.titulo)}</h2>
           <p class="rut-frase">${reglaTexto(r.regla || {})}, ${horario(r.hora, finDe(r, r.hora, r.horaFin))}. ${tipo}</p>
-          ${pausa ? `<p class="rut-nota pausa">${r.vuelve ? `En pausa, vuelve sola el ${corta(r.vuelve)}` : 'En pausa hasta que la reanudes'}</p>` : hd.cambiada ? `<p class="rut-nota">Solo hoy: ${horario(hd.hora, finDe(r, hd.hora, hd.horaFin))}</p>` : ''}
+          ${pausa ? `<p class="rut-nota pausa">${r.vuelve ? `En pausa, vuelve sola el ${corta(r.vuelve)}` : 'En pausa hasta que la reanudes'}</p>` : A.porEmpezar(r, hoy) ? `<p class="rut-nota">Empieza el ${corta(A.empiezaRutina(r))}: hasta ese día no aparece en Hoy ni avisa</p>` : hd.cambiada ? `<p class="rut-nota">Solo hoy: ${horario(hd.hora, finDe(r, hd.hora, hd.horaFin))}</p>` : ''}
         </div>
         <div class="rut-sec">
           <button type="button" class="rut-b fuerte" data-a="rutEditar" data-id="${r.id}">Cambiar horario o días</button>
@@ -220,14 +219,20 @@ export function crearRutinas(app) {
   function hojaEditar(id = null) {
     const r = id ? app.tarea(id) : null, hoy = app.hoy(), g = r?.regla || {};
     const deHoy = r && A.horaRutina(r, hoy);
-    const n = { grupo: !!r?.esGrupo, titulo: r?.titulo || '', alcance: 'siempre', frecuencia: g.frecuencia || 'diaria', dias: g.dias || [], cada: g.cada || 2, diaMes: g.diaMes || 1, clase: g.clase || 'tilde',
+    const n = { grupo: !!r?.esGrupo, titulo: r?.titulo || '', alcance: 'siempre', frecuencia: g.frecuencia || 'diaria', dias: g.dias || [], cada: g.cada || 2, diaMes: g.diaMes || 1, clase: g.clase || 'tilde', empieza: null,
       horas: { siempre: [r?.hora || '', r?.horaFin || ''], hoy: [deHoy?.hora || '', deHoy?.horaFin || ''] } };
     const tocaHoy = r && A.tocaRutina(r, hoy);
+    // Sin elegir otra fecha: la que tenía. "Cada tantos días" se cuenta desde el cambio, si ya había empezado.
+    const empieza = () => {
+      if (n.empieza) return n.empieza;
+      const antes = (r && A.empiezaRutina(r)) || hoy;
+      return r && n.frecuencia === 'cadaN' && (g.frecuencia !== 'cadaN' || Number(g.cada) !== regla().cada) && antes < hoy ? hoy : antes;
+    };
     const regla = () => ({ frecuencia: n.frecuencia, dias: n.dias, cada: Math.min(60, Math.max(1, Math.round(Number(n.cada)) || 1)), diaMes: Math.min(31, Math.max(1, Math.round(Number(n.diaMes)) || 1)), clase: n.clase });
     const previa = () => {
       const [ini, fin] = n.horas[n.alcance], h = horario(ini, r ? finDe(r, ini, fin) : n.grupo ? null : fin);
       if (n.alcance === 'hoy') return `Hoy, ${h}. Los demás días siguen igual.`;
-      return `${reglaTexto(regla())}, ${h}. ${n.grupo ? (r ? 'Se tilda paso por paso.' : 'Los pasos los cargás en la pantalla siguiente.') : n.clase === 'bloque' ? 'Solo ocupa horario, no se tilda.' : 'Se tilda cuando la hacés.'}`;
+      return `${reglaTexto(regla())}, ${h}. ${empieza() > hoy ? `Empieza el ${corta(empieza())}. ` : ''}${n.grupo ? (r ? 'Se tilda paso por paso.' : 'Los pasos los cargás en la pantalla siguiente.') : n.clase === 'bloque' ? 'Solo ocupa horario, no se tilda.' : 'Se tilda cuando la hacés.'}`;
     };
     const chip = (campo, v, t, si) => `<button type="button" class="${si ? 'on' : ''}" data-campo="${campo}" data-v="${v}" aria-pressed="${si}">${t}</button>`;
     const nombre = () => `<label class="rut-campo">Nombre<input class="hoja-input" name="titulo" value="${esc(n.titulo)}" placeholder="Por ejemplo, Regar las plantas" autocomplete="off" enterkeyhint="done" /></label>`;
@@ -238,9 +243,10 @@ export function crearRutinas(app) {
         ${tocaHoy ? `<div class="rut-chips">${chip('alcance', 'siempre', 'De ahora en más', siempre)}${chip('alcance', 'hoy', 'Solo hoy', !siempre)}</div>` : ''}
         <div class="rut-dos"><label class="rut-campo">Desde (opcional)<input type="time" class="hoja-input" name="ini" value="${ini}" /></label>${n.grupo ? '' : `<label class="rut-campo">Hasta (opcional)<input type="time" class="hoja-input" name="fin" value="${fin}" /></label>`}</div>
         ${siempre ? `<div class="rut-campo">¿Cuándo se repite?<div class="rut-chips dos" style="color:var(--texto)">${FRECUENCIAS.map(([v, t]) => chip('frecuencia', v, t, n.frecuencia === v)).join('')}</div></div>
-          ${n.frecuencia === 'semanal' ? `<div class="rut-chips dias">${SEMANA.map((d) => `<button type="button" class="${n.dias.includes(d) ? 'on' : ''}" data-dia-sem="${d}" aria-pressed="${n.dias.includes(d)}" aria-label="${CORTOS[d]}">${LETRAS[d]}</button>`).join('')}</div>` : ''}
+          ${n.frecuencia === 'semanal' ? `<div class="rut-chips dias">${SEMANA.map((d) => `<button type="button" class="${n.dias.includes(d) ? 'on' : ''}" data-dia-sem="${d}" aria-pressed="${n.dias.includes(d)}" aria-label="${CORTOS[d]}">${A.LETRAS[d]}</button>`).join('')}</div>` : ''}
           ${n.frecuencia === 'cadaN' ? `<label class="rut-campo">¿Cada cuántos días?<input type="number" class="hoja-input" name="cada" min="1" max="60" inputmode="numeric" value="${n.cada}" /></label>` : ''}
           ${n.frecuencia === 'mensual' ? `<label class="rut-campo">¿Qué día del mes?<input type="number" class="hoja-input" name="diaMes" min="1" max="31" inputmode="numeric" value="${n.diaMes}" /></label>` : ''}
+          <label class="rut-campo">Empieza el<input type="date" class="hoja-input" name="empieza" value="${empieza()}" /></label>
           ${n.grupo ? '' : `<div class="rut-chips">${chip('clase', 'tilde', 'Se tilda', n.clase !== 'bloque')}${chip('clase', 'bloque', 'Solo ocupa horario', n.clase === 'bloque')}</div>`}
           ${r ? nombre() : ''}` : ''}
         <p class="rut-previa" aria-live="polite">${previa()}</p>
@@ -253,6 +259,7 @@ export function crearRutinas(app) {
     el.addEventListener('input', (e) => {
       const c = e.target;
       if (c.name === 'ini') n.horas[n.alcance][0] = c.value; else if (c.name === 'fin') n.horas[n.alcance][1] = c.value; else n[c.name] = c.value;
+      if (c.name === 'cada') el.querySelector('[name="empieza"]').value = empieza();
       el.querySelector('.rut-previa').textContent = previa();
     });
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); e.target.blur(); } });
@@ -269,13 +276,11 @@ export function crearRutinas(app) {
       }
       if (n.frecuencia === 'semanal' && !n.dias.length) return app.avisar('Elegí al menos un día');
       el.remove();
-      const nueva = { ...g, ...regla(), desde: g.desde || hoy };
+      const nueva = { ...g, ...regla(), desde: empieza() };
       if (r) {
         const t = app.tarea(id), horasDia = { ...(t.horasDia || {}) };
-        // "Cada tantos días" se cuenta desde el cambio.
-        if (n.frecuencia === 'cadaN' && (g.frecuencia !== 'cadaN' || Number(g.cada) !== nueva.cada)) nueva.desde = hoy;
         if (hora !== (t.hora || null) || horaFin !== (t.horaFin || null)) delete horasDia[hoy];
-        return guardar([[id, { titulo, hora, ...(n.grupo ? {} : { horaFin }), horasDia, ...A.alCambiarRegla(t, nueva, hoy) }]], `Cambios guardados: ${titulo}`);
+        return guardar([[id, { titulo, hora, ...(n.grupo ? {} : { horaFin }), horasDia, ...A.alCambiarRegla(t, nueva, hoy, n.empieza) }]], `Cambios guardados: ${titulo}`);
       }
       const x = crear(titulo, { regla: nueva, hora, horaFin, ...(n.grupo ? { esGrupo: true, pasos: [] } : {}) });
       if (n.grupo) abrir(x.id);

@@ -568,14 +568,6 @@ label.check { flex-direction: row !important; align-items: center; gap: 8px; col
 /* ---------- Citas para otros días: atajos y Próximos días por día ---------- */
 .cuando-entrada { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-top: 8px; border-top: 1px solid var(--borde); }
 .atajos-dia { display: inline-flex; flex-wrap: wrap; gap: 5px; }
-.chip-dia { display: inline-flex; align-items: center; gap: 4px; font-size: 0.76rem; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--borde); background: transparent; color: var(--suave); cursor: pointer; }
-.chip-dia:hover { color: var(--texto); }
-.chip-dia.on { color: var(--texto); font-weight: 600; border-color: var(--acento); background: var(--acento-claro); }
-.chip-dia.otra { position: relative; padding: 3px 8px; }
-.chip-dia.otra svg { width: 13px; height: 13px; }
-.chip-dia.otra input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
-.chip-dia.otra input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
-.dia-elegido { font-size: 0.8rem; font-weight: 600; color: var(--acento); }
 .cuando-entrada .horas-entrada { margin-left: auto; }
 .titulo-proximos { display: flex; align-items: center; gap: 6px; }
 .cuenta-proximos { font-size: 0.68rem; padding: 0 6px; border-radius: 999px; background: var(--borde); color: var(--texto); letter-spacing: 0; }
@@ -626,10 +618,11 @@ p.resumen-hoy { margin: 0 0 8px; text-align: center; font-size: 0.78rem; color: 
 .atr-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 8px; border-radius: 8px; background: var(--panel); border: 1px solid var(--borde); }
 .atr-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 0.86rem; }
 .atr-cuando { font-size: 0.72rem; color: #f0b45a; white-space: nowrap; }
-.atr-acciones { display: flex; gap: 4px; }
+.atr-acciones { display: flex; flex-wrap: wrap; gap: 4px; }
 .atr-acciones button, .atr-otro, .atr-todas button { display: inline-flex; align-items: center; gap: 4px; font-size: 0.74rem; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--borde); background: transparent; color: var(--suave); cursor: pointer; }
 .atr-acciones button:hover, .atr-otro:hover, .atr-todas button:hover { color: var(--texto); border-color: var(--acento); }
 .atr-acciones svg, .atr-otro svg, .atr-todas svg { width: 12px; height: 12px; }
+.atr-acciones button, .atr-otro { white-space: nowrap; }
 .atr-otro { position: relative; }
 .atr-otro input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 .atr-otro input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
@@ -1218,7 +1211,6 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .hz-mas { margin-top: 10px; padding: 10px; border: 1px solid var(--borde); border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
 .hz-mas .sd-horas { margin: 0; }
 .hz-mas .sd-horas .primario { margin-left: auto; padding: 5px 12px; }
-.hz-fecha { font: inherit; font-size: 0.78rem; color: inherit; background: transparent; border: 1px solid var(--borde); border-radius: 999px; padding: 3px 8px; color-scheme: dark; }
 .hz-pie { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
 .hz-quitar { margin-left: auto; border: none; background: transparent; color: #f87171; font-size: 0.8rem; cursor: pointer; padding: 4px; }
 .hz-quitar:hover { text-decoration: underline; }
@@ -1428,8 +1420,10 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .mc-op { all: unset; cursor: pointer; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--borde); font-size: 0.86rem; }
 .mc-op:hover { border-color: var(--acento); }
 .mc-sug { border-color: color-mix(in srgb, var(--acento) 60%, transparent); color: var(--acento); }
-.mc-fecha { position: relative; overflow: hidden; cursor: pointer; }
-.mc-fecha input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.otro-dia { position: relative; overflow: hidden; cursor: pointer; }
+.otro-dia input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.otro-dia input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.otro-dia:focus-within { outline: 2px solid var(--violeta); outline-offset: 1px; }
 .mc-cita { display: flex; gap: 6px; align-items: center; }
 .mc-cita input { background: var(--fondo, #0f1115); border: 1px solid var(--borde); border-radius: 6px; color: inherit; padding: 3px 6px; font: inherit; font-size: 0.82rem; }
 .mc-pie { border-top: 1px solid var(--borde); padding-top: 8px; }
@@ -1579,3 +1573,13 @@ button.fi-fila:hover, button.fi-fila:focus-visible { background: color-mix(in sr
 .rutina-bloque:hover .f2-acc, .rutina-bloque:focus-within .f2-acc { opacity: 1; pointer-events: auto; }
 @media (hover: none) { .rutina-bloque .f2-acc { display: none; } }
 .item.rutina-bloque.con-linea .linea-en-bloque { top: 100%; }
+
+/* El día que ya tiene, en Reprogramar */
+.mf.elegido span { color: var(--acento); font-weight: 600; }
+
+/* Empieza el (rutinas) */
+.fi-empieza input { width: auto; }
+.rr-empieza { padding: 0; margin-top: 10px; font-size: 0.82rem; }
+
+/* Con vencimiento y día planificado a la vez, la bandera sola alcanza: así entran las dos fechas */
+.f2-izq:has(> .chip-plan) > .chip-vence .cv-palabra { display: none; }

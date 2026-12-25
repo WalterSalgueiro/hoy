@@ -22,7 +22,7 @@ export const LETRAS = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 // ¿Le toca a la rutina el día iso, según su regla? (sin contar salteos ni movidas)
 export function tocaPorRegla(r, iso) {
   const g = (r.reglasAntes || []).find((x) => iso < x.hasta)?.regla || r.regla || { frecuencia: 'diaria' };
-  const desde = g.desde || (r.creada ? new Date(r.creada - new Date(r.creada).getTimezoneOffset() * 60000).toISOString().slice(0, 10) : iso);
+  const desde = g.desde || (r.creada ? isoDeMs(r.creada) : iso);
   if (iso < desde) return false;
   switch (g.frecuencia) {
     case 'semanal': return (g.dias || []).includes(diaSemana(iso));
@@ -49,8 +49,18 @@ const cerrarPausa = (r, hoy) => {
 // Cambios a guardar al pausar ("vuelve" es opcional) y al reanudar.
 export const alPausar = (r, hoy, vuelve = null) => ({ ...cerrarPausa(r, hoy), pausada: hoy, vuelve });
 export const alReanudar = (r, hoy) => cerrarPausa(r, hoy);
+// El día en que empieza: el elegido o, en las viejas que no lo tienen, el de su creación.
+const isoDeMs = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+export const empiezaRutina = (r) => r.regla?.desde || (r.creada ? isoDeMs(r.creada) : null);
+export const porEmpezar = (r, hoy) => empiezaRutina(r) > hoy;
 // Cambios a guardar al cambiar la regla: hasta ayer sigue valiendo la anterior.
-export function alCambiarRegla(r, regla, hoy) {
+// Con "empieza" se eligió otra fecha de inicio: lo anterior a ese día deja de contar.
+export function alCambiarRegla(r, regla, hoy, empieza = null) {
+  if (empieza && empieza !== empiezaRutina(r)) {
+    const con = alCambiarRegla(r, regla, hoy);
+    const antes = (con.reglasAntes || r.reglasAntes || []).filter((x) => x.hasta > empieza).map((x) => ({ ...x, regla: { ...x.regla, desde: empieza } }));
+    return { regla: { ...regla, desde: empieza }, reglasAntes: antes };
+  }
   const g = r.regla;
   const igual = g && ['frecuencia', 'cada', 'diaMes'].every((k) => g[k] === regla[k]) && String([...(g.dias || [])].sort()) === String([...(regla.dias || [])].sort());
   const antes = r.reglasAntes || [];
@@ -369,7 +379,9 @@ export function estadoDia(r, iso, hoy, grupo = null) {
   if (v) return 's';
   const cae = (x) => Object.values(x.registro || {}).some((y) => y?.movida === iso) || tocaPorRegla(x, iso);
   if (enPausa(r, iso) || !cae(r)) return 'x';
-  if (grupo && iso >= ((grupo.reglasAntes?.[0]?.regla || grupo.regla)?.desde || '')) {
+  // Antes de que existiera el grupo, el paso era una rutina suelta. Si al grupo se le eligió un inicio posterior, cuenta desde ahí.
+  const inicio = (grupo?.reglasAntes?.[0]?.regla || grupo?.regla)?.desde || '';
+  if (grupo && (iso >= inicio || (grupo.creada && inicio > isoDeMs(grupo.creada)))) {
     if ((grupo.registro || {})[iso]) return 's';
     if (enPausa(grupo, iso) || !cae(grupo)) return 'x';
   }
