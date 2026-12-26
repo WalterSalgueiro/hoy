@@ -15,6 +15,7 @@ import * as Dia from './dias.js';
 import * as P from './papelera.js';
 import * as I from './iconos.js';
 import * as F from './foco.js';
+import { carpetaDe, limpiar as limpiarCarpeta } from './carpeta.js';
 import { normHora } from './horas.js';
 
 const app = document.getElementById('app');
@@ -27,7 +28,7 @@ const state = {
   foco: null, // clave del objetivo enfocado
   rutaFoco: [],
   vistaObj: (() => { try { return localStorage.getItem('vistaObj') || 'objetivos'; } catch { return 'objetivos'; } })(),
-  verDiferidas: (() => { try { return localStorage.getItem('verDiferidas') === '1'; } catch { return false; } })(), // vista Tareas: mostrar las diferidas
+  diferidasAbiertas: (() => { try { return localStorage.getItem('diferidasAbiertas') === '1'; } catch { return false; } })(), // vista Tareas: el grupo de las diferidas, desplegado
   posiblesAbiertos: new Set(),
   tipoNuevo: 'objetivo', // qué crea el campo de la columna Objetivos: objetivo | ambito
   verLogros: false,
@@ -115,7 +116,7 @@ async function cargar() {
 async function render() {
   await cargar();
   // Conservar lo que se estaba escribiendo en los campos de ingreso.
-  const previos = ['captura', 'ingreso', 'ingreso-hoy', 'ingreso-objetivo', 'nueva-rutina'].map((id) => ({ id, valor: document.getElementById(id)?.value || '' }));
+  const previos = ['captura', 'ingreso', 'ingreso-hoy', 'ingreso-objetivo', 'nueva-rutina', 'paso-foco'].map((id) => ({ id, valor: document.getElementById(id)?.value || '' }));
   const enfocado = document.activeElement?.id || null;
   const focoListas = seccionListas.foco();
   const scroll = window.scrollY;
@@ -139,6 +140,7 @@ async function render() {
   document.body.classList.toggle('modo-foco', !!state.foco);
   const campoEdicion = document.querySelector('.renombrar input');
   if (campoEdicion) { campoEdicion.focus(); campoEdicion.select(); }
+  pintarPaso();
   activarArrastre();
   programarSubida();
   firmaDiaVista = firmaDia();
@@ -908,7 +910,8 @@ function pastillaHora(t) {
 // Sin el cronómetro, "termina en…", para no confundirlo con el tiempo trabajado.
 const textoCuentaHora = (id, e) => (crono?.tareaId !== id ? e.texto.replace(/^quedan /, 'termina en ') : C.sigue(crono) ? 'siguiendo' : e.texto);
 
-function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '', conHora = false }) {
+// diaFijo: el día, siempre a la vista a la derecha (pestaña Tareas).
+function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '', conHora = false, diaFijo = '' }) {
   const hoy = t.estado === 'activa' && t.compromiso === L.hoyISO();
   const botonHoy = `<button class="ico compromiso ${hoy ? 'on' : ''}" data-a="compromiso" data-id="${t.id}" title="${hoy ? 'Planificada para hoy: tocá para cambiarla' : 'Me comprometo a hacerla hoy'}" aria-pressed="${hoy}">${ICONO.sol}</button>`;
   const n = datos.imagenes?.[t.id];
@@ -927,7 +930,7 @@ function fila2({ t, clases = '', atributos = '', izquierda = '', fechas = '', co
       <span class="f2-der">
         ${conHora ? marcaChoque(t.id) : ''}
         <span class="f2-pila"><span class="f2-acc"><button type="button" class="ico" data-a="reprogramar" data-id="${t.id}" title="Reprogramar" aria-label="Reprogramar" aria-haspopup="menu">${ICONO.calendario}</button><button type="button" class="ico" data-a="menuFila" data-id="${t.id}" title="Más acciones" aria-label="Más acciones" aria-haspopup="menu">${ICONO.mas}</button></span>${conHora ? `<span class="f2-cuenta">${pastillaHora(t)}</span>` : ''}</span>
-        ${conHora ? `${t.compromiso === L.hoyISO() && t.estado === 'activa' ? botonCrono(t) : ''}` : botonHoy}
+        ${conHora ? `${t.compromiso === L.hoyISO() && t.estado === 'activa' ? botonCrono(t) : ''}` : diaFijo && hoy ? '' : botonHoy}${diaFijo}
       </span>
       ${asa}
     </div>`;
@@ -1920,30 +1923,39 @@ function resumenObjetivo(o, idx) {
   return partes.length ? partes.join(' · ') : '<span class="res-vacio">vacío</span>';
 }
 
+// Abre la carpeta de Drive que le corresponde (la propia o la del objetivo de arriba). Sin carpeta, no hay botón.
+function botonCarpeta(t) {
+  const c = carpetaDe(t, porId);
+  if (!c) return '';
+  const txt = `Abrir la carpeta de Drive${c.de.id === t.id ? '' : ` de ${c.de.titulo}`}`;
+  return `<a class="ico-carpeta" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" draggable="false" title="${esc(txt)}" aria-label="${esc(txt)}">${I.CARPETA}</a>`;
+}
+
 // ---------- Objetivos en foco (arriba de la pestaña Objetivos; las reglas están en foco.js) ----------
 const lugarObj = (o, idx) => { const p = L.ancestros(o, idx).filter((a) => !a.sistema).pop(); return p ? `<small class="fo-lugar">${esc(p.titulo)}</small>` : ''; };
 const nombreFoco = (o) => `<button type="button" class="fo-nombre" data-a="irAObjetivo" data-id="${o.id}" title="Abrir el objetivo">${esc(o.titulo)}</button>`;
-const botonDatosObj = (o, texto = '⋯') => `<button type="button" class="fo-b" data-a="datosObjetivo" data-id="${o.id}" title="Tipo, fecha límite y qué pasa si se atrasa" ${texto === '⋯' ? 'aria-label="Tipo, fecha límite y atraso"' : ''}>${texto}</button>`;
+const botonDatosObj = (o, texto = '⋯') => `<button type="button" class="fo-b" data-a="datosObjetivo" data-id="${o.id}" title="Tipo, fecha límite, atraso y carpeta de Drive" ${texto === '⋯' ? 'aria-label="Tipo, fecha límite, atraso y carpeta de Drive"' : ''}>${texto}</button>`;
 function filaFoco(x) {
   const { o, paso, dia, nivel, faltan } = x;
   const cuanto = faltan < 0 ? 'Venció' : faltan === 0 ? 'Es hoy' : faltan === 1 ? 'Mañana' : `${faltan} días`;
   const cuando = !paso ? '' : dia ? Dia.enFrase(dia) : paso.compromiso ? `quedó del ${Dia.fechaDia(paso.compromiso)}` : 'sin día';
   return `<div class="fo-fila n${nivel}" data-foco="${o.id}">
-      <div class="fo-cab"><span class="fo-txt"><span class="fo-l1"><i class="fo-punto"></i>${nombreFoco(o)}<b class="fo-nivel">${F.NIVEL[nivel]}</b></span><span class="fo-porque">${esc(x.porque)}</span></span>
+      <div class="fo-cab"><span class="fo-txt"><span class="fo-l1"><i class="fo-punto"></i>${nombreFoco(o)}<b class="fo-nivel">${F.NIVEL[nivel]}</b>${botonCarpeta(o)}</span><span class="fo-porque">${esc(x.porque)}</span></span>
         <span class="fo-cuando"><b>${cuanto}</b><small>${Dia.fechaDia(o.hasta)}${o.atraso ? ` · ${F.ATRASO[o.atraso]}` : ''}</small></span></div>
       <div class="fo-paso"><span>${paso ? `<small>Próximo paso:</small> <button type="button" class="fo-tarea" data-a="ficha" data-id="${paso.id}" title="Abrir la ficha">${esc(paso.titulo)}</button> <small>· ${esc(cuando)}</small>` : '<small>Sin próximo paso</small>'}</span>
-        ${paso ? `<button type="button" class="fo-b ${dia ? '' : 'fuerte'}" data-a="plan" data-id="${paso.id}">${dia ? 'Cambiar día' : 'Planificar'}</button>` : `<button type="button" class="fo-b fuerte" data-a="pasoFoco" data-id="${o.id}">+ Agregar paso</button>`}${botonDatosObj(o)}</div>
+        ${paso ? `<button type="button" class="fo-b ${dia ? '' : 'fuerte'}" data-a="plan" data-id="${paso.id}">${dia ? 'Cambiar día' : 'Planificar'}</button>` : ''}${botonPaso(o, !paso)}${botonDatosObj(o)}</div>
+      ${campoPaso(o)}
     </div>`;
 }
 function vistaFoco(idx) {
-  const { foco, sinFecha, mantenimiento } = F.repartir(datos.tareas, idx, L.hoyISO(), { esObj: (t) => esObjetivo(t, idx), esEvento: E.esEvento, orden: ordenManual });
+  const { foco, sinFecha, mantenimiento } = repartirFoco(idx);
   if (!foco.length && !sinFecha.length && !mantenimiento.length) return '';
   const riesgo = foco.filter((x) => x.nivel === 0).length;
   return `<div class="foco-obj">
       <section><h3>En foco <small>${!foco.length ? 'ningún objetivo tiene fecha límite todavía' : riesgo ? `${riesgo} en riesgo de ${foco.length}` : 'ninguno en riesgo'}</small></h3>${foco.map(filaFoco).join('')}</section>
-      ${sinFecha.length ? `<section><h3>Con resultado, sin fecha <small>no entran en foco hasta que tengan una</small></h3>${sinFecha.map(({ o }) => `<div class="fo-simple" data-foco="${o.id}"><span class="fo-txt">${nombreFoco(o)}${lugarObj(o, idx)}</span>${botonDatosObj(o, 'Poner fecha')}</div>`).join('')}</section>` : ''}
+      ${sinFecha.length ? `<section><h3>Con resultado, sin fecha <small>no entran en foco hasta que tengan una</small></h3>${sinFecha.map(({ o }) => `<div class="fo-simple" data-foco="${o.id}"><span class="fo-txt">${nombreFoco(o)}${lugarObj(o, idx)}</span>${botonCarpeta(o)}${botonPaso(o)}${botonDatosObj(o, 'Poner fecha')}${campoPaso(o)}</div>`).join('')}</section>` : ''}
       ${mantenimiento.length ? `<section><button type="button" class="fo-plegar" data-a="verMantenimiento" aria-expanded="${!!state.verMantenimiento}">${ICONO.chevron}De mantenimiento <small>${mantenimiento.length} · se sostienen, no vencen</small></button>
-        ${state.verMantenimiento ? mantenimiento.map(({ o, rutinas }) => `<div class="fo-simple" data-foco="${o.id}"><span class="fo-txt">${nombreFoco(o)}${lugarObj(o, idx)}</span><small>${rutinas ? `${rutinas} ${rutinas === 1 ? 'rutina' : 'rutinas'}` : 'sin rutinas'}</small>${botonDatosObj(o)}</div>`).join('') : ''}</section>` : ''}
+        ${state.verMantenimiento ? mantenimiento.map(({ o, rutinas }) => `<div class="fo-simple" data-foco="${o.id}"><span class="fo-txt">${nombreFoco(o)}${lugarObj(o, idx)}</span><small>${rutinas ? `${rutinas} ${rutinas === 1 ? 'rutina' : 'rutinas'}` : 'sin rutinas'}</small>${botonCarpeta(o)}${botonDatosObj(o)}</div>`).join('') : ''}</section>` : ''}
       <h3>Todo por ámbito</h3>
     </div>`;
 }
@@ -1966,8 +1978,9 @@ function abrirDatosObjetivo(id, ancla) {
       <label class="do-campo"><span>Fecha límite</span><input type="date" value="${o.hasta || ''}" /></label>
       <div class="do-campo"><span>Si se atrasa</span><div class="hz-fila">${F.ATRASO.map((t, i) => chip('atraso', i, t.charAt(0).toUpperCase() + t.slice(1))).join('')}</div></div>
     </div>
+    <label class="do-campo"><span>Carpeta</span><input type="url" name="carpeta" value="${esc(o.carpeta || '')}" placeholder="Enlace de la carpeta de Drive" autocomplete="off" /></label>
     <div class="sd-pie">${o.hasta ? '<button type="button" data-sin>Quitar fecha</button>' : ''}<button type="button" class="sd-ir" data-guardar>Guardar</button></div>`;
-  const input = el.querySelector('input'), quitar = el.querySelector('[data-sin]');
+  const input = el.querySelector('input[type="date"]'), campoCarpeta = el.querySelector('[name="carpeta"]'), quitar = el.querySelector('[data-sin]');
   const ubicar = () => {
     const r = ancla.getBoundingClientRect();
     el.style.left = `${Math.max(8, Math.min(r.right - el.offsetWidth, innerWidth - el.offsetWidth - 8))}px`;
@@ -1982,14 +1995,17 @@ function abrirDatosObjetivo(id, ancla) {
   };
   const guardar = async (hasta) => {
     const mant = n.tipo === 'mantenimiento';
-    const nuevo = { tipoObj: n.tipo, hasta: mant ? null : hasta, atraso: mant ? null : n.atraso };
+    const carpeta = campoCarpeta.value.trim() ? limpiarCarpeta(campoCarpeta.value) : null;
+    if (campoCarpeta.value.trim() && !carpeta) { campoCarpeta.focus(); return aviso('Pegá el enlace de una carpeta de Drive'); }
+    const nuevo = { tipoObj: n.tipo, hasta: mant ? null : hasta, atraso: mant ? null : n.atraso, carpeta };
+    const soloCarpeta = (o.hasta ?? null) === nuevo.hasta && (o.atraso ?? null) === nuevo.atraso && F.tipoDe(o, L.indexar(datos.tareas)) === n.tipo;
     cerrarSelectorDesde();
     if (Object.entries(nuevo).every(([k, v]) => (o[k] ?? null) === v)) return;
     await registrar(`tipo y fecha de "${o.titulo}"`);
     await db.guardarTarea(id, nuevo);
-    if (mant) state.verMantenimiento = true;
+    if (mant && !soloCarpeta) state.verMantenimiento = true;
     await render(); programarSubida();
-    avisoDeshacer(mant ? `"${o.titulo}" es de mantenimiento` : nuevo.hasta ? `"${o.titulo}" en foco: hasta el ${Dia.fechaDia(nuevo.hasta)}` : `"${o.titulo}" quedó sin fecha`);
+    avisoDeshacer(soloCarpeta && carpeta !== (o.carpeta ?? null) ? `Carpeta de "${o.titulo}" ${carpeta ? 'guardada' : 'quitada'}` : mant ? `"${o.titulo}" es de mantenimiento` : nuevo.hasta ? `"${o.titulo}" en foco: hasta el ${Dia.fechaDia(nuevo.hasta)}` : `"${o.titulo}" quedó sin fecha`);
   };
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -1999,23 +2015,78 @@ function abrirDatosObjetivo(id, ancla) {
     if (input.validity.badInput) { input.focus(); return aviso('La fecha está incompleta'); }
     guardar(input.value || null);
   });
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); el.querySelector('[data-guardar]').click(); } });
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); el.querySelector('[data-guardar]').click(); } });
   document.body.appendChild(el);
   pintar(); ubicar();
   el.querySelector('.hz-chip.on')?.focus();
 }
-// El primer paso de un objetivo que no tiene ninguno; enseguida se elige el día.
-function abrirPasoFoco(id, ancla) {
-  const o = porId(id);
-  if (!o) return;
-  abrirListaRutinas(ancla, { titulo: `Próximo paso de ${o.titulo}`, opciones: [], alCrear: async (nombre) => {
-    await registrar(`agregar "${nombre}"`);
-    const t = await db.crearHija(id, nombre);
-    await render(); programarSubida();
-    const b = document.querySelector(`.fo-fila [data-a="plan"][data-id="${t.id}"]`);
-    if (b) abrirSelectorPlan(t.id, b);
-    avisoDeshacer(`Paso agregado en ${o.titulo}`);
-  } });
+// "+ Paso": el campo se abre en la misma tarjeta y queda listo para cargar varios. state.pasoDia: undefined = el día que diga el texto.
+const botonPaso = (o, fuerte = false) => { const si = state.pasoEn === o.id; return `<button type="button" class="fo-b ${fuerte && !si ? 'fuerte' : ''}" data-a="pasoFoco" data-id="${o.id}" aria-expanded="${si}" ${si ? '' : `title="Agregar un paso a ${esc(o.titulo)}"`}>${si ? 'Listo' : '+ Paso'}</button>`; };
+const campoPaso = (o) => (state.pasoEn !== o.id ? '' : `<form data-form="pasoFoco" data-id="${o.id}" class="fo-nuevo" novalidate>
+      <input id="paso-foco" name="titulo" placeholder="Paso nuevo, por ej.: Pedir presupuesto mañana" aria-label="Paso nuevo de ${esc(o.titulo)}" autocomplete="off" enterkeyhint="done" />
+      <div class="hz-fila">${Dia.chipsDia('hz-chip')}<button type="button" class="hz-chip" data-sinfecha>Sin día</button></div>
+      <p class="sd-ayuda chica" aria-live="polite"></p>
+    </form>`);
+// El texto y el día que se van a guardar: manda el botón tocado; si no se tocó ninguno, el día escrito al final.
+function leerPaso(texto) {
+  const leido = Dia.leerDia(texto), elegido = state.pasoDia;
+  const dia = elegido === undefined ? leido?.dia || null : elegido;
+  return { dia, titulo: leido && leido.dia === dia ? leido.titulo : texto.trim() };
+}
+function pintarPaso() {
+  const f = document.querySelector('.fo-nuevo');
+  if (!f) return;
+  const { dia, titulo: nombre } = leerPaso(f.titulo.value);
+  let atajo = false;
+  f.querySelectorAll('button[data-dia]').forEach((b) => { const si = b.dataset.dia === dia; atajo ||= si; b.classList.toggle('on', si); b.setAttribute('aria-pressed', si); });
+  const sin = f.querySelector('[data-sinfecha]'), otro = f.querySelector('.otro-dia');
+  sin.classList.toggle('on', !dia); sin.setAttribute('aria-pressed', !dia);
+  otro.classList.toggle('on', !!dia && !atajo);
+  otro.querySelector('span').textContent = dia && !atajo ? Dia.fechaDia(dia) : 'Otro día…';
+  f.querySelector('p').textContent = nombre ? `Enter guarda "${nombre}" ${dia ? `para ${paraDia(dia)}` : 'sin día'}.` : 'Enter guarda y podés seguir con el próximo.';
+}
+async function guardarPaso(id, texto) {
+  const { dia, titulo: nombre } = leerPaso(texto);
+  if (!nombre) return;
+  if (Dia.yaPaso(dia)) return aviso('Elegí un día desde hoy');
+  const campo = document.getElementById('paso-foco');
+  if (campo) campo.value = '';
+  state.pasoDia = undefined;
+  await registrar(`agregar "${nombre}"`);
+  const t = await db.crearHija(id, nombre);
+  if (dia) await db.guardarTarea(t.id, { compromiso: dia });
+  await render();
+  avisoDeshacer(`Paso agregado ${dia ? `para ${paraDia(dia)}` : 'sin día'}`);
+}
+async function abrirPaso(id) {
+  const campo = document.getElementById('paso-foco');
+  if (campo) campo.value = '';
+  Object.assign(state, { pasoEn: id, pasoDia: undefined });
+  await render();
+  const nuevo = document.getElementById('paso-foco');
+  if (nuevo) { nuevo.closest('[data-foco]').scrollIntoView({ block: 'nearest' }); nuevo.focus(); }
+}
+const elegirDiaPaso = (dia) => { state.pasoDia = dia; pintarPaso(); document.getElementById('paso-foco')?.focus(); };
+document.addEventListener('input', (e) => { if (e.target.id === 'paso-foco') pintarPaso(); });
+document.addEventListener('change', (e) => { if (e.target.closest?.('.fo-nuevo .otro-dia') && e.target.value >= '2000') elegirDiaPaso(e.target.value); });
+document.addEventListener('click', (e) => { const b = e.target.closest?.('.fo-nuevo [data-dia], .fo-nuevo [data-sinfecha]'); if (b) elegirDiaPaso(b.dataset.dia || null); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.closest?.('.fo-nuevo')) { e.preventDefault(); e.stopPropagation(); e.target.closest('.fo-nuevo').titulo.value = ''; state.pasoEn = null; render(); } }, true);
+
+// Al completar una tarea de un objetivo en foco que se queda sin nada planificado: qué ofrecer después.
+const repartirFoco = (idx) => F.repartir(datos.tareas, idx, L.hoyISO(), { esObj: (t) => esObjetivo(t, idx), esEvento: E.esEvento, orden: ordenManual });
+function enFocoDe(t) {
+  const idx = L.indexar(datos.tareas), { foco } = repartirFoco(idx);
+  for (const a of L.ancestros(t, idx).reverse()) { const x = foco.find((y) => y.o.id === a.id); if (x) return x; }
+  return null;
+}
+function pedirElQueSigue(t, texto) {
+  const x = enFocoDe(t);
+  if (!x || x.dia) return false;
+  avisoDeshacer(`${texto} · ${x.paso ? `en "${x.o.titulo}" sigue "${x.paso.titulo}", sin día` : `"${x.o.titulo}" se quedó sin próximo paso`}`, deshacer, 'Deshacer', [
+    x.paso && { txt: 'Planificar', alTocar: (b) => abrirSelectorPlan(x.paso.id, b) },
+    { txt: x.paso ? 'Otro paso' : 'Agregar paso', alTocar: () => { state.vistaObj = 'objetivos'; try { localStorage.setItem('vistaObj', 'objetivos'); } catch {} state.busqueda = ''; enfocar([]); abrirPaso(x.o.id); } },
+  ].filter(Boolean));
+  return true;
 }
 
 function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
@@ -2063,13 +2134,14 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
         </div>
         ${o.padreId && !o.sistema && !revelado && !copia ? `<button type="button" class="ico agregar-aqui" data-a="agregarAqui" data-clave="${clave}" data-ruta="${rutaPropia.join('|')}" title="Agregar en ${esc(o.titulo)}" aria-label="Agregar en ${esc(o.titulo)}">+</button>` : ''}
         <div class="obj-meta">
+          ${o.sistema ? '' : botonCarpeta(o)}
           ${o.hasta && !o.ambito ? `<button type="button" class="chip-objetivo" data-a="datosObjetivo" data-id="${o.id}" title="Fecha límite. Tocá para cambiarla.">${ICONO.objetivo}${Dia.fechaDia(o.hasta)}</button>` : ''}
           ${!o.ambito && crits.length ? anilloCriterios(o, crits) : ''}
           ${!(hechas + pendientes) ? '' : `<span class="contador-obj" title="${hechas} completada${hechas === 1 ? '' : 's'} de ${hechas + pendientes}"><i class="mini-barra"><i style="width:${Math.round((hechas / (hechas + pendientes)) * 100)}%"></i></i>${hechas} de ${hechas + pendientes} hechas</span>`}
         </div>
         ${revelado ? `<button class="volver-fijado" data-a="volverFijado" title="Volver al subobjetivo fijado (Esc)">← ${esc(porId(state.revelado.fijo)?.titulo || 'Volver')}</button>` : ''}
         ${botonCompletar}
-        ${o.sistema ? '' : botonesEdicion(o).replace('<span class="acciones-item">', (x) => `${x}${o.ambito || !o.objetivo && !hijas.length ? '' : `<button class="ico" data-a="datosObjetivo" data-id="${o.id}" title="Tipo, fecha límite y qué pasa si se atrasa" aria-label="Tipo y fecha límite">${ICONO.bandera}</button>`}`)}
+        ${o.sistema ? '' : botonesEdicion(o).replace('<span class="acciones-item">', (x) => `${x}${o.ambito || !o.objetivo && !hijas.length ? '' : `<button class="ico" data-a="datosObjetivo" data-id="${o.id}" title="Tipo, fecha límite, atraso y carpeta de Drive" aria-label="Tipo, fecha límite y carpeta">${ICONO.bandera}</button>`}`)}
         ${o.padreId && !revelado
           ? `<button class="fijar ${o.fijado ? 'on' : ''}" data-a="fijar" data-id="${o.id}" title="${o.fijado ? 'Quitar de la columna Objetivos' : 'Mostrar también en la columna Objetivos'}" aria-pressed="${!!o.fijado}">${ICONO.pin}</button>`
           : ''}
@@ -2994,11 +3066,13 @@ function camposFicha(el, id, fija, convertir) {
     const abierta = t.estado === 'activa' || t.estado === 'posible' || idea;
     if (rutina) nuevaRegla = null;
     const g = rutina ? t.regla || { frecuencia: 'diaria', clase: 'tilde' } : nuevaRegla;
-    const f = JSON.stringify([t.estado, evento, objetivo, t.origen, g, t.limite]);
+    const carpeta = carpetaDe(t, porId);
+    const f = JSON.stringify([t.estado, evento, objetivo, t.origen, g, t.limite, carpeta?.url, carpeta?.de.titulo]);
     if (f !== forma) {
       forma = f;
       filas.innerHTML = `
         ${evento ? '' : '<button type="button" class="fi-fila" data-objetivo><span class="fi-etq">Objetivo</span><span class="fi-val"></span><span class="fi-flecha">›</span></button>'}
+        ${carpeta ? `<a class="fi-fila" href="${esc(carpeta.url)}" target="_blank" rel="noopener noreferrer"><span class="fi-etq">Carpeta</span><span class="fi-val">${I.CARPETA}Abrir en Drive${carpeta.de.id === id ? '' : ` · ${esc(carpeta.de.titulo)}`}</span><span class="fi-flecha">↗</span></a>` : ''}
         ${objetivo ? '' : `<div class="fi-fila"><span class="fi-etq">${rutina ? 'Horario' : 'Fecha y hora'}</span><span class="fi-campos">${rutina ? '' : `<input type="date" name="dia" min="${L.hoyISO()}" aria-label="Fecha" />`}${campo('ini', 'Hora de inicio')}<span>a</span>${campo('fin', 'Hora de fin (opcional)')}${evento ? '' : quitar('dia', rutina ? 'Quitar la hora' : 'Quitar la fecha')}</span></div>`}
         ${evento || rutina ? '' : `<div class="fi-fila"><span class="fi-etq">Vence</span><span class="fi-campos"><input type="date" name="hasta" aria-label="Vence" />${quitar('hasta', 'Quitar el vencimiento')}</span></div>
         <div class="fi-fila"><span class="fi-etq" title="Hasta ese día no aparece entre las disponibles">Desde</span><span class="fi-campos"><input type="date" name="desde" aria-label="Disponible desde" />${quitar('desde', 'Activar ahora')}</span></div>`}
@@ -3410,7 +3484,7 @@ document.addEventListener('click', (e) => { if (e.target.matches('.otro-dia inpu
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('selector-desde')) { e.stopPropagation(); cerrarSelectorDesde(); } }, true);
 document.addEventListener('pointerdown', (e) => {
   const sel = document.getElementById('selector-desde');
-  if (sel && e.target.isConnected && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"], [data-a="reglaRutina"], [data-a="menuRutina"], [data-a="horaRutinaTodos"], [data-a="menuLimite"], [data-a="agregarPaso"], [data-a="datosObjetivo"], [data-a="pasoFoco"], [data-a="clasificar"], [data-a="reprogramar"], [data-a="menuFila"], .crono')) cerrarSelectorDesde();
+  if (sel && e.target.isConnected && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"], [data-a="reglaRutina"], [data-a="menuRutina"], [data-a="horaRutinaTodos"], [data-a="menuLimite"], [data-a="agregarPaso"], [data-a="datosObjetivo"], [data-a="clasificar"], [data-a="reprogramar"], [data-a="menuFila"], .crono')) cerrarSelectorDesde();
 }, true);
 
 // ---------- Selector de vencimiento: solo un calendario ----------
@@ -3555,27 +3629,28 @@ function colorDe(id) {
 
 function filaTarea(t, idx, continua, colorClave) {
   const anc = L.ancestros(t, idx); // de la raíz a su objetivo inmediato
-  const raiz = anc[0];
-  const intermedios = anc.slice(1).reverse(); // del más cercano hacia arriba
+  const raiz = anc[0], obj = anc[anc.length - 1];
+  const color = raiz?.ambito ? colorAmbito(raiz) : raiz && !raiz.sistema ? colorDe(raiz.id) : 'var(--borde)';
+  const ruta = anc.map((a) => a.titulo).join(' › ');
   const ayuda = 'Clic: ver solo sus tareas · Ctrl+clic: abrir en Objetivos';
-  const seg = (a) => `<button type="button" class="ruta-link" data-a="filtrarObj" data-id="${a.id}" data-tarea="${t.id}" data-nombre="${esc(a.titulo)}" ${globo(a, `${a.titulo}\n${ayuda}`)}>${esc(a.titulo)}</button>`;
-  const flecha = '<span class="flecha">→</span>';
-  let medio = '';
-  if (intermedios.length === 1) medio = `${seg(intermedios[0])}${flecha}`;
-  else if (intermedios.length > 1) medio = `${seg(intermedios[0])}${flecha}<span class="puntos">…</span>${flecha}`;
-  const chip = raiz?.sistema
-    ? `<button type="button" class="chip-raiz suelta" data-a="filtrarObj" data-id="${raiz.id}" data-tarea="${t.id}" title="${ayuda}">suelta</button>`
-    : raiz
-      ? `<button type="button" class="chip-raiz ${raiz.ambito ? 'de-ambito' : ''}" ${raiz.ambito ? `style="--c-amb: ${colorAmbito(raiz)}"` : ''} data-a="filtrarObj" data-id="${raiz.id}" data-tarea="${t.id}" data-nombre="${esc(raiz.titulo)}" ${globo(raiz, `${raiz.titulo}\n${ayuda}`)}>${raiz.ambito ? ICONO.ambito : ICONO.objetivo}<span class="chip-txt">${esc(raiz.titulo)}</span></button>`
-      : '';
-  const completo = anc.map((a) => a.titulo).reverse().join(' → ');
+  const donde = !obj ? '' : obj.sistema
+    ? `<button type="button" class="chip-raiz suelta" data-a="filtrarObj" data-id="${obj.id}" data-tarea="${t.id}" title="${ayuda}">suelta</button>`
+    : `<button type="button" class="ruta-link ft-obj" data-a="filtrarObj" data-id="${obj.id}" data-tarea="${t.id}" data-nombre="${esc(obj.titulo)}" title="${esc(ruta)}\n${ayuda}"><i style="background:${color}"></i><span>${esc(obj.titulo)}</span></button>`;
   return fila2({
     t,
     clases: `fila-tarea ${continua ? 'continua' : ''}`,
-    atributos: `data-raiz="${raiz?.id || ''}" style="--c-raiz: ${colorClave ? colorDe(colorClave) : raiz?.ambito ? colorAmbito(raiz) : raiz ? colorDe(raiz.id) : 'var(--borde)'}"`,
-    izquierda: `<span class="camino-inverso" title="${esc(completo)}">${medio}${chip}</span>`,
-    fechas: fechasFila(t, { conDia: true }),
+    atributos: `data-raiz="${raiz?.id || ''}" style="--c-raiz: ${colorClave ? colorDe(colorClave) : color}"`,
+    izquierda: donde,
+    fechas: chipVence(t),
+    diaFijo: diaDeTarea(t),
   });
+}
+// "hoy", "mañana", "lun 28 dic" o "+ día"; una diferida muestra desde cuándo está disponible.
+function diaDeTarea(t) {
+  if (diferida(t) && !t.compromiso) return `<button type="button" class="ft-dia" data-a="diferir" data-id="${t.id}" title="Diferida: disponible desde el ${Dia.fechaDia(t.desde)}. Tocá para cambiarla.">${ICONO.reloj_arena}${Dia.enFrase(t.desde).replace(/^el /, '')}</button>`;
+  const hoy = L.hoyISO(), d = t.compromiso;
+  const txt = d ? `${Dia.enFrase(d).replace(/^el /, '')}${t.hora ? ` ${t.hora}` : ''}` : '+ día';
+  return `<button type="button" class="ft-dia ${!d ? 'sin' : d === hoy ? 'hoy' : d < hoy ? 'atrasada' : ''}" data-a="plan" data-id="${t.id}" title="${!d ? 'Elegir el día' : d < hoy ? 'Quedó sin hacer ese día. Tocá para cambiarlo.' : 'Cambiar el día'}">${txt}</button>`;
 }
 
 // Filtro activo (si el objetivo ya no está activo, se quita solo).
@@ -3593,45 +3668,42 @@ function tareasVisibles(idx, coincide) {
     lista = ordenJuntado(lista.filter((t) => L.ancestros(t, idx).some((a) => a.id === f.id)), idx);
   }
   lista = lista.filter(coincide);
-  return state.verDiferidas ? lista : lista.filter((t) => !diferida(t));
-}
-
-function tareasDiferidasVisibles(idx, coincide) {
-  const previo = state.verDiferidas;
-  state.verDiferidas = true;
-  const n = tareasVisibles(idx, coincide).filter(diferida).length;
-  state.verDiferidas = previo;
-  return n;
+  return lista;
 }
 
 function vistaTareas(idx, coincide) {
   const f = filtroActivo();
-  const todas = tareasVisibles(idx, coincide);
+  const visibles = tareasVisibles(idx, coincide);
+  const todas = visibles.filter((t) => !diferida(t)), diferidas = visibles.filter(diferida);
   const hoyIso = L.hoyISO();
   const filtrosRapidos = { todas: () => true, sin: (t) => !t.compromiso || t.compromiso < hoyIso, hoy: (t) => t.compromiso === hoyIso, vencen: (t) => !!t.hasta };
-  const fr = filtrosRapidos[state.filtroRapido] ? state.filtroRapido : 'todas';
-  const lista = todas.filter(filtrosRapidos[fr]);
+  const nVencen = visibles.filter(filtrosRapidos.vencen).length; // también las diferidas: un vencimiento no se esconde
+  const fr = filtrosRapidos[state.filtroRapido] && !(state.filtroRapido === 'vencen' && !nVencen) ? state.filtroRapido : 'todas';
+  const lista = fr === 'vencen' ? visibles.filter(filtrosRapidos.vencen) : todas.filter(filtrosRapidos[fr]);
   const nivel = f ? L.ancestros(f, idx).length + 1 : 0; // con filtro, las tandas son sus subobjetivos
   let anterior = null;
-  const filas = lista.map((t) => {
+  const filaDe = (t) => {
     const camino = L.ancestros(t, idx);
     const k = camino[nivel]?.id || (f ? `directa_${f.id}` : t.padreId);
     const html = filaTarea(t, idx, k === anterior, f ? k : null);
     anterior = k;
     return html;
-  });
-  const barra = '';
+  };
+  const filas = lista.map(filaDe);
   const chipObj = f
     ? `<span class="chip-obj on" title="${lista.length} tarea${lista.length === 1 ? '' : 's'}"><button type="button" class="chip-obj-nombre" data-a="chipObjetivo">${f.ambito ? '◇' : '◎'} ${esc(f.titulo)}</button><button type="button" class="chip-obj-quitar" data-a="quitarFiltro" aria-label="Quitar el filtro (Esc)" title="Quitar el filtro (Esc)">×</button></span>`
     : '<button type="button" class="chip-obj" data-a="chipObjetivo">◎ Objetivo ▾</button>';
-  const nDiferidas = tareasDiferidasVisibles(idx, coincide);
-  const filtrosDispo = nDiferidas
-    ? `<button type="button" class="boton-diferidas ${state.verDiferidas ? 'on' : ''}" data-a="verDiferidas" aria-pressed="${state.verDiferidas}">${ICONO.reloj_arena}${state.verDiferidas ? 'Ocultar diferidas' : 'Mostrar diferidas'} <span class="seg-n">${nDiferidas}</span></button>`
-    : '';
-  const vacio = (state.busqueda || '').trim() ? 'Nada coincide.' : fr !== 'todas' ? 'Ninguna tarea en este filtro.' : f ? `No hay tareas pendientes en ${esc(f.titulo)}.` : 'No hay tareas pendientes en los objetivos.';
-  const chipFr = (k, txt) => `<button type="button" class="fr-chip ${fr === k ? 'on' : ''}" data-a="filtroRapido" data-v="${k}" aria-pressed="${fr === k}">${txt} <span class="seg-n">${todas.filter(filtrosRapidos[k]).length}</span></button>`;
+  const buscando = !!(state.busqueda || '').trim();
+  const vacio = buscando ? 'Nada coincide.' : fr !== 'todas' ? 'Ninguna tarea en este filtro.' : f ? `No hay tareas pendientes en ${esc(f.titulo)}.` : 'No hay tareas pendientes en los objetivos.';
+  const chipFr = (k, txt, n = todas.filter(filtrosRapidos[k]).length) => `<button type="button" class="fr-chip ${fr === k ? 'on' : ''}" data-a="filtroRapido" data-v="${k}" aria-pressed="${fr === k}">${txt} <span class="seg-n">${n}</span></button>`;
   const ayudaTareas = '<button type="button" class="ayuda-tareas" data-a="ayudaTeclado" title="Atajos y ayuda (?)" aria-label="Atajos y ayuda">?</button>';
-  return `${barra}<div class="fila-filtros">${chipObj}<div class="fr-chips">${chipFr('todas', 'Todas')}${chipFr('sin', 'Sin planificar')}${chipFr('hoy', 'Hoy')}${chipFr('vencen', 'Vencen')}</div>${filtrosDispo}${ayudaTareas}</div><div class="items lista-plana lista-arrastre" data-lista="tareas" data-vacio="${vacio}">${filas.join('')}</div>`;
+  // Las diferidas van aparte, al final: no se cuentan ni se ordenan con las demás.
+  const abiertas = state.diferidasAbiertas || buscando;
+  anterior = null;
+  const grupoDif = fr === 'todas' && diferidas.length
+    ? `<div class="ft-diferidas"><button type="button" class="fo-plegar" data-a="verDiferidas" aria-expanded="${abiertas}">${ICONO.chevron}Diferidas <small>${diferidas.length}</small></button>${abiertas ? `<div class="items lista-plana">${diferidas.map(filaDe).join('')}</div>` : ''}</div>`
+    : '';
+  return `<div class="fila-filtros">${chipObj}<div class="fr-chips">${chipFr('todas', 'Todas')}${chipFr('sin', 'Sin planificar')}${chipFr('hoy', 'Hoy')}${nVencen ? chipFr('vencen', 'Vencen', nVencen) : ''}</div>${ayudaTareas}</div><div class="items lista-plana lista-arrastre" data-lista="tareas" data-vacio="${vacio}">${filas.join('')}</div>${grupoDif}`;
 }
 
 // Juntar: cada objetivo queda donde está su primera tarea, y lo mismo en cada nivel hacia abajo
@@ -3979,7 +4051,7 @@ function activarArrastre() {
         group: { name: 'todo', pull: true, put: (to, from, el) => acepta[tipo](el, lista, from) },
         draggable: '.item, .objetivo:not(.sistema)',
         handle: '.item, .asa-obj',
-        filter: '.marca-choque, .caja, .plegar, .fijar, .ico, .renombrar, input, .chip-img, .chip-raiz, .ruta-link, .chip-desde, .chip-plan',
+        filter: '.marca-choque, .caja, .plegar, .fijar, .ico, .renombrar, input, .chip-img, .chip-raiz, .ruta-link, .chip-desde, .chip-plan, .ft-dia',
         preventOnFilter: false,
         animation: 180,
         easing: 'cubic-bezier(0.2, 0, 0, 1)',
@@ -4460,6 +4532,7 @@ const acciones = {
     const reabrir = t.estado === 'completada';
     await registrar(reabrir ? `reabrir "${t.titulo}"` : `completar "${t.titulo}"`);
     if (!reabrir && crono?.tareaId === id) await pararCrono();
+    const eraElPaso = !reabrir && (!!t.compromiso || enFocoDe(t)?.paso?.id === id);
     if (reabrir) await db.reactivarTarea(id);
     else await db.completarTarea(id);
     if (!reabrir && t.origen && porId(t.origen)) await db.guardarTarea(t.origen, { ultimoUso: Date.now() });
@@ -4468,7 +4541,8 @@ const acciones = {
     if (sinUsar.length) await db.descartarVarias(sinUsar.map((d) => d.id));
     await render();
     if (!reabrir) detectarFrecuente(t);
-    avisoDeshacer(reabrir ? 'Marcada como pendiente' : sinUsar.length ? `Completada · se descartaron ${sinUsar.length} posible${sinUsar.length === 1 ? '' : 's'} sin usar` : 'Completada');
+    const texto = reabrir ? 'Marcada como pendiente' : sinUsar.length ? `Completada · se descartaron ${sinUsar.length} posible${sinUsar.length === 1 ? '' : 's'} sin usar` : 'Completada';
+    if (!eraElPaso || !pedirElQueSigue(t, texto)) avisoDeshacer(texto);
   },
   // Acordeón: queda desplegado solo el camino hasta el objetivo elegido, que pasa a ser el foco.
   plegar: ({ ruta }) => {
@@ -4542,15 +4616,21 @@ const acciones = {
     render();
   },
   verDiferidas: () => {
-    state.verDiferidas = !state.verDiferidas;
-    try { localStorage.setItem('verDiferidas', state.verDiferidas ? '1' : '0'); } catch {}
+    state.diferidasAbiertas = !state.diferidasAbiertas;
+    try { localStorage.setItem('diferidasAbiertas', state.diferidasAbiertas ? '1' : '0'); } catch {}
     render();
   },
   diferir: ({ id }, el) => abrirSelectorDesde(id, el),
   plan: ({ id }, el) => abrirSelectorPlan(id, el),
   vence: ({ id }, el) => abrirSelectorVence(id, el),
   datosObjetivo: ({ id }, el) => abrirDatosObjetivo(id, el),
-  pasoFoco: ({ id }, el) => abrirPasoFoco(id, el),
+  // El mismo botón abre el campo y, abierto, es "Listo": guarda lo escrito y lo cierra.
+  pasoFoco: async ({ id }) => {
+    if (state.pasoEn !== id) return abrirPaso(id);
+    const texto = document.getElementById('paso-foco')?.value || '';
+    state.pasoEn = null;
+    if (texto.trim()) await guardarPaso(id, texto); else render();
+  },
   verMantenimiento: () => { state.verMantenimiento = !state.verMantenimiento; render(); },
   minutosPaso: ({ id }, el) => editarMinutos(id, el),
   verVencen: () => { state.verVencen = !state.verVencen; render(); },
@@ -4836,7 +4916,8 @@ function enfocar(claves) {
 }
 
 // Aviso con botón "Deshacer" (vive fuera del tablero para que no lo borre el redibujado).
-function avisoDeshacer(texto, accion = deshacer, etiqueta = 'Deshacer') {
+// otros: botones antes de Deshacer, [{ txt, alTocar(boton) }]; con ellos el aviso dura más.
+function avisoDeshacer(texto, accion = deshacer, etiqueta = 'Deshacer', otros = []) {
   let el = document.getElementById('deshacer');
   if (!el) {
     el = document.createElement('div');
@@ -4844,13 +4925,17 @@ function avisoDeshacer(texto, accion = deshacer, etiqueta = 'Deshacer') {
     el.className = 'aviso-deshacer';
     document.body.appendChild(el);
   }
-  el.innerHTML = `<span></span><button type="button"></button>`;
+  el.innerHTML = '<span></span>';
   el.querySelector('span').textContent = texto;
-  el.querySelector('button').textContent = etiqueta;
-  el.querySelector('button').onclick = () => { el.classList.remove('visible'); accion(); };
+  el.classList.toggle('con-opciones', otros.length > 0);
+  for (const { txt, alTocar } of [...otros, { txt: etiqueta, alTocar: () => accion() }]) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: txt });
+    b.onclick = () => { el.classList.remove('visible'); alTocar(b); };
+    el.appendChild(b);
+  }
   el.classList.add('visible');
   clearTimeout(avisoDeshacer.t);
-  avisoDeshacer.t = setTimeout(() => el.classList.remove('visible'), texto.includes('⚠') ? 12000 : 7000);
+  avisoDeshacer.t = setTimeout(() => el.classList.remove('visible'), otros.length ? 15000 : texto.includes('⚠') ? 12000 : 7000);
 }
 
 const formularios = {
@@ -4969,6 +5054,7 @@ const formularios = {
     if (ultimo && !porId(ultimo)) ultimo = null;
     abrirSelectorObjetivo(form.titulo, { actual: ultimo || db.SUELTAS, titulo: `¿Dónde guardo "${titulo.trim()}"?`, alElegir: (d) => crearRutinaEn(titulo, d, tipo) });
   },
+  pasoFoco: ({ titulo: texto }, form) => guardarPaso(form.dataset.id, texto),
   agregarAObjetivo: async ({ titulo, destino }, form) => {
     if (!titulo.trim()) return;
     const id = form.dataset.id;

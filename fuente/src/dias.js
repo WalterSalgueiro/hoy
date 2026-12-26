@@ -21,6 +21,16 @@ export function chipsDia(clase, { elegido = null, valor = elegido, sinFecha = fa
   const atajos = atajosDia(), otro = elegido && !atajos.some(([, iso]) => iso === elegido);
   return `${atajos.map(([t, iso]) => `<button type="button" class="${clase} ${iso === elegido ? 'on' : ''}" data-dia="${iso}">${t}</button>`).join('')}<label class="${clase} otro-dia ${otro ? 'on' : ''}"><span>${otro ? fechaDia(elegido) : 'Otro día…'}</span><input type="date" name="fecha" min="${deHoy()}" value="${valor || ''}" aria-label="Otro día" /></label>${sinFecha ? `<button type="button" class="${clase}" data-sinfecha>Sin fecha</button>` : ''}`;
 }
+// El día escrito al final: "Pedir presupuesto mañana", "Llamar el lunes" → { titulo, dia }. Null si no hay.
+// Los días de la semana son siempre el próximo. "de mañana", "por la mañana" o "los lunes" no son un día para planificar.
+const SEMANA = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
+export function leerDia(texto) {
+  const m = texto.trim().match(/^(.*?\S),?\s+(?:(?:para|el|este|próximo|proximo)\s+)*(hoy|pasado\s+mañana|pasado\s+manana|mañana|manana|domingo|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)$/i);
+  if (!m || /(?:^|\s)(?:de|del|a|la|las|los|por|cada|todos|hasta|desde|antes)$/i.test(m[1])) return null;
+  const que = m[2].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+  const n = { hoy: 0, manana: 1, 'pasado manana': 2 }[que] ?? ((SEMANA.indexOf(que) - new Date().getDay() + 6) % 7) + 1;
+  return { titulo: m[1], dia: isoMas(deHoy(), n) };
+}
 // Marca otro día en la fila, sin redibujarla.
 export function marcarDia(el, iso) {
   let atajo = false;

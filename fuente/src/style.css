@@ -518,8 +518,6 @@ label.check { flex-direction: row !important; align-items: center; gap: 8px; col
 .camino-inverso { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; font-size: 0.78rem; color: var(--suave); }
 .camino-inverso .flecha, .camino-inverso .puntos { opacity: 0.75; }
 .camino-inverso .ruta-link { margin-left: 0; }
-.fila-tarea.continua .camino-inverso { opacity: 0.45; }
-.fila-tarea.continua:hover .camino-inverso { opacity: 1; }
 .chip-raiz { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; color: var(--violeta); background: var(--violeta-claro); font-size: 0.78rem; }
 .chip-raiz svg { width: 13px; height: 13px; }
 .chip-raiz:hover { box-shadow: inset 0 0 0 1px var(--violeta); }
@@ -682,10 +680,6 @@ body.arrastrando-tarea .dia-tira[data-v] { outline: 1px dashed var(--borde); out
 .boton-pasadas.on { color: var(--acento); border-color: var(--acento); background: var(--acento-claro); }
 
 /* ---------- Diferidas: un solo botón ---------- */
-.boton-diferidas { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 0.78rem; padding: 4px 10px; border-radius: 8px; color: var(--suave); }
-.boton-diferidas svg { width: 13px; height: 13px; }
-.boton-diferidas:hover { color: var(--texto); }
-.boton-diferidas.on { color: var(--texto); border-color: var(--acento); background: var(--acento-claro); }
 
 /* ---------- Terminadas de hoy ---------- */
 .hechas-hoy { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--borde); }
@@ -1058,9 +1052,8 @@ button.marca-choque:hover { background: rgb(245 165 36 / 0.3); }
 .fr-chips { display: inline-flex; border: 1px solid var(--borde); border-radius: 999px; overflow: hidden; }
 .fr-chip { border: 0; background: transparent; color: var(--suave); padding: 5px 11px; font-size: 0.8rem; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
 .fr-chip + .fr-chip { border-left: 1px solid var(--borde); }
-.fr-chip.on { background: var(--violeta); color: #fff; }
-.fr-chip.on .seg-n { background: rgb(255 255 255 / 0.22); color: #fff; }
-.fila-filtros .boton-diferidas { margin: 0; }
+.fr-chip.on { background: var(--acento-claro); color: var(--acento); font-weight: 600; }
+.fr-chip.on .seg-n { background: var(--acento); color: var(--fondo); }
 .ayuda-tareas { position: relative; margin-left: auto; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--borde); color: var(--suave); font-size: 0.75rem; font-weight: 700; display: inline-grid; place-items: center; cursor: help; }
 .ayuda-texto { display: none; position: absolute; right: 0; top: 28px; z-index: 50; width: 340px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--borde); background: var(--panel); box-shadow: var(--sombra); color: var(--texto); font-size: 0.78rem; font-weight: 400; line-height: 1.6; text-align: left; }
 .ayuda-tareas:hover .ayuda-texto, .ayuda-tareas:focus .ayuda-texto { display: block; }
@@ -1389,10 +1382,36 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .fo-b:hover { border-color: var(--acento); }
 .fo-b.fuerte { background: var(--acento); border-color: var(--acento); color: #fff; font-weight: 600; }
 @media (prefers-color-scheme: dark) { .fo-b.fuerte { color: var(--fondo); } }
-.fo-simple { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border: 1px solid var(--borde); border-radius: 10px; font-size: 0.9rem; }
+.fo-simple { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 7px 12px; border: 1px solid var(--borde); border-radius: 10px; font-size: 0.9rem; }
 .fo-simple .fo-txt { flex-flow: row wrap; align-items: baseline; gap: 2px 8px; } .fo-simple .fo-nombre { font-weight: 500; } .fo-simple small { font-size: 0.78rem; }
 .fo-plegar { all: unset; cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 0.92rem; font-weight: 600; }
 .fo-plegar svg { width: 14px; height: 14px; color: var(--suave); transition: transform 0.15s; } .fo-plegar[aria-expanded='true'] svg { transform: rotate(90deg); }
+/* ---------- "+ Paso" y carpeta de Drive ---------- */
+.fo-nuevo { display: flex; flex-direction: column; gap: 7px; padding-left: 17px; }
+.fo-nuevo > input { width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; font-size: 0.88rem; color: var(--texto); background: var(--fondo); border: 1px solid var(--borde); border-radius: 8px; }
+.fo-nuevo .hz-chip { font-size: 0.76rem; padding: 3px 9px; }
+.fo-nuevo p { margin: 0; }
+.fo-simple .fo-nuevo { flex: 1 0 100%; padding: 2px 0 4px; }
+.ico-carpeta { display: inline-grid; place-items: center; width: 28px; height: 26px; flex-shrink: 0; border-radius: 7px; color: var(--suave); }
+.ico-carpeta svg { width: 17px; height: 17px; }
+.ico-carpeta:hover, .ico-carpeta:focus-visible { color: var(--acento); background: var(--acento-claro); }
+.fo-l1 .ico-carpeta { align-self: center; margin: -4px 0; }
+a.fi-fila { cursor: pointer; } a.fi-fila:hover, a.fi-fila:focus-visible { background: color-mix(in srgb, var(--texto) 5%, transparent); }
+a.fi-fila .ico-tipo { width: 14px; height: 14px; vertical-align: -2px; margin-right: 6px; color: var(--acento); }
+.do-campo input[type='url'] { flex: 1; min-width: 0; }
+.aviso-deshacer.con-opciones { max-width: min(760px, calc(100vw - 32px)); }
+.aviso-deshacer.con-opciones button { flex-shrink: 0; white-space: nowrap; }
+
+/* ---------- Pestaña Tareas: objetivo a la izquierda, día a la derecha ---------- */
+.ft-obj { font-size: 0.78rem; min-width: 0; margin-left: -4px; }
+.ft-obj i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.ft-obj span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ft-dia { all: unset; box-sizing: border-box; cursor: pointer; min-width: 78px; padding: 5px 8px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: flex-end; gap: 5px; font-size: 0.78rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ft-dia svg { width: 12px; height: 12px; }
+.ft-dia.hoy { color: var(--acento); font-weight: 600; } .ft-dia.sin { color: var(--suave); } .ft-dia.atrasada { color: #b45309; }
+@media (prefers-color-scheme: dark) { .ft-dia.atrasada { color: #f0b45a; } }
+.ft-dia:hover, .ft-dia:focus-visible { background: var(--acento-claro); color: var(--acento); }
+.ft-diferidas { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; } .ft-diferidas small { font-weight: 400; color: var(--suave); }
 button.chip-objetivo { border: 0; font-family: inherit; cursor: pointer; }
 .datos-objetivo { width: 390px; }
 .do-campo { display: flex; align-items: center; gap: 8px; margin-top: 10px; } .do-campo > span { width: 84px; flex-shrink: 0; font-size: 0.8rem; color: var(--suave); }

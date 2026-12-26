@@ -331,6 +331,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .fi-filas { display: flex; flex-direction: column; border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; }
 .fi-fila { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 12px; background: transparent; border: none; border-bottom: 1px solid var(--borde); color: inherit; font: inherit; font-size: 0.92rem; text-align: left; }
 .fi-fila:last-child { border-bottom: none; }
+a.fi-fila { text-decoration: none; } a.fi-fila .ico-tipo { width: 17px; height: 17px; vertical-align: -3px; margin-right: 6px; color: var(--acento); }
 .fi-etq { width: 92px; flex-shrink: 0; color: var(--suave); font-size: 0.84rem; }
 .fi-val { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fi-flecha { color: var(--suave); font-size: 1.2rem; }

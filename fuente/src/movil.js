@@ -15,6 +15,7 @@ import * as D from './destino.js';
 import * as Dia from './dias.js';
 import * as P from './papelera.js';
 import * as I from './iconos.js';
+import { carpetaDe } from './carpeta.js';
 import { normHora } from './horas.js';
 import { manejarAtras } from './atras.js';
 import { crearRutinas } from './rutinas.js';
@@ -1834,6 +1835,7 @@ function abrirFicha(idFila) {
       : [dia ? Dia.nombreDia(dia) : '', ini ? `${ini}${fin ? `–${fin}` : ''}` : ''].filter(Boolean).join(' · ') || 'Sin fecha';
     const g = t.regla || { frecuencia: 'diaria', clase: 'tilde' };
     const fs = fotos(id);
+    const carpeta = carpetaDe(t, tarea);
     const bajado = el.querySelector('.fi-cuerpo')?.scrollTop || 0;
     el.innerHTML = `<div class="hoja hoja-ficha" role="dialog" aria-label="Ficha">
         <div class="fi-cab"><div class="fi-cab-txt"><span class="fi-tipo">${rutina ? '🔁 ' : ''}${tipo}</span>
@@ -1843,6 +1845,7 @@ function abrirFicha(idFila) {
         ${eligiendoObjetivo ? selectorObjetivo(t) : `
         <div class="fi-filas">
           ${evento ? '' : `<button type="button" class="fi-fila" data-objetivo><span class="fi-etq">Objetivo</span><span class="fi-val">${t.estado === 'sin_clasificar' ? '<i class="fi-falta">Sin clasificar: elegí un objetivo</i>' : esc(caminoDe(t) || 'Sin ámbito')}</span><span class="fi-flecha">›</span></button>`}
+          ${carpeta ? `<a class="fi-fila" href="${esc(carpeta.url)}" target="_blank" rel="noopener noreferrer"><span class="fi-etq">Carpeta</span><span class="fi-val">${I.CARPETA}Abrir en Drive${carpeta.de.id === id ? '' : ` · ${esc(carpeta.de.titulo)}`}</span><span class="fi-flecha">↗</span></a>` : ''}
           <button type="button" class="fi-fila" data-horario><span class="fi-etq">${rutina ? 'Horario' : 'Fecha y hora'}</span><span class="fi-val">${esc(cuando)}</span><span class="fi-flecha">›</span></button>
           ${evento || rutina ? '' : `
           <label class="fi-fila"><span class="fi-etq">Vence</span><input type="date" name="hasta" value="${t.hasta || ''}" />${t.hasta ? '<button type="button" class="fi-x" data-quitar="hasta" aria-label="Quitar vencimiento">×</button>' : ''}</label>
