@@ -14,6 +14,7 @@ import * as D from './destino.js';
 import * as Dia from './dias.js';
 import * as P from './papelera.js';
 import * as I from './iconos.js';
+import * as F from './foco.js';
 import { normHora } from './horas.js';
 
 const app = document.getElementById('app');
@@ -1164,6 +1165,8 @@ const reglaRu = (r) => {
   const dura = r.esGrupo ? durGrupoRu(r) : A.grupoDe(datos.tareas).get(r.id) ? A.durPaso(r) : 0;
   return [base === 'Todos los días' ? '' : base, dura ? A.minCorto(dura) : ''].filter(Boolean).join(' · '); // los días, solo cuando no son todos
 };
+// En un paso, los minutos se tocan para cambiarlos ahí mismo.
+const reglaPaso = (r) => { const dura = A.minCorto(A.durPaso(r)), base = reglaRu(r).slice(0, -dura.length); return `${esc(base)}<button type="button" class="ru-min" data-a="minutosPaso" data-id="${r.id}" title="Cambiar los minutos" aria-label="${dura}: cambiar los minutos">${dura}</button>`; };
 const lugarRu = (r, idx) => L.ancestros(r, idx).filter((a) => !a.sistema).pop()?.titulo || ''; // solo el último nivel; el camino entero queda al pasar el mouse
 // El renglón de datos: tipo, días, estado y lugar, sin huecos entre medio.
 const datosRu = (...partes) => partes.filter(Boolean).join(' · ');
@@ -1204,7 +1207,7 @@ function filaColRu(x, idx, num = null) {
       <span class="ru-hz ${x.r.hora && !num ? '' : 'sin'}">${num || horaRu(x.r)}</span>
       <span class="ru-cuerpo">
         ${nombreRu(x.r, idx, `${x.r.esGrupo ? '' : ''}${x.choques.length ? `<span class="ru-choque" title="Se pisa con ${esc(x.choques.join(', '))}">⚠</span>` : ''}`)}
-        <small title="${esc(`${A.resumenRegla(x.r).replace(' · solo bloque', '')} · ${caminoRu(x.r, idx) || 'Sin ámbito'}`)}">${datosRu(tipoRu(x, num), esc(reglaRu(x.r)), x.pausada ? `en pausa${x.r.vuelve ? `, vuelve el ${Dia.fechaDia(x.r.vuelve)}` : ''}` : x.espera ? `empieza ${paraDia(A.empiezaRutina(x.r))}` : '', esc(lugarRu(x.r, idx)))}</small>
+        <small title="${esc(`${A.resumenRegla(x.r).replace(' · solo bloque', '')} · ${caminoRu(x.r, idx) || 'Sin ámbito'}`)}">${datosRu(tipoRu(x, num), num ? reglaPaso(x.r) : esc(reglaRu(x.r)), x.pausada ? `en pausa${x.r.vuelve ? `, vuelve el ${Dia.fechaDia(x.r.vuelve)}` : ''}` : x.espera ? `empieza ${paraDia(A.empiezaRutina(x.r))}` : '', esc(lugarRu(x.r, idx)))}</small>
       </span>
       ${x.pausada || x.espera ? '' : cumplimientoRu(x, num)}
       <button type="button" class="ico ru-menu" data-a="menuRutina" data-id="${x.r.id}" title="Opciones" aria-label="Opciones">⋯</button>
@@ -1224,7 +1227,7 @@ function filaAmpRu(x, idx, amb, num = null) {
   return `<div class="ra-fila ${claseRu(x, num)}" data-ru-fila="${x.r.id}">
               <span class="ru-hz ${x.r.hora && !num ? '' : 'sin'}">${num || horaRu(x.r)}</span>
               <span class="ra-nom">${nombreRu(x.r, idx)}${amb(x.r) && (num || state.rutinasAgrupar !== 'ambito') ? `<span class="ra-amb" title="${esc(amb(x.r))}">${esc(lugarRu(x.r, idx))}</span>` : ''}${x.choques.length ? `<span class="ru-choque">⚠ choca con ${esc(x.choques.join(', '))}</span>` : ''}</span>
-              <span class="ra-regla" title="${esc(A.resumenRegla(x.r).replace(' · solo bloque', ''))}">${datosRu(tipoRu(x, num), esc(reglaRu(x.r)))}</span>
+              <span class="ra-regla" title="${esc(A.resumenRegla(x.r).replace(' · solo bloque', ''))}">${datosRu(tipoRu(x, num), num ? reglaPaso(x.r) : esc(reglaRu(x.r)))}</span>
               ${x.pausada ? `<span class="ra-desde">${x.r.vuelve ? `en pausa, vuelve el ${Dia.fechaDia(x.r.vuelve)}` : `en pausa desde ${Dia.fechaDia(x.r.pausada)}`}</span>` : x.espera ? `<span class="ra-desde">empieza ${paraDia(A.empiezaRutina(x.r))}</span>` : cumplimientoRu(x, num)}
               <span class="ra-acc">
                 ${x.pausada ? `<button type="button" data-a="pausarRutina" data-id="${x.r.id}">▶ Reanudar</button>` : `<button type="button" data-a="reglaRutina" data-id="${x.r.id}">Regla</button><button type="button" data-a="horaRutinaTodos" data-id="${x.r.id}">Hora</button><button type="button" data-a="pausarRutina" data-id="${x.r.id}" title="Pausar">⏸</button>`}
@@ -1441,7 +1444,7 @@ function abrirClasificar(id, ancla) {
 }
 
 // ---------- Pasos de los grupos ----------
-async function cambiarPasos(gid, pasos, texto) {
+async function cambiarPasos(gid, pasos, texto, minutos = null) {
   const g = porId(gid);
   if (!g) return;
   await registrar(texto);
@@ -1450,8 +1453,42 @@ async function cambiarPasos(gid, pasos, texto) {
     await db.guardarTarea(otro.id, { pasos: otro.pasos.filter((id) => !pasos.includes(id)) });
   }
   await db.guardarTarea(gid, { pasos });
+  if (minutos) await db.guardarTarea(pasos[pasos.length - 1], { duracion: minutos });
   await render(); programarSubida();
   avisoDeshacer(texto);
+}
+// "Afeitada 5" → Afeitada, 5 minutos. Sin número al final, los minutos quedan sin definir.
+function conMinutos(texto) {
+  const m = texto.match(/^(.*\S)\s+(\d{1,3})\s*(?:'|′|m|min|minutos)?$/i);
+  return m && Number(m[2]) > 0 ? { nombre: m[1], min: Number(m[2]) } : { nombre: texto, min: null };
+}
+async function cambiarMinutos(id, n) {
+  const r = porId(id);
+  if (!r || n === A.durPaso(r)) return;
+  await registrar(`duración de "${r.titulo}"`);
+  await db.guardarTarea(id, { duracion: n });
+  await render(); programarSubida();
+  avisoDeshacer(`${r.titulo}: ${A.minCorto(n)}`);
+}
+// El campo ocupa el lugar del botón: Enter o salir guarda, Esc cancela.
+function editarMinutos(id, boton) {
+  const r = porId(id);
+  if (!r) return;
+  const c = document.createElement('input');
+  Object.assign(c, { type: 'number', min: 1, max: 600, value: A.durPaso(r), className: 'ru-min-campo' });
+  c.setAttribute('aria-label', `Minutos de ${r.titulo}`);
+  let listo = false;
+  const cerrar = (guardar) => {
+    if (listo || !c.isConnected) return;
+    listo = true;
+    const n = Math.min(600, Math.round(Number(c.value)));
+    c.replaceWith(boton);
+    if (guardar && n > 0) cambiarMinutos(id, n);
+  };
+  c.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); cerrar(true); } if (e.key === 'Escape') cerrar(false); });
+  c.addEventListener('blur', () => cerrar(true));
+  boton.replaceWith(c);
+  c.focus(); c.select();
 }
 function moverPaso(gid, id, d) {
   const g = porId(gid);
@@ -1462,13 +1499,13 @@ function moverPaso(gid, id, d) {
   cambiarPasos(gid, p, `Orden de ${g.titulo}`);
 }
 // alCrear: además de elegir, deja escribir uno nuevo (Enter o el botón que aparece arriba).
-function abrirListaRutinas(ancla, { titulo, opciones, alElegir, alCrear = null }) {
+function abrirListaRutinas(ancla, { titulo, opciones, alElegir, alCrear = null, minutos = false }) {
   cerrarSelectorDesde();
   const el = document.createElement('div');
   el.id = 'selector-desde';
   el.className = 'selector-desde selector-objetivo';
   el.innerHTML = `<p class="sd-titulo">${esc(titulo)}</p>
-    ${alCrear ? '<input class="so-buscar" placeholder="Escribí un paso nuevo…" aria-label="Nombre del paso" autocomplete="off" enterkeyhint="done" /><button type="button" class="so-crear" hidden></button>' : opciones.length > 6 ? '<input class="so-buscar" placeholder="Buscar…" autocomplete="off" />' : ''}
+    ${alCrear ? `<input class="so-buscar" placeholder="${minutos ? 'Paso nuevo y minutos, por ej.: Afeitada 5' : 'Escribí el paso…'}" aria-label="Nombre del paso" autocomplete="off" enterkeyhint="done" /><button type="button" class="so-crear" hidden></button>` : opciones.length > 6 ? '<input class="so-buscar" placeholder="Buscar…" autocomplete="off" />' : ''}
     ${alCrear && opciones.length ? '<p class="sd-ayuda chica">O elegí una rutina que ya tenés</p>' : ''}
     <div class="so-lista"${alCrear && !opciones.length ? ' hidden' : ''}>${opciones.map((o) => `<button type="button" class="so-op" data-dest="${o.id}">${esc(o.texto)}${o.sub ? `<small class="so-sub"> · ${esc(o.sub)}</small>` : ''}</button>`).join('') || '<p class="sd-ayuda chica" style="padding:8px">No hay opciones.</p>'}</div>`;
   document.body.appendChild(el);
@@ -1482,11 +1519,12 @@ function abrirListaRutinas(ancla, { titulo, opciones, alElegir, alCrear = null }
     const crear = () => {
       const t = escrito();
       if (!t) return;
-      const igual = opciones.find((o) => o.texto.toLowerCase() === t.toLowerCase()); // si ya existe con ese nombre, se usa esa
+      const buscarIgual = (x) => opciones.find((o) => o.texto.toLowerCase() === x.toLowerCase()); // si ya existe con ese nombre, se usa esa
+      const entera = buscarIgual(t), { nombre, min } = minutos && !entera ? conMinutos(t) : { nombre: t, min: null }, igual = entera || buscarIgual(nombre);
       cerrarSelectorDesde();
-      igual ? alElegir(igual.id) : alCrear(t);
+      igual ? alElegir(igual.id, min) : alCrear(nombre, min);
     };
-    buscar.addEventListener('input', () => { boton.hidden = !escrito(); boton.textContent = `+ Agregar "${escrito()}"`; });
+    buscar.addEventListener('input', () => { boton.hidden = !escrito(); const { nombre, min } = minutos ? conMinutos(escrito()) : { nombre: escrito(), min: null }; boton.textContent = `+ Agregar "${nombre}"${min ? ` · ${A.minCorto(min)}` : ''}`; });
     buscar.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); crear(); } });
     boton.addEventListener('click', crear);
   }
@@ -1499,13 +1537,13 @@ function abrirAgregarPaso(gid, ancla) {
   const ops = datos.tareas.filter((r) => r.estado === 'rutina' && !r.esGrupo && !(g.pasos || []).includes(r.id))
     .map((r) => ({ id: r.id, texto: r.titulo, sub: [caminoRu(r, idx), enGrupo.get(r.id) ? `en ${enGrupo.get(r.id).titulo}` : ''].filter(Boolean).join(' · ') }))
     .sort((a, b) => a.texto.localeCompare(b.texto, 'es'));
-  abrirListaRutinas(ancla, { titulo: `Agregar paso a ${g.titulo}`, opciones: ops, alCrear: (nombre) => crearPaso(gid, nombre), alElegir: (id) => cambiarPasos(gid, [...(g.pasos || []), id], `"${porId(id)?.titulo}" ahora es un paso de ${g.titulo}`) });
+  abrirListaRutinas(ancla, { titulo: `Agregar paso a ${g.titulo}`, opciones: ops, minutos: true, alCrear: (nombre, min) => crearPaso(gid, nombre, min), alElegir: (id, min) => cambiarPasos(gid, [...(g.pasos || []), id], `"${porId(id)?.titulo}" ahora es un paso de ${g.titulo}`, min) });
 }
 // Un paso nuevo, escrito ahí mismo. La lista vuelve a abrirse para seguir con el próximo.
-async function crearPaso(gid, nombre) {
+async function crearPaso(gid, nombre, min) {
   await registrar(`paso nuevo "${nombre}"`);
   const p = await db.crearHija(db.SUELTAS, nombre);
-  await db.guardarTarea(p.id, { estado: 'rutina', regla: { frecuencia: 'diaria', clase: 'tilde', desde: L.hoyISO() }, duracion: 10 });
+  await db.guardarTarea(p.id, { estado: 'rutina', regla: { frecuencia: 'diaria', clase: 'tilde', desde: L.hoyISO() }, duracion: min || 10 });
   await db.guardarTarea(gid, { pasos: [...(porId(gid)?.pasos || []), p.id] });
   await render(); programarSubida();
   const donde = state.rutinasAmp ? '.panorama ' : '';
@@ -1882,6 +1920,104 @@ function resumenObjetivo(o, idx) {
   return partes.length ? partes.join(' · ') : '<span class="res-vacio">vacío</span>';
 }
 
+// ---------- Objetivos en foco (arriba de la pestaña Objetivos; las reglas están en foco.js) ----------
+const lugarObj = (o, idx) => { const p = L.ancestros(o, idx).filter((a) => !a.sistema).pop(); return p ? `<small class="fo-lugar">${esc(p.titulo)}</small>` : ''; };
+const nombreFoco = (o) => `<button type="button" class="fo-nombre" data-a="irAObjetivo" data-id="${o.id}" title="Abrir el objetivo">${esc(o.titulo)}</button>`;
+const botonDatosObj = (o, texto = '⋯') => `<button type="button" class="fo-b" data-a="datosObjetivo" data-id="${o.id}" title="Tipo, fecha límite y qué pasa si se atrasa" ${texto === '⋯' ? 'aria-label="Tipo, fecha límite y atraso"' : ''}>${texto}</button>`;
+function filaFoco(x) {
+  const { o, paso, dia, nivel, faltan } = x;
+  const cuanto = faltan < 0 ? 'Venció' : faltan === 0 ? 'Es hoy' : faltan === 1 ? 'Mañana' : `${faltan} días`;
+  const cuando = !paso ? '' : dia ? Dia.enFrase(dia) : paso.compromiso ? `quedó del ${Dia.fechaDia(paso.compromiso)}` : 'sin día';
+  return `<div class="fo-fila n${nivel}" data-foco="${o.id}">
+      <div class="fo-cab"><span class="fo-txt"><span class="fo-l1"><i class="fo-punto"></i>${nombreFoco(o)}<b class="fo-nivel">${F.NIVEL[nivel]}</b></span><span class="fo-porque">${esc(x.porque)}</span></span>
+        <span class="fo-cuando"><b>${cuanto}</b><small>${Dia.fechaDia(o.hasta)}${o.atraso ? ` · ${F.ATRASO[o.atraso]}` : ''}</small></span></div>
+      <div class="fo-paso"><span>${paso ? `<small>Próximo paso:</small> <button type="button" class="fo-tarea" data-a="ficha" data-id="${paso.id}" title="Abrir la ficha">${esc(paso.titulo)}</button> <small>· ${esc(cuando)}</small>` : '<small>Sin próximo paso</small>'}</span>
+        ${paso ? `<button type="button" class="fo-b ${dia ? '' : 'fuerte'}" data-a="plan" data-id="${paso.id}">${dia ? 'Cambiar día' : 'Planificar'}</button>` : `<button type="button" class="fo-b fuerte" data-a="pasoFoco" data-id="${o.id}">+ Agregar paso</button>`}${botonDatosObj(o)}</div>
+    </div>`;
+}
+function vistaFoco(idx) {
+  const { foco, sinFecha, mantenimiento } = F.repartir(datos.tareas, idx, L.hoyISO(), { esObj: (t) => esObjetivo(t, idx), esEvento: E.esEvento, orden: ordenManual });
+  if (!foco.length && !sinFecha.length && !mantenimiento.length) return '';
+  const riesgo = foco.filter((x) => x.nivel === 0).length;
+  return `<div class="foco-obj">
+      <section><h3>En foco <small>${!foco.length ? 'ningún objetivo tiene fecha límite todavía' : riesgo ? `${riesgo} en riesgo de ${foco.length}` : 'ninguno en riesgo'}</small></h3>${foco.map(filaFoco).join('')}</section>
+      ${sinFecha.length ? `<section><h3>Con resultado, sin fecha <small>no entran en foco hasta que tengan una</small></h3>${sinFecha.map(({ o }) => `<div class="fo-simple" data-foco="${o.id}"><span class="fo-txt">${nombreFoco(o)}${lugarObj(o, idx)}</span>${botonDatosObj(o, 'Poner fecha')}</div>`).join('')}</section>` : ''}
+      ${mantenimiento.length ? `<section><button type="button" class="fo-plegar" data-a="verMantenimiento" aria-expanded="${!!state.verMantenimiento}">${ICONO.chevron}De mantenimiento <small>${mantenimiento.length} · se sostienen, no vencen</small></button>
+        ${state.verMantenimiento ? mantenimiento.map(({ o, rutinas }) => `<div class="fo-simple" data-foco="${o.id}"><span class="fo-txt">${nombreFoco(o)}${lugarObj(o, idx)}</span><small>${rutinas ? `${rutinas} ${rutinas === 1 ? 'rutina' : 'rutinas'}` : 'sin rutinas'}</small>${botonDatosObj(o)}</div>`).join('') : ''}</section>` : ''}
+      <h3>Todo por ámbito</h3>
+    </div>`;
+}
+// Tipo, fecha límite y qué pasa si se atrasa. Se guarda todo junto, con un solo Deshacer.
+function abrirDatosObjetivo(id, ancla) {
+  cerrarSelectorDesde();
+  const o = porId(id);
+  if (!o) return;
+  const n = { tipo: F.tipoDe(o, L.indexar(datos.tareas)), atraso: o.atraso ?? null };
+  const el = document.createElement('div');
+  el.id = 'selector-desde';
+  el.className = 'selector-desde datos-objetivo';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', `Tipo y fecha de ${o.titulo}`);
+  const chip = (campo, v, t) => `<button type="button" class="hz-chip" data-campo="${campo}" data-v="${v}">${t}</button>`;
+  el.innerHTML = `<p class="sd-titulo">${ICONO.objetivo}${esc(o.titulo)}</p>
+    <div class="do-campo"><span>Tipo</span><div class="hz-fila">${chip('tipo', 'resultado', 'Con resultado')}${chip('tipo', 'mantenimiento', 'De mantenimiento')}</div></div>
+    <p class="sd-ayuda chica" data-ayuda></p>
+    <div data-resultado>
+      <label class="do-campo"><span>Fecha límite</span><input type="date" value="${o.hasta || ''}" /></label>
+      <div class="do-campo"><span>Si se atrasa</span><div class="hz-fila">${F.ATRASO.map((t, i) => chip('atraso', i, t.charAt(0).toUpperCase() + t.slice(1))).join('')}</div></div>
+    </div>
+    <div class="sd-pie">${o.hasta ? '<button type="button" data-sin>Quitar fecha</button>' : ''}<button type="button" class="sd-ir" data-guardar>Guardar</button></div>`;
+  const input = el.querySelector('input'), quitar = el.querySelector('[data-sin]');
+  const ubicar = () => {
+    const r = ancla.getBoundingClientRect();
+    el.style.left = `${Math.max(8, Math.min(r.right - el.offsetWidth, innerWidth - el.offsetWidth - 8))}px`;
+    el.style.top = `${r.bottom + el.offsetHeight + 8 > innerHeight ? Math.max(8, r.top - el.offsetHeight - 6) : r.bottom + 6}px`;
+  };
+  const pintar = () => {
+    el.querySelectorAll('[data-campo]').forEach((b) => { const si = String(n[b.dataset.campo]) === b.dataset.v; b.classList.toggle('on', si); b.setAttribute('aria-pressed', si); });
+    const mant = n.tipo === 'mantenimiento';
+    el.querySelector('[data-resultado]').hidden = mant;
+    if (quitar) quitar.hidden = mant;
+    el.querySelector('[data-ayuda]').textContent = mant ? 'Se sostiene con rutinas: no termina ni se atrasa.' : 'Termina cuando se logra. Con fecha, entra en foco.';
+  };
+  const guardar = async (hasta) => {
+    const mant = n.tipo === 'mantenimiento';
+    const nuevo = { tipoObj: n.tipo, hasta: mant ? null : hasta, atraso: mant ? null : n.atraso };
+    cerrarSelectorDesde();
+    if (Object.entries(nuevo).every(([k, v]) => (o[k] ?? null) === v)) return;
+    await registrar(`tipo y fecha de "${o.titulo}"`);
+    await db.guardarTarea(id, nuevo);
+    if (mant) state.verMantenimiento = true;
+    await render(); programarSubida();
+    avisoDeshacer(mant ? `"${o.titulo}" es de mantenimiento` : nuevo.hasta ? `"${o.titulo}" en foco: hasta el ${Dia.fechaDia(nuevo.hasta)}` : `"${o.titulo}" quedó sin fecha`);
+  };
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.campo) { n[b.dataset.campo] = b.dataset.campo === 'atraso' ? Number(b.dataset.v) : b.dataset.v; pintar(); return; }
+    if ('sin' in b.dataset) return guardar(null);
+    if (input.validity.badInput) { input.focus(); return aviso('La fecha está incompleta'); }
+    guardar(input.value || null);
+  });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); el.querySelector('[data-guardar]').click(); } });
+  document.body.appendChild(el);
+  pintar(); ubicar();
+  el.querySelector('.hz-chip.on')?.focus();
+}
+// El primer paso de un objetivo que no tiene ninguno; enseguida se elige el día.
+function abrirPasoFoco(id, ancla) {
+  const o = porId(id);
+  if (!o) return;
+  abrirListaRutinas(ancla, { titulo: `Próximo paso de ${o.titulo}`, opciones: [], alCrear: async (nombre) => {
+    await registrar(`agregar "${nombre}"`);
+    const t = await db.crearHija(id, nombre);
+    await render(); programarSubida();
+    const b = document.querySelector(`.fo-fila [data-a="plan"][data-id="${t.id}"]`);
+    if (b) abrirSelectorPlan(t.id, b);
+    avisoDeshacer(`Paso agregado en ${o.titulo}`);
+  } });
+}
+
 function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
   const clave = `${ctx}_${o.id}`;
   const rutaPropia = [...ruta, clave];
@@ -1927,13 +2063,13 @@ function tarjetaObjetivo(o, idx, ctx, coincide, copia = false, ruta = []) {
         </div>
         ${o.padreId && !o.sistema && !revelado && !copia ? `<button type="button" class="ico agregar-aqui" data-a="agregarAqui" data-clave="${clave}" data-ruta="${rutaPropia.join('|')}" title="Agregar en ${esc(o.titulo)}" aria-label="Agregar en ${esc(o.titulo)}">+</button>` : ''}
         <div class="obj-meta">
-          ${o.hasta ? `<span class="chip-objetivo">${ICONO.objetivo}${Dia.fechaDia(o.hasta)}</span>` : ''}
+          ${o.hasta && !o.ambito ? `<button type="button" class="chip-objetivo" data-a="datosObjetivo" data-id="${o.id}" title="Fecha límite. Tocá para cambiarla.">${ICONO.objetivo}${Dia.fechaDia(o.hasta)}</button>` : ''}
           ${!o.ambito && crits.length ? anilloCriterios(o, crits) : ''}
           ${!(hechas + pendientes) ? '' : `<span class="contador-obj" title="${hechas} completada${hechas === 1 ? '' : 's'} de ${hechas + pendientes}"><i class="mini-barra"><i style="width:${Math.round((hechas / (hechas + pendientes)) * 100)}%"></i></i>${hechas} de ${hechas + pendientes} hechas</span>`}
         </div>
         ${revelado ? `<button class="volver-fijado" data-a="volverFijado" title="Volver al subobjetivo fijado (Esc)">← ${esc(porId(state.revelado.fijo)?.titulo || 'Volver')}</button>` : ''}
         ${botonCompletar}
-        ${o.sistema ? '' : botonesEdicion(o)}
+        ${o.sistema ? '' : botonesEdicion(o).replace('<span class="acciones-item">', (x) => `${x}${o.ambito || !o.objetivo && !hijas.length ? '' : `<button class="ico" data-a="datosObjetivo" data-id="${o.id}" title="Tipo, fecha límite y qué pasa si se atrasa" aria-label="Tipo y fecha límite">${ICONO.bandera}</button>`}`)}
         ${o.padreId && !revelado
           ? `<button class="fijar ${o.fijado ? 'on' : ''}" data-a="fijar" data-id="${o.id}" title="${o.fijado ? 'Quitar de la columna Objetivos' : 'Mostrar también en la columna Objetivos'}" aria-pressed="${!!o.fijado}">${ICONO.pin}</button>`
           : ''}
@@ -3274,7 +3410,7 @@ document.addEventListener('click', (e) => { if (e.target.matches('.otro-dia inpu
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('selector-desde')) { e.stopPropagation(); cerrarSelectorDesde(); } }, true);
 document.addEventListener('pointerdown', (e) => {
   const sel = document.getElementById('selector-desde');
-  if (sel && e.target.isConnected && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"], [data-a="reglaRutina"], [data-a="menuRutina"], [data-a="horaRutinaTodos"], [data-a="menuLimite"], [data-a="agregarPaso"], [data-a="clasificar"], [data-a="reprogramar"], [data-a="menuFila"], .crono')) cerrarSelectorDesde();
+  if (sel && e.target.isConnected && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"], [data-a="reglaRutina"], [data-a="menuRutina"], [data-a="horaRutinaTodos"], [data-a="menuLimite"], [data-a="agregarPaso"], [data-a="datosObjetivo"], [data-a="pasoFoco"], [data-a="clasificar"], [data-a="reprogramar"], [data-a="menuFila"], .crono')) cerrarSelectorDesde();
 }, true);
 
 // ---------- Selector de vencimiento: solo un calendario ----------
@@ -3767,6 +3903,7 @@ function vistaInicio() {
           <button type="button" class="chip-tipo ${state.tipoNuevo === 'objetivo' ? 'on' : ''}" data-a="tipoNuevo" data-v="objetivo">${ICONO.objetivo} Objetivo</button>
           <button type="button" class="chip-tipo ${state.tipoNuevo === 'ambito' ? 'on' : ''}" data-a="tipoNuevo" data-v="ambito">${ICONO.ambito} Ámbito</button>
         </div>
+        ${q ? '' : vistaFoco(idx)}
         <div class="lista-objetivos lista-arrastre" data-lista="panel" data-vacio="${q ? 'Nada coincide.' : 'Todavía no hay objetivos.'}">${panel
           .map((o) => {
             const anc = state.revelado?.fijo === o.id && porId(state.revelado.ancestro);
@@ -4412,6 +4549,10 @@ const acciones = {
   diferir: ({ id }, el) => abrirSelectorDesde(id, el),
   plan: ({ id }, el) => abrirSelectorPlan(id, el),
   vence: ({ id }, el) => abrirSelectorVence(id, el),
+  datosObjetivo: ({ id }, el) => abrirDatosObjetivo(id, el),
+  pasoFoco: ({ id }, el) => abrirPasoFoco(id, el),
+  verMantenimiento: () => { state.verMantenimiento = !state.verMantenimiento; render(); },
+  minutosPaso: ({ id }, el) => editarMinutos(id, el),
   verVencen: () => { state.verVencen = !state.verVencen; render(); },
   verPasadas: () => {
     state.verPasadas = !state.verPasadas;

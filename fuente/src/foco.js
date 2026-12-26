@@ -1,0 +1,56 @@
+// Objetivos en foco: cuáles corren riesgo de atrasarse. Solo reglas, sin pantalla.
+// De cada objetivo: tipoObj 'resultado' | 'mantenimiento', hasta 'AAAA-MM-DD' (fecha límite) y atraso 0 nada grave | 1 complica | 2 es grave.
+import * as L from './logic.js';
+
+export const ATRASO = ['nada grave', 'complica', 'es grave'];
+export const NIVEL = ['En riesgo', 'Atención', 'En camino'];
+export const QUIETO = 14; // días sin completar nada
+export const MARGEN = 14, MARGEN_GRAVE = 30; // días antes de la fecha en que ya tiene que haber algo planificado
+
+const entre = (a, b) => Math.round((new Date(`${b}T12:00`) - new Date(`${a}T12:00`)) / L.DIA);
+const isoDe = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const dias = (n) => `${n} ${n === 1 ? 'día' : 'días'}`;
+
+// hasta: fecha límite · dia: para cuándo está planificado el próximo paso (o nada) · movido: el último día en que se completó algo.
+export function juicio({ hasta, atraso = 0, dia = null, hayPaso = true, movido = null }, hoy) {
+  const faltan = entre(hoy, hasta), quieto = movido ? entre(movido, hoy) : 0;
+  const plan = dia && dia >= hoy ? dia : null;
+  const nada = hayPaso ? 'no hay nada planificado' : 'no tiene ningún paso cargado';
+  const res = (nivel, porque) => ({ nivel, porque, faltan });
+  if (faltan < 0) return res(0, `La fecha pasó hace ${dias(-faltan)}`);
+  if (plan && plan > hasta) return res(0, 'El próximo paso quedó para después de la fecha');
+  if (!plan && faltan <= (atraso === 2 ? MARGEN_GRAVE : MARGEN)) return res(0, `Falta poco y ${nada}`);
+  if (!plan) return res(1, `Hay tiempo, pero ${nada}`);
+  if (quieto > QUIETO) return res(1, `Hace ${dias(quieto)} que no se completa nada`);
+  return res(2, 'Tiene el próximo paso planificado');
+}
+
+// El tipo elegido; si todavía no se eligió, se deduce: se sostiene con rutinas y no dice un resultado → mantenimiento.
+export function tipoDe(o, idx) {
+  if (o.tipoObj) return o.tipoObj;
+  return !o.resultado && (idx.hijas.get(o.id) || []).some((h) => h.estado === 'rutina') ? 'mantenimiento' : 'resultado';
+}
+
+// esObj(t): si una tarea es un objetivo · esEvento(t) · orden(lista): el orden manual.
+export function repartir(tareas, idx, hoy, { esObj, esEvento, orden }) {
+  const foco = [], sinFecha = [], mantenimiento = [];
+  for (const o of tareas) {
+    if (o.estado !== 'activa' || o.ambito || o.sistema || esEvento(o) || !esObj(o)) continue;
+    if (L.ancestros(o, idx).some((a) => a.estado !== 'activa')) continue;
+    const hijas = idx.hijas.get(o.id) || [], ds = L.descendientes(o, idx);
+    if (tipoDe(o, idx) === 'mantenimiento') { mantenimiento.push({ o, rutinas: ds.filter((d) => d.estado === 'rutina').length }); continue; }
+    if (!o.hasta) {
+      // Uno que solo junta otros objetivos, sin resultado propio, hace de carpeta: no se le pide fecha.
+      const carpeta = !o.tipoObj && !o.resultado && hijas.some((h) => h.estado === 'activa') && hijas.filter((h) => h.estado === 'activa').every(esObj);
+      if (!carpeta) sinFecha.push({ o });
+      continue;
+    }
+    const pasos = ds.filter((d) => d.estado === 'activa' && !esObj(d) && !esEvento(d));
+    const conDia = pasos.filter((d) => d.compromiso >= hoy).sort((a, b) => a.compromiso.localeCompare(b.compromiso) || (a.hora || '99').localeCompare(b.hora || '99'));
+    const paso = conDia[0] || orden(pasos)[0] || null;
+    const ultima = Math.max(o.creada || 0, ...ds.map((d) => (d.estado === 'completada' && d.completada) || 0));
+    foco.push({ o, paso, dia: conDia[0]?.compromiso || null, quedan: pasos.length, ...juicio({ hasta: o.hasta, atraso: o.atraso || 0, dia: conDia[0]?.compromiso, hayPaso: !!paso, movido: ultima ? isoDe(ultima) : null }, hoy) });
+  }
+  foco.sort((a, b) => a.nivel - b.nivel || (b.o.atraso || 0) - (a.o.atraso || 0) || a.o.hasta.localeCompare(b.o.hasta));
+  return { foco, sinFecha, mantenimiento };
+}
