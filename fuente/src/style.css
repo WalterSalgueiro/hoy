@@ -1250,8 +1250,15 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .ru-gt small { font-weight: 500; letter-spacing: 0; text-transform: none; opacity: 0.8; margin-left: 4px; }
 .ru-fila { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--borde); background: var(--panel); }
 .ru-fila.pausada { opacity: 0.55; }
-.ru-hz { width: 42px; flex-shrink: 0; font-size: 0.78rem; font-weight: 600; color: var(--acento); font-variant-numeric: tabular-nums; }
+.ru-lista { container-type: inline-size; }
+.ru-hz { width: 80px; white-space: nowrap; flex-shrink: 0; font-size: 0.78rem; font-weight: 600; color: var(--acento); font-variant-numeric: tabular-nums; }
+.ru-paso .ru-hz { width: 16px; }
 .ra-fila .ru-hz { width: 92px; }
+/* Con la columna angosta, la hora de fin va debajo de la de inicio. */
+@container (max-width: 560px) {
+  .ru-fila:not(.ru-paso) .ru-hz { width: 44px; line-height: 1.25; }
+  .ru-hz span { display: block; font-size: 0.7rem; font-weight: 500; }
+}
 .ru-hz.sin { color: var(--suave); font-weight: 500; }
 .ru-cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ru-cuerpo small { font-size: 0.72rem; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1300,10 +1307,8 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .es-fija .ru-hz { color: var(--suave); font-weight: 500; }
 .es-fija .ru-nombre { color: color-mix(in srgb, var(--texto) 60%, var(--suave)); }
 .es-fija .ico-tipo { color: var(--suave); }
-.ru-sin-pasos { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 2px 0 6px 22px; }
-.ru-sin-pasos.ra { padding-left: 34px; }
-.ru-sin-pasos button { cursor: pointer; min-height: 32px; padding: 0 12px; border-radius: 9px; border: 1px dashed var(--acento); background: color-mix(in srgb, var(--acento) 10%, var(--panel)); color: var(--acento); font: inherit; font-size: 0.8rem; font-weight: 600; }
-.ru-sin-pasos small { font-size: 0.72rem; color: var(--suave); }
+.ru-sin-pasos { flex-shrink: 0; cursor: pointer; min-height: 32px; padding: 0 12px; border-radius: 9px; border: 1px dashed var(--acento); background: color-mix(in srgb, var(--acento) 10%, var(--panel)); color: var(--acento); font: inherit; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+.ra-fila .ru-sin-pasos { grid-column: span 2; justify-self: start; }
 .menu-rutina { width: 220px; display: flex; flex-direction: column; gap: 2px; }
 .menu-rutina button { all: unset; cursor: pointer; padding: 6px 8px; border-radius: 7px; font-size: 0.86rem; }
 .menu-rutina button:hover { background: rgb(255 255 255 / 0.06); }
@@ -1351,6 +1356,8 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .selector-objetivo { width: 340px; display: flex; flex-direction: column; gap: 8px; }
 .so-buscar { background: var(--fondo, #0f1115); border: 1px solid var(--borde); border-radius: 8px; padding: 6px 9px; color: inherit; font: inherit; font-size: 0.86rem; }
 .so-lista { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; border: 1px solid var(--borde); border-radius: 10px; }
+.so-crear { cursor: pointer; padding: 8px 10px; border-radius: 8px; border: 1px dashed var(--acento); background: none; color: var(--acento); font: inherit; font-size: 0.84rem; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.so-crear[hidden], .so-lista[hidden], .so-crear ~ .so-lista:not(:has(.so-op:not([hidden]))) { display: none; }
 .so-op { all: unset; cursor: pointer; padding: 8px 10px; font-size: 0.84rem; border-bottom: 1px solid var(--borde); }
 .so-op:last-child { border-bottom: 0; }
 .so-op:hover { background: rgb(255 255 255 / 0.05); }
@@ -1389,7 +1396,6 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .ico-tipo { width: 15px; height: 15px; flex-shrink: 0; color: var(--acento); }
 .tag-grupo .ico-tipo { width: 11px; height: 11px; margin-right: 3px; vertical-align: -1px; }
 .gr-tit b .ico-tipo { margin-right: 6px; vertical-align: -2px; }
-.ru-nueva .mini-boton .ico-tipo { width: 13px; height: 13px; vertical-align: -2px; }
 .tag-grupo { font-size: 0.68rem; color: var(--acento); border: 1px solid color-mix(in srgb, var(--acento) 40%, transparent); border-radius: 5px; padding: 0 5px; margin-left: 6px; white-space: nowrap; }
 .grupo-ru { display: block; padding: 0; border-color: color-mix(in srgb, var(--acento) 45%, var(--borde)); background: color-mix(in srgb, var(--acento) 6%, var(--panel)); }
 .grupo-ru.hecho { opacity: 0.75; }
@@ -1420,8 +1426,13 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .ra-fila.ru-paso { padding-left: 34px; }
 .ru-agregar-paso { all: unset; cursor: pointer; font-size: 0.78rem; color: var(--acento); padding: 4px 0 4px 30px; }
 .ru-agregar-paso.ra { padding-left: 44px; }
-.ru-nueva { display: flex; gap: 6px; }
-.ru-nueva input { flex: 1; }
+.ru-nueva { display: flex; flex-wrap: wrap; gap: 8px; }
+.ru-crear { padding: 0 16px; border-radius: 8px; font-weight: 600; }
+.ru-tipos { flex-basis: 100%; display: flex; gap: 6px; }
+.ru-tipos button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--borde); background: none; color: var(--suave); font: inherit; font-size: 0.82rem; cursor: pointer; }
+.ru-tipos .ico-tipo { color: inherit; }
+.ru-tipos button[aria-pressed='true'] { border-color: var(--acento); color: var(--texto); background: color-mix(in srgb, var(--acento) 14%, var(--panel)); }
+.ru-nueva input { flex: 1; min-width: 0; width: auto; }
 .so-sub { color: var(--suave); font-size: 0.75rem; }
 
 /* ---------- A clasificar ---------- */

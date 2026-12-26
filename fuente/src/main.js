@@ -114,7 +114,7 @@ async function cargar() {
 async function render() {
   await cargar();
   // Conservar lo que se estaba escribiendo en los campos de ingreso.
-  const previos = ['captura', 'ingreso', 'ingreso-hoy', 'ingreso-objetivo'].map((id) => ({ id, valor: document.getElementById(id)?.value || '' }));
+  const previos = ['captura', 'ingreso', 'ingreso-hoy', 'ingreso-objetivo', 'nueva-rutina'].map((id) => ({ id, valor: document.getElementById(id)?.value || '' }));
   const enfocado = document.activeElement?.id || null;
   const focoListas = seccionListas.foco();
   const scroll = window.scrollY;
@@ -1148,21 +1148,25 @@ function datosRutinas(coincide = () => true) {
     .map((r) => ({ ...fila(r), pasos: r.esGrupo ? (r.pasos || []).map(porId).filter((p) => p && p.estado === 'rutina').map(fila) : null }))
     .sort((a, b) => (a.r.hora || '99').localeCompare(b.r.hora || '99') || a.r.titulo.localeCompare(b.r.titulo));
   const activas = todas.filter((r) => !A.enPausa(r, hoy) && !A.porEmpezar(r, hoy));
-  const sem = activas.filter((r) => !r.esGrupo).map((r) => A.semanaRutina(r, hoy, enGrupo.get(r.id))).reduce((a, x) => ({ h: a.h + x.hechas, t: a.t + x.tocaban }), { h: 0, t: 0 });
+  // Las que solo ocupan horario no se tildan: no entran en el porcentaje.
+  const sem = activas.filter((r) => !r.esGrupo && (enGrupo.has(r.id) || r.regla?.clase !== 'bloque')).map((r) => A.semanaRutina(r, hoy, enGrupo.get(r.id))).reduce((a, x) => ({ h: a.h + x.hechas, t: a.t + x.tocaban }), { h: 0, t: 0 });
   return { todas, lista, activas: activas.filter((r) => !r.esGrupo).length, pausadas: todas.filter((r) => A.enPausa(r, hoy)).length, fijos: A.minutosFijos(activas, hoy), pct: sem.t ? Math.round((sem.h / sem.t) * 100) : null };
 }
 const cuantosPasos = (g) => { const n = (g.pasos || []).filter((id) => porId(id)?.estado === 'rutina').length; return `${n} ${n === 1 ? 'paso' : 'pasos'}`; };
 // El tipo de rutina, siempre primero: un grupo, una que se tilda o una que solo ocupa horario. Los pasos no lo llevan.
-const tipoRu = (x, num) => (num ? '' : x.r.esGrupo ? `<span class="ru-tipo grupo">Grupo${x.pasos?.length ? ` · ${cuantosPasos(x.r)}` : ''}</span> · ` : x.r.regla?.clase === 'bloque' ? '<span class="ru-tipo">Solo horario</span> · ' : '<span class="ru-tipo tilde">Se tilda</span> · ');
+const tipoRu = (x, num) => (num ? '' : x.r.esGrupo ? `<span class="ru-tipo grupo">Grupo${x.pasos?.length ? ` · ${cuantosPasos(x.r)}` : ''}</span>${x.pasos?.length ? '' : ' · sin pasos no aparece en Hoy'}` : x.r.regla?.clase === 'bloque' ? '<span class="ru-tipo">Solo horario</span>' : '<span class="ru-tipo tilde">Se tilda</span>');
 const claseRu = (x, num) => `${x.pausada ? 'pausada' : ''} ${x.r.esGrupo ? 'es-grupo' : ''} ${num ? 'ru-paso' : x.r.regla?.clase === 'bloque' && !x.r.esGrupo ? 'es-fija' : ''}`;
-const agregarPasoRu = (x, clase = '') => (x.pasos.length ? `<button type="button" class="ru-agregar-paso ${clase}" data-a="agregarPaso" data-id="${x.r.id}">+ Agregar paso</button>`
-  : `<div class="ru-sin-pasos ${clase}"><button type="button" data-a="agregarPaso" data-id="${x.r.id}">+ Agregar pasos</button><small>Sin pasos no aparece en Hoy</small></div>`);
+// El grupo sin pasos lleva el botón dentro de su tarjeta (cumplimientoRu).
+const agregarPasoRu = (x, clase = '') => (x.pasos.length ? `<button type="button" class="ru-agregar-paso ${clase}" data-a="agregarPaso" data-id="${x.r.id}">+ Agregar paso</button>` : '');
+const durGrupoRu = (g) => (g.pasos || []).map(porId).filter((p) => p?.estado === 'rutina').reduce((a, p) => a + A.durPaso(p), 0);
 const reglaRu = (r) => {
   const base = A.resumenRegla(r).replace(/ · \d\d:\d\d(–\d\d:\d\d)?/, '').replace(' · solo bloque', '');
-  if (!r.esGrupo) return `${base}${A.grupoDe(datos.tareas).get(r.id) ? ` · ${A.minCorto(A.durPaso(r))}` : ''}`;
-  const dura = (r.pasos || []).map(porId).filter((p) => p?.estado === 'rutina').reduce((a, p) => a + A.durPaso(p), 0);
-  return `${base}${dura ? ` · ${A.minCorto(dura)}` : ''}`;
+  const dura = r.esGrupo ? durGrupoRu(r) : A.grupoDe(datos.tareas).get(r.id) ? A.durPaso(r) : 0;
+  return [base === 'Todos los días' ? '' : base, dura ? A.minCorto(dura) : ''].filter(Boolean).join(' · '); // los días, solo cuando no son todos
 };
+const lugarRu = (r, idx) => L.ancestros(r, idx).filter((a) => !a.sistema).pop()?.titulo || ''; // solo el último nivel; el camino entero queda al pasar el mouse
+// El renglón de datos: tipo, días, estado y lugar, sin huecos entre medio.
+const datosRu = (...partes) => partes.filter(Boolean).join(' · ');
 const semMini = (sem) => `<span class="ru-sem" title="Últimos 7 días (el último es hoy)">${sem.dias.map((d, i) => `<i class="${d}${i === 6 ? ' hoy' : ''}"></i>`).join('')}</span>`;
 const cumpl = (x) => {
   if (x.pausada) return '';
@@ -1171,8 +1175,14 @@ const cumpl = (x) => {
   return `<span class="ru-cumpl ${baja ? 'baja' : ''}" title="Cumplidas de las que tocaban en los últimos 7 días">${x.sem.hechas}/${x.sem.tocaban}</span>`;
 };
 // Las que solo ocupan horario no se tildan: no llevan cumplimiento (los lugares vacíos mantienen las columnas).
-const cumplimientoRu = (x, num) => (claseRu(x, num).includes('es-fija') ? '<span></span><span></span>' : `${semMini(x.sem)}${cumpl(x)}`);
-const horaRu = (r) => (r.hora ? `${r.hora}${r.horaFin ? `–${r.horaFin}` : ''}` : '—');
+const cumplimientoRu = (x, num) => (x.r.esGrupo && !x.pasos?.length ? `<button type="button" class="ru-sin-pasos" data-a="agregarPaso" data-id="${x.r.id}">+ Agregar pasos</button>` : claseRu(x, num).includes('es-fija') ? '<span></span><span></span>' : `${semMini(x.sem)}${cumpl(x)}`);
+// Horario completo. El de un grupo termina cuando terminan sus pasos.
+function horaRu(r) {
+  if (!r.hora) return '—';
+  const [h, m] = r.hora.split(':').map(Number), dura = r.esGrupo ? durGrupoRu(r) : 0, fin = Math.min(1439, h * 60 + m + dura);
+  const hasta = !r.esGrupo ? r.horaFin : dura ? `${String(Math.floor(fin / 60)).padStart(2, '0')}:${String(fin % 60).padStart(2, '0')}` : '';
+  return `${r.hora}${hasta ? `<span>–${hasta}</span>` : ''}`;
+}
 function gruposRutinas(lista, idx, agrupar) {
   if (agrupar === 'ambito') {
     const m = new Map();
@@ -1191,10 +1201,10 @@ const resumenRu = (d) => [`${d.activas} ${d.activas === 1 ? 'activa' : 'activas'
 
 function filaColRu(x, idx, num = null) {
   return `<div class="ru-fila ${claseRu(x, num)}" data-ru-fila="${x.r.id}">
-      <span class="ru-hz ${x.r.hora && !num ? '' : 'sin'}">${num || x.r.hora || '—'}</span>
+      <span class="ru-hz ${x.r.hora && !num ? '' : 'sin'}">${num || horaRu(x.r)}</span>
       <span class="ru-cuerpo">
         ${nombreRu(x.r, idx, `${x.r.esGrupo ? '' : ''}${x.choques.length ? `<span class="ru-choque" title="Se pisa con ${esc(x.choques.join(', '))}">⚠</span>` : ''}`)}
-        <small title="${esc(caminoRu(x.r, idx) || 'Sin ámbito')}">${tipoRu(x, num)}${esc(reglaRu(x.r))}${x.pausada ? ` · en pausa${x.r.vuelve ? `, vuelve el ${Dia.fechaDia(x.r.vuelve)}` : ''}` : x.espera ? ` · empieza ${paraDia(A.empiezaRutina(x.r))}` : ''}${caminoRu(x.r, idx) ? ` · ${esc(caminoRu(x.r, idx))}` : ''}</small>
+        <small title="${esc(`${A.resumenRegla(x.r).replace(' · solo bloque', '')} · ${caminoRu(x.r, idx) || 'Sin ámbito'}`)}">${datosRu(tipoRu(x, num), esc(reglaRu(x.r)), x.pausada ? `en pausa${x.r.vuelve ? `, vuelve el ${Dia.fechaDia(x.r.vuelve)}` : ''}` : x.espera ? `empieza ${paraDia(A.empiezaRutina(x.r))}` : '', esc(lugarRu(x.r, idx)))}</small>
       </span>
       ${x.pausada || x.espera ? '' : cumplimientoRu(x, num)}
       <button type="button" class="ico ru-menu" data-a="menuRutina" data-id="${x.r.id}" title="Opciones" aria-label="Opciones">⋯</button>
@@ -1206,14 +1216,15 @@ function columnaRutinas(idx, coincide) {
   return `<p class="ru-resumen">${resumenRu(d)}</p>
     <div class="ru-lista">${grupos.map((g) => `<div class="ru-grupo"><p class="ru-gt">${esc(g.etq)}${fijosGrupo(g) ? ` <small>${fijosGrupo(g)}</small>` : ''}</p>
       ${g.xs.map((x) => filaColRu(x, idx) + (x.pasos ? `${x.pasos.map((p, i) => filaColRu(p, idx, i + 1)).join('')}${agregarPasoRu(x)}` : '')).join('')}</div>`).join('') || '<p class="ru-vacio">Todavía no hay rutinas.</p>'}</div>
-    <form data-form="nuevaRutina" class="col-entrada ru-nueva"><input name="titulo" placeholder="+ Nueva rutina…" autocomplete="off" enterkeyhint="done" /><button type="button" class="mini-boton" data-a="nuevoGrupo" title="Crear un grupo de rutinas (por ejemplo: Comienzo del día)">${I.GRUPO} Grupo</button></form>`;
+    <form data-form="nuevaRutina" class="col-entrada ru-nueva"><input id="nueva-rutina" name="titulo" placeholder="+ Nueva rutina…" aria-label="Nombre de la rutina nueva" autocomplete="off" enterkeyhint="done" /><button type="submit" class="ru-crear">Crear</button>
+      <div class="ru-tipos" role="group" aria-label="Tipo de rutina">${[['tilde', 'Se tilda', '', 'Se marca hecha cada vez'], ['bloque', 'Solo horario', I.HORARIO, 'Reserva el horario, no se tilda'], ['grupo', 'Grupo', I.GRUPO, 'Varios pasos seguidos, que se tildan uno por uno']].map(([v, t, ico, ayuda]) => `<button type="button" data-a="tipoRutina" data-v="${v}" aria-pressed="${(state.tipoRutina || 'tilde') === v}" title="${ayuda}">${ico}${t}</button>`).join('')}</div></form>`;
 }
 
 function filaAmpRu(x, idx, amb, num = null) {
   return `<div class="ra-fila ${claseRu(x, num)}" data-ru-fila="${x.r.id}">
               <span class="ru-hz ${x.r.hora && !num ? '' : 'sin'}">${num || horaRu(x.r)}</span>
-              <span class="ra-nom">${nombreRu(x.r, idx)}${amb(x.r) && (num || state.rutinasAgrupar !== 'ambito') ? `<span class="ra-amb">${esc(amb(x.r))}</span>` : ''}${x.choques.length ? `<span class="ru-choque">⚠ choca con ${esc(x.choques.join(', '))}</span>` : ''}</span>
-              <span class="ra-regla">${tipoRu(x, num)}${esc(reglaRu(x.r))}</span>
+              <span class="ra-nom">${nombreRu(x.r, idx)}${amb(x.r) && (num || state.rutinasAgrupar !== 'ambito') ? `<span class="ra-amb" title="${esc(amb(x.r))}">${esc(lugarRu(x.r, idx))}</span>` : ''}${x.choques.length ? `<span class="ru-choque">⚠ choca con ${esc(x.choques.join(', '))}</span>` : ''}</span>
+              <span class="ra-regla" title="${esc(A.resumenRegla(x.r).replace(' · solo bloque', ''))}">${datosRu(tipoRu(x, num), esc(reglaRu(x.r)))}</span>
               ${x.pausada ? `<span class="ra-desde">${x.r.vuelve ? `en pausa, vuelve el ${Dia.fechaDia(x.r.vuelve)}` : `en pausa desde ${Dia.fechaDia(x.r.pausada)}`}</span>` : x.espera ? `<span class="ra-desde">empieza ${paraDia(A.empiezaRutina(x.r))}</span>` : cumplimientoRu(x, num)}
               <span class="ra-acc">
                 ${x.pausada ? `<button type="button" data-a="pausarRutina" data-id="${x.r.id}">▶ Reanudar</button>` : `<button type="button" data-a="reglaRutina" data-id="${x.r.id}">Regla</button><button type="button" data-a="horaRutinaTodos" data-id="${x.r.id}">Hora</button><button type="button" data-a="pausarRutina" data-id="${x.r.id}" title="Pausar">⏸</button>`}
@@ -1450,20 +1461,35 @@ function moverPaso(gid, id, d) {
   [p[i], p[j]] = [p[j], p[i]];
   cambiarPasos(gid, p, `Orden de ${g.titulo}`);
 }
-function abrirListaRutinas(ancla, { titulo, opciones, alElegir }) {
+// alCrear: además de elegir, deja escribir uno nuevo (Enter o el botón que aparece arriba).
+function abrirListaRutinas(ancla, { titulo, opciones, alElegir, alCrear = null }) {
   cerrarSelectorDesde();
   const el = document.createElement('div');
   el.id = 'selector-desde';
   el.className = 'selector-desde selector-objetivo';
   el.innerHTML = `<p class="sd-titulo">${esc(titulo)}</p>
-    ${opciones.length > 6 ? '<input class="so-buscar" placeholder="Buscar…" autocomplete="off" />' : ''}
-    <div class="so-lista">${opciones.map((o) => `<button type="button" class="so-op" data-dest="${o.id}">${esc(o.texto)}${o.sub ? `<small class="so-sub"> · ${esc(o.sub)}</small>` : ''}</button>`).join('') || '<p class="sd-ayuda chica" style="padding:8px">No hay opciones.</p>'}</div>`;
+    ${alCrear ? '<input class="so-buscar" placeholder="Escribí un paso nuevo…" aria-label="Nombre del paso" autocomplete="off" enterkeyhint="done" /><button type="button" class="so-crear" hidden></button>' : opciones.length > 6 ? '<input class="so-buscar" placeholder="Buscar…" autocomplete="off" />' : ''}
+    ${alCrear && opciones.length ? '<p class="sd-ayuda chica">O elegí una rutina que ya tenés</p>' : ''}
+    <div class="so-lista"${alCrear && !opciones.length ? ' hidden' : ''}>${opciones.map((o) => `<button type="button" class="so-op" data-dest="${o.id}">${esc(o.texto)}${o.sub ? `<small class="so-sub"> · ${esc(o.sub)}</small>` : ''}</button>`).join('') || '<p class="sd-ayuda chica" style="padding:8px">No hay opciones.</p>'}</div>`;
   document.body.appendChild(el);
   const r = ancla.getBoundingClientRect();
   el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`;
   el.style.top = `${r.bottom + el.offsetHeight + 8 > innerHeight ? Math.max(8, r.top - el.offsetHeight - 6) : r.bottom + 6}px`;
   const buscar = el.querySelector('.so-buscar');
   if (buscar) { buscar.focus(); buscar.addEventListener('input', () => { const q = buscar.value.trim().toLowerCase(); el.querySelectorAll('.so-op').forEach((b) => { b.hidden = !!q && !b.textContent.toLowerCase().includes(q); }); }); }
+  if (alCrear) {
+    const boton = el.querySelector('.so-crear'), escrito = () => buscar.value.replace(/\s+/g, ' ').trim();
+    const crear = () => {
+      const t = escrito();
+      if (!t) return;
+      const igual = opciones.find((o) => o.texto.toLowerCase() === t.toLowerCase()); // si ya existe con ese nombre, se usa esa
+      cerrarSelectorDesde();
+      igual ? alElegir(igual.id) : alCrear(t);
+    };
+    buscar.addEventListener('input', () => { boton.hidden = !escrito(); boton.textContent = `+ Agregar "${escrito()}"`; });
+    buscar.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); crear(); } });
+    boton.addEventListener('click', crear);
+  }
   el.addEventListener('click', (e) => { const b = e.target.closest('[data-dest]'); if (!b) return; cerrarSelectorDesde(); alElegir(b.dataset.dest); });
 }
 function abrirAgregarPaso(gid, ancla) {
@@ -1473,7 +1499,19 @@ function abrirAgregarPaso(gid, ancla) {
   const ops = datos.tareas.filter((r) => r.estado === 'rutina' && !r.esGrupo && !(g.pasos || []).includes(r.id))
     .map((r) => ({ id: r.id, texto: r.titulo, sub: [caminoRu(r, idx), enGrupo.get(r.id) ? `en ${enGrupo.get(r.id).titulo}` : ''].filter(Boolean).join(' · ') }))
     .sort((a, b) => a.texto.localeCompare(b.texto, 'es'));
-  abrirListaRutinas(ancla, { titulo: `Agregar paso a ${g.titulo}`, opciones: ops, alElegir: (id) => cambiarPasos(gid, [...(g.pasos || []), id], `"${porId(id)?.titulo}" ahora es un paso de ${g.titulo}`) });
+  abrirListaRutinas(ancla, { titulo: `Agregar paso a ${g.titulo}`, opciones: ops, alCrear: (nombre) => crearPaso(gid, nombre), alElegir: (id) => cambiarPasos(gid, [...(g.pasos || []), id], `"${porId(id)?.titulo}" ahora es un paso de ${g.titulo}`) });
+}
+// Un paso nuevo, escrito ahí mismo. La lista vuelve a abrirse para seguir con el próximo.
+async function crearPaso(gid, nombre) {
+  await registrar(`paso nuevo "${nombre}"`);
+  const p = await db.crearHija(db.SUELTAS, nombre);
+  await db.guardarTarea(p.id, { estado: 'rutina', regla: { frecuencia: 'diaria', clase: 'tilde', desde: L.hoyISO() }, duracion: 10 });
+  await db.guardarTarea(gid, { pasos: [...(porId(gid)?.pasos || []), p.id] });
+  await render(); programarSubida();
+  const donde = state.rutinasAmp ? '.panorama ' : '';
+  const ancla = document.querySelector(`${donde}[data-a="agregarPaso"][data-id="${gid}"]`) || document.querySelector(`${donde}[data-ru-fila="${gid}"]`);
+  if (ancla) abrirAgregarPaso(gid, ancla);
+  avisoDeshacer(`Paso agregado: ${nombre}`);
 }
 function abrirAgregarAGrupo(rid, ancla) {
   const r = porId(rid);
@@ -1481,16 +1519,29 @@ function abrirAgregarAGrupo(rid, ancla) {
   abrirListaRutinas(ancla, { titulo: `Agregar "${r.titulo}" a…`, opciones: ops, alElegir: (gid) => cambiarPasos(gid, [...(porId(gid).pasos || []), rid], `"${r.titulo}" ahora es un paso de ${porId(gid).titulo}`) });
 }
 
-async function crearRutinaEn(titulo, destino, form) {
+async function crearRutinaEn(titulo, destino, clase) {
   try { localStorage.setItem('rutinaDestino', destino); } catch { /* */ }
-  form.titulo.value = '';
+  vaciarNuevaRutina();
   await registrar(`nueva rutina "${titulo.trim()}"`);
   const h = await db.crearHija(destino, titulo);
-  await db.guardarTarea(h.id, { estado: 'rutina', regla: { frecuencia: 'diaria', clase: 'tilde', desde: L.hoyISO() } });
+  await db.guardarTarea(h.id, { estado: 'rutina', regla: { frecuencia: 'diaria', clase, desde: L.hoyISO() } });
   await render();
   const btn = document.querySelector(`[data-ru-fila="${h.id}"] [data-a="menuRutina"]`) || document.querySelector(`[data-ru-fila="${h.id}"]`);
-  if (btn) abrirReglaRutina(h.id, btn);
-  avisoDeshacer('Rutina creada: elegí cada cuánto se repite');
+  // La que solo ocupa horario necesita uno: se pide primero.
+  if (btn && clase === 'bloque') abrirHorario(`r:${h.id}:${L.hoyISO()}`, btn, { alcance: 'todos' });
+  else if (btn) abrirReglaRutina(h.id, btn);
+  avisoDeshacer(clase === 'bloque' ? 'Rutina creada: ponele el horario' : 'Rutina creada: elegí cada cuánto se repite');
+}
+function vaciarNuevaRutina() { const c = document.getElementById('nueva-rutina'); if (c) c.value = ''; state.tipoRutina = 'tilde'; }
+async function crearGrupo(titulo) {
+  vaciarNuevaRutina();
+  await registrar(`nuevo grupo "${titulo}"`);
+  const g = await db.crearHija(db.SUELTAS, titulo);
+  await db.guardarTarea(g.id, { estado: 'rutina', esGrupo: true, pasos: [], regla: { frecuencia: 'diaria', clase: 'tilde', desde: L.hoyISO() } });
+  await render();
+  const ancla = document.querySelector(`[data-ru-fila="${g.id}"] [data-a="agregarPaso"]`);
+  if (ancla) abrirAgregarPaso(g.id, ancla);
+  avisoDeshacer('Grupo creado: agregale pasos');
 }
 async function moverRutina(id, destino) {
   const r = porId(id);
@@ -3223,7 +3274,7 @@ document.addEventListener('click', (e) => { if (e.target.matches('.otro-dia inpu
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('selector-desde')) { e.stopPropagation(); cerrarSelectorDesde(); } }, true);
 document.addEventListener('pointerdown', (e) => {
   const sel = document.getElementById('selector-desde');
-  if (sel && e.target.isConnected && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"], [data-a="reglaRutina"], [data-a="menuRutina"], [data-a="horaRutinaTodos"], [data-a="menuLimite"], [data-a="agregarPaso"], [data-a="nuevoGrupo"], [data-a="clasificar"], [data-a="reprogramar"], [data-a="menuFila"], .crono')) cerrarSelectorDesde();
+  if (sel && e.target.isConnected && !sel.contains(e.target) && !e.target.closest('[data-a="diferir"], [data-a="plan"], [data-a="compromiso"], [data-a="vence"], [data-a="reglaRutina"], [data-a="menuRutina"], [data-a="horaRutinaTodos"], [data-a="menuLimite"], [data-a="agregarPaso"], [data-a="clasificar"], [data-a="reprogramar"], [data-a="menuFila"], .crono')) cerrarSelectorDesde();
 }, true);
 
 // ---------- Selector de vencimiento: solo un calendario ----------
@@ -4484,17 +4535,11 @@ const acciones = {
     if (crono && o.pasos.some((p) => p.id === crono.tareaId)) return pausarCrono();
     if (o.actual) tocarPlay(o.actual.id);
   },
-  nuevoGrupo: async (_, el) => {
-    const form = el.closest('form');
-    const titulo = form.titulo.value.trim() || 'Comienzo del día';
-    form.titulo.value = '';
-    await registrar(`nuevo grupo "${titulo}"`);
-    const g = await db.crearHija(db.SUELTAS, titulo);
-    await db.guardarTarea(g.id, { estado: 'rutina', esGrupo: true, pasos: [], regla: { frecuencia: 'diaria', clase: 'tilde', desde: L.hoyISO() } });
-    await render();
-    const fila = document.querySelector(`[data-ru-fila="${g.id}"] [data-a="menuRutina"]`) || el;
-    abrirAgregarPaso(g.id, fila);
-    avisoDeshacer('Grupo creado: agregale pasos');
+  // Sin redibujar, para no perder lo escrito.
+  tipoRutina: ({ v }, el) => {
+    state.tipoRutina = v;
+    el.parentElement.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b === el));
+    document.getElementById('nueva-rutina').focus();
   },
   verProposito: ({ id }) => { state.propositoAbierto = state.propositoAbierto || new Set(); state.propositoAbierto.has(id) ? state.propositoAbierto.delete(id) : state.propositoAbierto.add(id); render(); },
   agregarAqui: async ({ clave, ruta }) => {
@@ -4775,11 +4820,13 @@ const formularios = {
     avisoDeshacer((dia === diaVista() ? `${nombre} agregada` : `${nombre} para ${paraDia(dia)} (se ve en ese día)`) + (inicio ? choqueDe(t.id, dia) : ''));
   },
   nuevaRutina: async ({ titulo }, form) => {
-    if (!titulo.trim()) return;
+    const tipo = state.tipoRutina || 'tilde';
+    if (!titulo.trim()) { form.titulo.focus(); return aviso(tipo === 'grupo' ? 'Falta el nombre del grupo' : 'Falta el nombre de la rutina'); }
+    if (tipo === 'grupo') return crearGrupo(titulo.trim());
     let ultimo = null;
     try { ultimo = localStorage.getItem('rutinaDestino'); } catch { /* */ }
     if (ultimo && !porId(ultimo)) ultimo = null;
-    abrirSelectorObjetivo(form.titulo, { actual: ultimo || db.SUELTAS, titulo: `¿Dónde guardo "${titulo.trim()}"?`, alElegir: (d) => crearRutinaEn(titulo, d, form) });
+    abrirSelectorObjetivo(form.titulo, { actual: ultimo || db.SUELTAS, titulo: `¿Dónde guardo "${titulo.trim()}"?`, alElegir: (d) => crearRutinaEn(titulo, d, tipo) });
   },
   agregarAObjetivo: async ({ titulo, destino }, form) => {
     if (!titulo.trim()) return;
