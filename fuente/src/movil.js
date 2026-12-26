@@ -14,6 +14,7 @@ import * as C from './crono.js';
 import * as D from './destino.js';
 import * as Dia from './dias.js';
 import * as P from './papelera.js';
+import * as I from './iconos.js';
 import { normHora } from './horas.js';
 import { manejarAtras } from './atras.js';
 import { crearRutinas } from './rutinas.js';
@@ -378,7 +379,7 @@ function render() {
       const dif = real ? real - o.durTotal : 0;
       return `<li class="tarea hecha con-hora grupo-ru" data-id="${o.id}">
           ${colHecha(hecha)}
-          <div class="texto"><span class="titulo">☀ ${esc(o.titulo)}</span><span class="camino tiempo-linea">${o.hechos} de ${o.total}${real ? ` · ⏱ ${A.minCorto(real)} · plan ${A.minCorto(o.durTotal)}${dif ? ` <b class="dif ${dif > 0 ? 'mas' : 'menos'}">${dif > 0 ? '+' : '−'}${A.minCorto(Math.abs(dif))}</b>` : ''}` : ''}</span><span class="gr-barra">${barra}</span></div>
+          <div class="texto"><span class="titulo">${I.GRUPO}${esc(o.titulo)}</span><span class="camino tiempo-linea">${o.hechos} de ${o.total}${real ? ` · ⏱ ${A.minCorto(real)} · plan ${A.minCorto(o.durTotal)}${dif ? ` <b class="dif ${dif > 0 ? 'mas' : 'menos'}">${dif > 0 ? '+' : '−'}${A.minCorto(Math.abs(dif))}</b>` : ''}` : ''}</span><span class="gr-barra">${barra}</span></div>
         </li>`;
     }
     const crono = o.actual && esHoy ? `<button class="timer ${enCrono ? 'on' : ''}" data-a="timerGrupo" data-id="${o.rutinaId}" aria-label="${enCrono ? 'Pausar' : 'Cronometrar el paso actual'}"><span class="icono">${enCrono ? '❚❚' : '▶'}</span></button>` : '';
@@ -390,7 +391,7 @@ function render() {
             ${bloqueHora(o)}
             ${o.actual ? `<button class="caja ru" data-a="tildarRutina" data-id="${o.actual.id}" data-dia="${o.fecha}" aria-label="Hecho: ${esc(o.actual.titulo)}">${ICONO_REPITE}</button>` : ''}
             <button type="button" class="gr-tit" data-a="plegarGrupo" data-id="${o.id}" aria-expanded="${abierto}">
-              <span class="titulo">${esc(o.titulo)}</span>
+              <span class="titulo">${I.GRUPO}${esc(o.titulo)}</span>
               <span class="camino">${o.hechos}/${o.total}${o.actual ? ` · ${esc(o.actual.titulo)}` : ''}</span>
             </button>
             ${marcaChoque(o.id)}${crono}
@@ -406,7 +407,7 @@ function render() {
         <div class="gr-cab">
           ${bloqueHora(o)}
           <button type="button" class="gr-tit" data-a="plegarGrupo" data-id="${o.id}" aria-expanded="${abierto}">
-            <span class="titulo">☀ ${esc(o.titulo)}</span>
+            <span class="titulo">${I.GRUPO}${esc(o.titulo)}</span>
             <span class="camino">${o.hechos} de ${o.total}${o.actual ? ` · paso ${idxActual + 1}: ${esc(o.actual.titulo)}` : ''}</span>
             <span class="gr-barra">${barra}</span>
           </button>
@@ -567,7 +568,7 @@ function pintarBarra() {
   const rutina = t.estado === 'rutina';
   const grupo = rutina && A.ocurrencias(datos.tareas, hoyISO()).find((o) => o.grupo && o.pasos.some((p) => p.id === t.id));
   const tocan = grupo ? grupo.pasos.filter((p) => p.toca) : [];
-  const donde = grupo ? `☀ ${grupo.titulo} · paso ${tocan.findIndex((p) => p.id === t.id) + 1} de ${tocan.length}` : caminoDe(t);
+  const donde = grupo ? `${grupo.titulo} · paso ${tocan.findIndex((p) => p.id === t.id) + 1} de ${tocan.length}` : caminoDe(t);
   const deHoy = !rutina && t.hora && t.compromiso === hoyISO();
   const chips = [
     deHoy ? `<button type="button" data-a="enCurso" data-id="${t.id}">🕑 ${t.hora}${t.horaFin ? `–${t.horaFin}` : ''} ▾</button>` : '',
@@ -1575,7 +1576,7 @@ const acciones = {
     if (!desmarcar && timer?.tareaId === id && dia === hoyISO()) {
       const o = A.ocurrencias(datos.tareas, dia).find((x) => x.grupo && x.pasos.some((p) => p.id === id));
       if (o?.actual) { iniciarTimer(o.actual.id); avisoMovil(`Sigue: ${o.actual.titulo}`, () => {}, 'OK'); return; }
-      if (o) { detenerTimer(); avisoMovil(`☀ ${o.titulo}: listo`, () => {}, 'OK'); }
+      if (o) { detenerTimer(); avisoMovil(`${o.titulo}: listo`, () => {}, 'OK'); }
     }
     guardarLocal();
     render();

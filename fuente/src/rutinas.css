@@ -13,6 +13,26 @@
 .rut-txt b { font-weight: 600; overflow-wrap: anywhere; }
 .rut-txt small { font-size: 0.82rem; color: var(--suave); }
 .rut-caja.pausada .rut-txt b { color: var(--suave); }
+/* Los tres tipos: se tilda (tarjeta), solo ocupa horario (renglón sin tarjeta) y grupo (tarjetas apiladas) */
+.rut-nom { display: flex; align-items: flex-start; gap: 7px; min-width: 0; }
+.rut-nom b { min-width: 0; }
+.rut-nom .ico-tipo { margin-top: 0.18em; }
+.ico-tipo { width: 17px; height: 17px; flex-shrink: 0; color: var(--acento); }
+.rut-tipo { font-weight: 600; }
+.rut-tipo.tilde { color: var(--verde); }
+.rut-tipo.grupo { color: var(--acento); }
+.rut-caja.grupo { border-color: color-mix(in srgb, var(--acento) 45%, var(--borde)); margin-bottom: 9px; box-shadow: 0 9px 0 -5px var(--panel), 0 9px 0 -4px color-mix(in srgb, var(--acento) 35%, var(--borde)), 0 17px 0 -10px var(--panel), 0 17px 0 -9px var(--borde); }
+.rut-caja.fija { background: none; border-color: transparent; }
+.rut-caja.fija .rut-fila { padding-top: 6px; padding-bottom: 6px; min-height: 48px; }
+.rut-caja.fija .rut-nom::after { content: ''; align-self: center; flex: 1; min-width: 8px; border-top: 1px solid var(--borde); }
+.rut-caja.fija .rut-nom b { font-weight: 400; color: color-mix(in srgb, var(--texto) 60%, var(--suave)); }
+.rut-caja.fija .ico-tipo { color: var(--suave); }
+.rut-caja.fija .rut-tipo { font-weight: 500; }
+.rut-vacio { display: flex; flex-direction: column; gap: 6px; padding: 0 14px 12px 68px; }
+.rut-vacio button { min-height: 44px; border-radius: 10px; border: 1px dashed var(--acento); background: color-mix(in srgb, var(--acento) 10%, var(--panel)); color: var(--acento); font: inherit; font-size: 0.9rem; font-weight: 600; }
+.rut-vacio small { font-size: 0.82rem; color: var(--suave); }
+.rut-carga { padding: 0 14px 12px; }
+.rut-pasos + .rut-carga { padding-top: 2px; }
 .rut-flecha { width: 50px; border: none; background: none; color: var(--suave); display: flex; align-items: center; justify-content: center; }
 .rut-flecha svg { transition: transform 0.15s; }
 .rut-flecha[aria-expanded='true'] svg { transform: rotate(180deg); }

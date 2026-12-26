@@ -1290,6 +1290,20 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .ra-acc button { font-size: 0.74rem; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--borde); background: var(--panel); color: inherit; cursor: pointer; }
 .ra-ley { display: flex; gap: 14px; font-size: 0.74rem; color: var(--suave); margin: 14px 4px 4px; }
 .ra-ley span { display: inline-flex; align-items: center; gap: 5px; }
+.ru-tipo { font-weight: 500; }
+.ru-tipo.tilde { font-weight: 600; color: var(--verde); }
+.ru-tipo.grupo { font-weight: 600; color: var(--acento); }
+/* Un grupo se ve como tarjetas apiladas; la que solo ocupa horario, como un renglón sin tarjeta. */
+.ru-fila.es-grupo, .ra-fila.es-grupo { margin-bottom: 9px; box-shadow: 0 9px 0 -5px var(--panel), 0 9px 0 -4px color-mix(in srgb, var(--acento) 35%, var(--borde)), 0 17px 0 -10px var(--panel), 0 17px 0 -9px var(--borde); }
+.ra-fila.es-grupo { border: 1px solid color-mix(in srgb, var(--acento) 45%, var(--borde)); }
+.ru-fila.es-fija, .ra-fila.es-fija { background: none; border-color: transparent; }
+.es-fija .ru-hz { color: var(--suave); font-weight: 500; }
+.es-fija .ru-nombre { color: color-mix(in srgb, var(--texto) 60%, var(--suave)); }
+.es-fija .ico-tipo { color: var(--suave); }
+.ru-sin-pasos { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 2px 0 6px 22px; }
+.ru-sin-pasos.ra { padding-left: 34px; }
+.ru-sin-pasos button { cursor: pointer; min-height: 32px; padding: 0 12px; border-radius: 9px; border: 1px dashed var(--acento); background: color-mix(in srgb, var(--acento) 10%, var(--panel)); color: var(--acento); font: inherit; font-size: 0.8rem; font-weight: 600; }
+.ru-sin-pasos small { font-size: 0.72rem; color: var(--suave); }
 .menu-rutina { width: 220px; display: flex; flex-direction: column; gap: 2px; }
 .menu-rutina button { all: unset; cursor: pointer; padding: 6px 8px; border-radius: 7px; font-size: 0.86rem; }
 .menu-rutina button:hover { background: rgb(255 255 255 / 0.06); }
@@ -1298,7 +1312,7 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .rutinas-amp .pan-grupo { display: block; }
 .ra-nom .ru-nombre { flex: 0 1 auto; }
 .ra-nom .ru-choque { white-space: nowrap; }
-.ra-fila { grid-template-columns: 96px minmax(220px, 1fr) 200px 120px 40px 220px; }
+.ra-fila { grid-template-columns: 96px minmax(200px, 1fr) 260px 120px 40px 220px; }
 .ra-nom { overflow: hidden; }
 
 /* ---------- Cronómetro en las filas de Hoy ---------- */
@@ -1372,7 +1386,11 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .ru-renombrar { flex: 1; min-width: 0; background: var(--fondo, #0f1115); border: 1px solid var(--acento); border-radius: 6px; color: inherit; font: inherit; font-size: 0.88rem; padding: 2px 6px; }
 
 /* ---------- Grupos de rutinas ---------- */
-.tag-grupo { font-size: 0.68rem; color: #f5c451; border: 1px solid color-mix(in srgb, #f5c451 40%, transparent); border-radius: 5px; padding: 0 5px; margin-left: 6px; white-space: nowrap; }
+.ico-tipo { width: 15px; height: 15px; flex-shrink: 0; color: var(--acento); }
+.tag-grupo .ico-tipo { width: 11px; height: 11px; margin-right: 3px; vertical-align: -1px; }
+.gr-tit b .ico-tipo { margin-right: 6px; vertical-align: -2px; }
+.ru-nueva .mini-boton .ico-tipo { width: 13px; height: 13px; vertical-align: -2px; }
+.tag-grupo { font-size: 0.68rem; color: var(--acento); border: 1px solid color-mix(in srgb, var(--acento) 40%, transparent); border-radius: 5px; padding: 0 5px; margin-left: 6px; white-space: nowrap; }
 .grupo-ru { display: block; padding: 0; border-color: color-mix(in srgb, var(--acento) 45%, var(--borde)); background: color-mix(in srgb, var(--acento) 6%, var(--panel)); }
 .grupo-ru.hecho { opacity: 0.75; }
 .gr-cab { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; }

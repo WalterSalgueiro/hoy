@@ -496,6 +496,9 @@ button.cuenta.demas { color: var(--ambar) !important; border-color: var(--ambar)
 .grupo-ru .gr-cab { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
 .grupo-ru .gr-tit { all: unset; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .grupo-ru .gr-tit .titulo { font-weight: 600; }
+.grupo-ru .titulo .ico-tipo { width: 16px; height: 16px; margin-right: 6px; vertical-align: -2px; }
+/* La pila de tarjetas, como en la pestaña Rutinas (en la vista simple alcanza con el ícono). */
+.lista > .tarea.grupo-ru:not(.hecha):not(.simple) { margin-bottom: 8px; box-shadow: 0 9px 0 -5px var(--panel), 0 9px 0 -4px color-mix(in srgb, var(--acento) 35%, var(--borde)), 0 17px 0 -10px var(--panel), 0 17px 0 -9px var(--borde); }
 .gr-barra { display: flex; gap: 3px; margin-top: 4px; }
 .gr-barra i { flex: 1; height: 4px; border-radius: 2px; background: var(--borde); }
 .gr-barra i.ok { background: #22c55e; }

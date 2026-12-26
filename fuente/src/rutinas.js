@@ -6,6 +6,7 @@
 import * as A from './agenda.js';
 import * as P from './papelera.js';
 import { fechaDia as corta } from './dias.js';
+import * as I from './iconos.js';
 import './rutinas.css';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -37,6 +38,7 @@ export function crearRutinas(app) {
   let abierta = null; // la rutina que se está viendo, o null: la lista
   let bajado = 0; // dónde había quedado la lista
   let borradorPaso = '';
+  let sumando = null; // el grupo al que se le cargan pasos desde la lista
   const desplegados = new Set();
 
   const pasosDe = (g) => A.pasosDe(g, app.datos().tareas);
@@ -78,14 +80,21 @@ export function crearRutinas(app) {
     const pausa = A.enPausa(r, app.hoy()), espera = !pausa && A.porEmpezar(r, app.hoy()), pasos = r.esGrupo ? pasosDe(r) : [], abierto = desplegados.has(r.id);
     const hd = A.horaRutina(r, app.hoy());
     const dura = r.esGrupo ? durGrupo(r) : hd.hora && hd.horaFin ? aMin(hd.horaFin) - aMin(hd.hora) : 0;
-    const detalle = pausa ? (r.vuelve ? `Vuelve el ${corta(r.vuelve)}` : 'Hasta que la reanudes')
-      : [espera ? `Empieza el ${corta(A.empiezaRutina(r))}` : '', reglaTexto(r.regla || {}), dura > 0 ? min(dura) : '', esTilde(r) ? '' : 'ocupa horario', r.esGrupo && !pasos.length ? 'sin pasos' : '', hd.cambiada ? 'solo hoy a esta hora' : ''].filter(Boolean).join(' · ');
-    return `<div class="rut-caja ${pausa ? 'pausada' : ''}">
+    const fija = !esTilde(r), vacio = r.esGrupo && !pasos.length, cargando = sumando === r.id && !pausa;
+    const tipo = r.esGrupo ? `<span class="rut-tipo grupo">Grupo${vacio ? '' : ` · ${pasos.length} ${pasos.length === 1 ? 'paso' : 'pasos'}`}</span>` : fija ? '<span class="rut-tipo">Solo horario</span>' : '<span class="rut-tipo tilde">Se tilda</span>';
+    const cuando = pausa ? (r.vuelve ? `Vuelve el ${corta(r.vuelve)}` : 'Hasta que la reanudes')
+      : [espera ? `Empieza el ${corta(A.empiezaRutina(r))}` : '', reglaTexto(r.regla || {}), hd.cambiada ? 'solo hoy a esta hora' : ''].filter(Boolean).join(' · ');
+    // Las que solo ocupan horario van en un renglón; las otras llevan los días aparte.
+    const largo = dura > 0 && !pausa ? ` · ${min(dura).replace(/ /g, '\u00a0')}` : '';
+    const detalle = fija || vacio ? `<small>${tipo} · ${esc(cuando)}${largo}</small>` : `<small>${tipo}${largo}</small><small>${esc(cuando)}</small>`;
+    return `<div class="rut-caja ${pausa ? 'pausada' : ''} ${fija ? 'fija' : ''} ${r.esGrupo ? 'grupo' : ''}">
         <div class="rut-cab">
-          <button type="button" class="rut-fila" data-a="rutAbrir" data-id="${r.id}"><span class="rut-hora">${hd.hora || '–'}</span><span class="rut-txt"><b>${esc(r.titulo)}</b><small>${esc(detalle)}</small>${esTilde(r) && !pausa && !espera && !(r.esGrupo && !pasos.length) ? puntos(semanaDe(r)) : ''}</span></button>
+          <button type="button" class="rut-fila" data-a="rutAbrir" data-id="${r.id}"><span class="rut-hora">${hd.hora || '–'}</span><span class="rut-txt"><span class="rut-nom">${r.esGrupo ? I.GRUPO : fija ? I.HORARIO : ''}<b>${esc(r.titulo)}</b></span>${detalle}${esTilde(r) && !pausa && !espera && !(r.esGrupo && !pasos.length) ? puntos(semanaDe(r)) : ''}</span></button>
           ${pasos.length && !pausa ? `<button type="button" class="rut-flecha" data-a="rutDesplegar" data-id="${r.id}" aria-expanded="${abierto}" aria-label="Ver los pasos"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l5 5 5-5"/></svg></button>` : ''}
         </div>
         ${abierto && pasos.length && !pausa ? `<ul class="rut-pasos">${pasos.map((p) => `<li><span>${esc(p.titulo)} <small>${min(A.durPaso(p))}</small></span>${puntos(A.semanaRutina(p, app.hoy(), r))}</li>`).join('')}</ul>` : ''}
+        ${cargando ? `<form class="rut-form rut-carga" data-form="paso"><input class="hoja-input rut-paso-input" name="paso" placeholder="Nombre del paso" autocomplete="off" enterkeyhint="done" aria-label="Nombre del paso" /><button type="submit" class="rut-b fuerte">Agregar</button><button type="button" class="rut-b" data-a="rutListo">Listo</button></form>`
+          : vacio && !pausa ? `<div class="rut-vacio"><button type="button" data-a="rutCargar" data-id="${r.id}">+ Agregar pasos</button><small>Sin pasos no aparece en Hoy</small></div>` : ''}
       </div>`;
   }
   function lista() {
@@ -295,12 +304,15 @@ export function crearRutinas(app) {
   }
 
   // ---------- Acciones ----------
-  function abrir(id) { bajado = scrollY; abierta = id; borradorPaso = ''; app.render(); scrollTo(0, 0); }
+  function abrir(id) { bajado = scrollY; abierta = id; sumando = null; borradorPaso = ''; app.render(); scrollTo(0, 0); }
   function volver() { abierta = null; borradorPaso = ''; app.render(); scrollTo(0, bajado); }
   const acciones = {
     rutAbrir: ({ id }) => abrir(id),
     rutVolver: volver,
     rutDesplegar: ({ id }) => { desplegados.has(id) ? desplegados.delete(id) : desplegados.add(id); app.render(); },
+    rutCargar: ({ id }) => { sumando = id; borradorPaso = ''; app.render(); document.querySelector('.rut-paso-input')?.focus({ preventScroll: true }); },
+    // Si quedó un nombre escrito, también se agrega.
+    rutListo: () => { document.activeElement?.blur?.(); agregarPaso(); sumando = null; borradorPaso = ''; app.render(); },
     rutNueva: () => hojaEditar(),
     rutEditar: ({ id }) => hojaEditar(id),
     rutPausar: ({ id }) => {
@@ -334,9 +346,10 @@ export function crearRutinas(app) {
     },
   };
   function agregarPaso() {
-    const g = actual(), titulo = borradorPaso.replace(/\s+/g, ' ').trim();
+    const g = actual() || (sumando && app.tarea(sumando)), titulo = borradorPaso.replace(/\s+/g, ' ').trim();
     if (!g || !titulo) return;
     borradorPaso = '';
+    if (!actual()) desplegados.add(g.id);
     const x = crear(titulo, { regla: { frecuencia: 'diaria', clase: 'tilde', desde: app.hoy() }, duracion: 10 });
     guardar([[g.id, { pasos: [...(g.pasos || []), x.id] }]], `Paso agregado: ${titulo}`, [x]);
   }
@@ -346,7 +359,7 @@ export function crearRutinas(app) {
     html: () => { const r = actual(); if (!r) abierta = null; return r ? detalle(r) : lista(); },
     viendo: () => !!actual(),
     volver,
-    salir: () => { abierta = null; borradorPaso = ''; },
+    salir: () => { abierta = null; sumando = null; borradorPaso = ''; },
     escribir: (texto) => { borradorPaso = texto; },
     agregarPaso,
     borrador: () => borradorPaso,
