@@ -11,18 +11,18 @@ const entre = (a, b) => Math.round((new Date(`${b}T12:00`) - new Date(`${a}T12:0
 const isoDe = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const dias = (n) => `${n} ${n === 1 ? 'día' : 'días'}`;
 
-// hasta: fecha límite · dia: para cuándo está planificado el próximo paso (o nada) · movido: el último día en que se completó algo.
+// hasta: fecha límite · dia: para cuándo está planificado lo próximo (o nada) · movido: el último día en que se completó algo.
 export function juicio({ hasta, atraso = 0, dia = null, hayPaso = true, movido = null }, hoy) {
   const faltan = entre(hoy, hasta), quieto = movido ? entre(movido, hoy) : 0;
   const plan = dia && dia >= hoy ? dia : null;
-  const nada = hayPaso ? 'no hay nada planificado' : 'no tiene ningún paso cargado';
+  const nada = hayPaso ? 'no hay nada planificado' : 'no tiene ninguna tarea cargada';
   const res = (nivel, porque) => ({ nivel, porque, faltan });
   if (faltan < 0) return res(0, `La fecha pasó hace ${dias(-faltan)}`);
-  if (plan && plan > hasta) return res(0, 'El próximo paso quedó para después de la fecha');
+  if (plan && plan > hasta) return res(0, 'Lo próximo quedó para después de la fecha');
   if (!plan && faltan <= (atraso === 2 ? MARGEN_GRAVE : MARGEN)) return res(0, `Falta poco y ${nada}`);
   if (!plan) return res(1, `Hay tiempo, pero ${nada}`);
   if (quieto > QUIETO) return res(1, `Hace ${dias(quieto)} que no se completa nada`);
-  return res(2, 'Tiene el próximo paso planificado');
+  return res(2, 'Lo próximo ya tiene día');
 }
 
 // El tipo elegido; si todavía no se eligió, se deduce: se sostiene con rutinas y no dice un resultado → mantenimiento.
@@ -31,8 +31,8 @@ export function tipoDe(o, idx) {
   return !o.resultado && (idx.hijas.get(o.id) || []).some((h) => h.estado === 'rutina') ? 'mantenimiento' : 'resultado';
 }
 
-// esObj(t): si una tarea es un objetivo · esEvento(t) · orden(lista): el orden manual.
-export function repartir(tareas, idx, hoy, { esObj, esEvento, orden }) {
+// esObj(t): si una tarea es un objetivo · esEvento(t) · orden(lista): el orden manual · espera(t): las que faltan antes.
+export function repartir(tareas, idx, hoy, { esObj, esEvento, orden, espera = () => [] }) {
   const foco = [], sinFecha = [], mantenimiento = [];
   for (const o of tareas) {
     if (o.estado !== 'activa' || o.ambito || o.sistema || esEvento(o) || !esObj(o)) continue;
@@ -46,8 +46,9 @@ export function repartir(tareas, idx, hoy, { esObj, esEvento, orden }) {
       continue;
     }
     const pasos = ds.filter((d) => d.estado === 'activa' && !esObj(d) && !esEvento(d));
-    const conDia = pasos.filter((d) => d.compromiso >= hoy).sort((a, b) => a.compromiso.localeCompare(b.compromiso) || (a.hora || '99').localeCompare(b.hora || '99'));
-    const paso = conDia[0] || orden(pasos)[0] || null;
+    const libres = pasos.filter((d) => !espera(d).length); // la que espera a otra nunca es lo próximo
+    const conDia = libres.filter((d) => d.compromiso >= hoy).sort((a, b) => a.compromiso.localeCompare(b.compromiso) || (a.hora || '99').localeCompare(b.hora || '99'));
+    const paso = conDia[0] || orden(libres)[0] || null;
     const ultima = Math.max(o.creada || 0, ...ds.map((d) => (d.estado === 'completada' && d.completada) || 0));
     foco.push({ o, paso, dia: conDia[0]?.compromiso || null, quedan: pasos.length, ...juicio({ hasta: o.hasta, atraso: o.atraso || 0, dia: conDia[0]?.compromiso, hayPaso: !!paso, movido: ultima ? isoDe(ultima) : null }, hoy) });
   }

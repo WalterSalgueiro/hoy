@@ -704,3 +704,8 @@ body.con-crono.con-pestanas .aviso-movil { bottom: calc(var(--alto-crono, 130px)
 
 .otro-dia { position: relative; overflow: hidden; }
 .fi-empieza input { width: auto; flex: 1; min-width: 0; }
+
+/* ---------- Tareas sin marco ----------
+   El recuadro queda para las citas y los grupos de rutinas. El fondo suave es la tarea en curso. */
+.tarea:not(.evento):not(.grupo-ru):not(.corriendo):not(.curso) { border-color: transparent; background: var(--fondo); box-shadow: none; } /* con fondo, para tapar lo que hay detrás al deslizarla */
+.rut-caja:not(.grupo) { border-color: transparent; background: none; }

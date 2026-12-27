@@ -770,7 +770,6 @@ body.arrastrando-tarea .dia-tira[data-v] { outline: 1px dashed var(--borde); out
 /* ---------- Completar objetivo y logros ---------- */
 .completar-obj { color: var(--suave); }
 .completar-obj:hover { color: #34d399; }
-.completar-obj.confirmar { color: #f0b45a; width: auto; padding: 0 8px; gap: 5px; border: 1px solid #6b4a1c; border-radius: 999px; font-size: 0.74rem; }
 .logros { margin-top: 12px; border-top: 1px solid var(--borde); padding-top: 8px; }
 .logros-cab { display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent; color: var(--suave); font-size: 0.82rem; padding: 4px 2px; }
 .logros-cab svg { width: 14px; height: 14px; color: #34d399; }
@@ -871,26 +870,11 @@ form.renombrar > input[name="titulo"] { width: 100%; }
 .globo .res-texto { margin: 0 0 4px; }
 .globo .res-texto:last-child { margin-bottom: 0; }
 .res-crit { display: flex; align-items: flex-start; gap: 8px; margin: 3px 0; font-size: 0.92em; }
-.res-crit.hecho > span:last-child { text-decoration: line-through; opacity: 0.6; }
-.res-caja { display: inline-grid; place-items: center; width: 15px; height: 15px; flex-shrink: 0; margin-top: 2px; border: 1.5px solid currentColor; border-radius: 4px; font-size: 0.7rem; opacity: 0.85; }
-.bloque-resultado { margin: 2px 0 10px; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, #6d5bd0 10%, transparent); border: 1px solid color-mix(in srgb, #6d5bd0 35%, transparent); font-size: 0.86rem; }
-.br-etq { display: block; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #b9a4ff; margin-bottom: 4px; }
-.bloque-resultado .res-texto { margin: 0 0 4px; }
-.bloque-resultado label.res-crit { cursor: pointer; }
-.bloque-resultado label.res-crit input { margin: 3px 0 0; accent-color: #34d399; }
-.contador-crit { font-size: 0.72rem; padding: 1px 7px; border-radius: 999px; color: #34d399; border: 1px solid rgb(52 211 153 / 0.35); font-variant-numeric: tabular-nums; }
-.completar-obj.sugerido { color: #34d399; border: 1px solid #34d399; border-radius: 999px; box-shadow: 0 0 0 3px rgb(52 211 153 / 0.15); }
 
 /* ---------- Atrasadas sobre la línea ---------- */
 .atrasadas-hoy { margin-bottom: 4px; }
 
 /* ---------- Resultado como cita textual ---------- */
-.bloque-resultado { padding: 1px 0 1px 12px; margin: 2px 0 10px; border: 0; border-left: 3px solid var(--violeta, #8b7bd8); border-radius: 0; background: none; font-size: 0.8rem; font-style: italic; color: #d7d2f5; }
-.bloque-resultado .br-etq { display: none; }
-.bloque-resultado .res-crit { font-style: normal; color: var(--texto-2, #c9ced6); align-items: center; }
-.bloque-resultado label.res-crit input { appearance: none; -webkit-appearance: none; box-sizing: border-box; width: 13px !important; height: 13px !important; min-width: 0; min-height: 0; padding: 0; margin: 0; box-shadow: none; border: 1.5px solid var(--violeta, #8b7bd8); border-radius: 50%; display: inline-grid; place-items: center; flex-shrink: 0; cursor: pointer; }
-.bloque-resultado label.res-crit input:checked { background: var(--violeta, #8b7bd8); }
-.bloque-resultado label.res-crit input:checked::after { content: '✓'; position: static; transform: none; width: auto; height: auto; border: 0; background: none; font-size: 8px; color: #0f1115; line-height: 1; font-style: normal; }
 
 /* ---------- Completadas: marco "Hecho hoy" y vista panorámica ---------- */
 .col-izq { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
@@ -1119,10 +1103,6 @@ button.ayuda-tareas { background: transparent; padding: 0; }
 .selector-desde.horario { width: 320px; }
 
 /* ---------- Tarjetas de objetivos más limpias ---------- */
-.anillo-crit { display: inline-grid; place-items: center; cursor: help; }
-.anillo-crit .aro-fondo { fill: none; stroke: rgb(52 211 153 / 0.22); stroke-width: 2.4; }
-.anillo-crit .aro { fill: none; stroke: #34d399; stroke-width: 2.4; stroke-linecap: round; }
-.anillo-crit.completo .aro-fondo { fill: rgb(52 211 153 / 0.18); }
 .obj-meta { display: inline-flex; align-items: center; gap: 6px; }
 /* ✓ y 📌 solo al pasar el mouse o con la fila seleccionada (salvo sugerido / fijado) */
 .obj-cab .completar-obj:not(.sugerido):not(.confirmar), .obj-cab .fijar:not(.on) { opacity: 0; transition: opacity 0.15s; }
@@ -1431,7 +1411,6 @@ button.chip-objetivo { border: 0; font-family: inherit; cursor: pointer; }
 .obj-resumen { display: block; font-size: 0.72rem; color: var(--suave); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .obj-resumen .res-hoy { color: #f0b45a; font-weight: 600; }
 .obj-resumen .res-vacio { opacity: 0.6; }
-.ico-tipo-obj { color: var(--suave); margin-right: 6px; font-size: 0.85em; }
 .contador-obj { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 0.72rem; }
 .mini-barra { width: 34px; height: 4px; border-radius: 2px; background: var(--borde); overflow: hidden; display: inline-block; }
 .mini-barra > i { display: block; height: 100%; background: #22c55e; }
@@ -1441,10 +1420,6 @@ button.chip-objetivo { border: 0; font-family: inherit; cursor: pointer; }
 .agregar-aqui { opacity: 0; font-size: 1rem; font-weight: 600; width: 24px; height: 24px; color: var(--suave); }
 .obj-cab:hover .agregar-aqui, .agregar-aqui:focus-visible { opacity: 1; }
 .agregar-aqui:hover { color: var(--acento); }
-.bloque-resultado { position: relative; }
-.bloque-resultado.compacto .res-texto, .bloque-resultado.compacto > :not(.br-mas):not(.br-etq) { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-.bloque-resultado.compacto .res-crit { display: none; }
-.br-mas { float: right; background: none; border: 0; color: var(--suave); font-size: 0.72rem; font-style: normal; cursor: pointer; padding: 0 0 0 8px; text-decoration: underline; }
 /* asas solo al pasar el puntero */
 .asa { opacity: 0; transition: opacity 0.12s; }
 .item:hover .asa, .obj-cab:hover .asa, .fila-hoy:hover .asa, .asa:focus-visible, .sortable-chosen .asa { opacity: 1; }
