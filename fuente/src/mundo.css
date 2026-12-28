@@ -29,7 +29,8 @@ body.en-mundo #app { max-width: none; margin: 0; padding: 0; }
 .mu-tipo svg { width: 15px; height: 15px; }
 .n0 { --n: var(--alerta); } .n1 { --n: var(--ambar, #b45309); } .n2 { --n: var(--verde); }
 .mu-estado b, .mu-o1 b { color: var(--n); }
-.mu-logra { margin: 4px 0 0; font-size: 1.05rem; max-width: 80ch; text-wrap: pretty; }
+.mu-limite { margin: 4px 0 0; font-size: 0.92rem; } .mu-limite span { color: var(--suave); }
+.mu-logra { margin: 0; font-size: 0.92rem; max-width: 80ch; text-wrap: pretty; }
 .mu-logra span { color: var(--suave); }
 .mu-accs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 46%; }
 .fo-b.con-carpeta { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
@@ -52,7 +53,6 @@ body.en-mundo #app { max-width: none; margin: 0; padding: 0; }
 .mu-fin { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 10px; background: var(--acento-claro); }
 .mu-fin p { flex: 1; margin: 0; }
 .mu-tit { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 6px; }
-.mu-tit .mu-nota { width: 100%; }
 .mundo .mu-mas { padding: 3px 8px; font-size: 0.86rem; color: var(--suave); }
 .mundo .mu-mas:hover, .mundo .mu-mas.on { background: var(--acento-claro); color: var(--acento); }
 .mu-campo { font: inherit; font-size: 0.9rem; color: var(--texto); background: var(--panel); border: 1px solid var(--acento); border-radius: 7px; padding: 3px 8px; min-width: 0; width: 230px; }
@@ -139,7 +139,6 @@ body.en-mundo #app { max-width: none; margin: 0; padding: 0; }
 @media (max-width: 1180px) { .mu-cols.a { grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); } .mu-cols.a .mu-sos { grid-column: 1; border-left: 0; padding-top: 0; } .mu-cols.a .mu-semana { grid-column: 2; grid-row: 1 / span 2; } }
 @media (max-width: 860px) { .mu-cols.o, .mu-cols.a { display: flex; flex-direction: column; } .mu-cols > .mu-semana { border-left: 0; border-top: 1px solid var(--borde); } .mu-cab { flex-direction: column; } .mu-accs { max-width: none; justify-content: flex-start; } }
 .mu-accs .fo-b { font-size: 0.88rem; }
-.mu-cols.o > section:first-child > .mu-lista { width: calc(100% + 16px); max-width: 896px; }
 @media (prefers-color-scheme: dark) { .mu-cuadro, .corte { color-scheme: dark; } }
 body.en-mundo main { margin: 0; }
 
@@ -149,11 +148,29 @@ body.en-mundo main { margin: 0; }
 .mu-ru small { font-size: 0.86rem; color: var(--suave); } .mu-cumple { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mundo .mu-ru .ru-nombre { width: auto; min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; font-size: 0.95rem; }
 .mu-ru .ru-sem i { width: 11px; height: 11px; }
-.mu-aviso { padding: 11px 14px; border-radius: 10px; background: color-mix(in srgb, var(--n) 13%, var(--panel)); } .mu-aviso p { margin: 0; } .mu-aviso b { color: var(--n); }
 .mu-obj .mu-porque { color: var(--n); }
 .mundo .mu-dia.falta { color: var(--ambar); font-weight: 600; }
 .mu-pliegue { display: flex; flex-direction: column; gap: 6px; } .mu-pliegue .fo-plegar { align-self: flex-start; color: var(--suave); } .mu-pliegue .fo-plegar:hover { color: var(--texto); }
 .mu-abarca { margin: 0 0 0 20px; max-width: 70ch; white-space: pre-line; text-wrap: pretty; }
 .mu-logrado { display: flex; align-items: baseline; gap: 12px; padding: 7px 0; border-top: 1px solid var(--borde); } .mu-logrado > div { flex: 1; min-width: 0; } .mu-logrado b { font-weight: 600; } .mu-logrado p { margin: 1px 0 0; font-size: 0.88rem; color: var(--suave); } .mu-logrado small { font-size: 0.84rem; color: var(--suave); white-space: nowrap; }
 .mu-sos .mu-cuida { align-items: stretch; } .mu-sos .mu-ru { grid-template-columns: minmax(0, 1fr) auto auto auto; } .mu-sos .mu-ru > small:nth-child(2) { grid-column: 1; grid-row: 2; padding-left: 14px; } .mu-sos .mu-ru > .mu-mas { grid-column: 4; grid-row: 1; }
-.mu-tit .mu-campo { flex: 1 1 200px; max-width: 340px; }
+.mu-tit .mu-campo, .mu-otra .mu-campo { flex: 1 1 200px; max-width: 340px; }
+
+/* En un objetivo las tareas van primero: más grandes, con una línea fina entre ellas y el campo como último renglón */
+.mundo [aria-expanded].mu-mas { display: inline-flex; align-items: center; gap: 5px; } .mu-mas svg { width: 12px; height: 12px; transform: rotate(90deg); } .mu-mas[aria-expanded='true'] svg { transform: rotate(-90deg); }
+.mu-estado .mu-mas { margin-left: 8px; }
+.mu-cols.o .mu-lista > div { border-bottom: 1px solid var(--borde); }
+.mu-cols.o .mu-lista .mu-t { padding-block: 10px; }
+.mu-cols.o .mu-lista .mu-nom, .mundo .mu-renglon input { font-size: 1.14rem; }
+.mu-cols.o .mu-ram > li::before { height: 23px; }
+.mu-cols.o .mu-lista .mu-dia { font-size: 0.95rem; }
+@media (hover: hover) { .mu-cols.o .mu-lista .mu-t:not(:hover):not(:focus-within) .mu-min.comun { opacity: 0; } }
+.mu-renglon { display: flex; align-items: flex-start; gap: 11px; } .mu-renglon > span { width: 18px; font-size: 1.4rem; line-height: 44px; text-align: center; color: var(--acento); }
+.mu-renglon .mu-nuevo { flex: 1; min-width: 0; gap: 0; }
+.mu-renglon input, .mu-renglon input:focus { height: 44px; padding: 0; border: 0; border-radius: 0; background: none; outline: 0; }
+.mu-renglon:focus-within { box-shadow: 0 1px 0 var(--acento); }
+.mu-renglon:focus-within:has(button:focus) { box-shadow: none; }
+.mu-renglon > .mu-mas { margin-top: 9px; }
+/* La ayuda ocupa su lugar aunque no se vea: si no, lo de abajo saltaría justo al hacer clic */
+.mu-renglon #mu-pista { min-height: 26px; } .mu-renglon input:not(:focus) + #mu-pista { visibility: hidden; }
+.mu-otra { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-left: 21px; }

@@ -63,13 +63,13 @@ export function crearMundo(api) {
       ? `<button type="button" class="mu-espera" data-a="muEspera" data-id="${t.id}" title="Espera a ${esc(nombres(es))}" aria-label="${esc(t.titulo)}: espera a ${esc(nombres(es))}"></button>`
       : `<button type="button" class="caja" data-a="toggle" data-id="${t.id}" aria-label="Completar ${esc(t.titulo)}"></button>`;
     const difiere = !t.compromiso && t.desde > hoy;
-    const dia = enDia ? '⋯' : t.compromiso ? `${diaCorto(t.compromiso)}${t.hora ? ` ${t.hora}` : ''}` : difiere ? `desde ${diaCorto(t.desde)}` : ponerDia ? 'ponerle día' : '+ día';
-    const claseDia = enDia ? 'puntos' : !t.compromiso ? (ponerDia && !difiere ? 'falta' : '') : t.compromiso < hoy ? 'atrasada' : 'con';
-    const min = horas(minutosTarea(t)), conHora = t.hora && t.horaFin;
+    const dia = enDia ? '⋯' : t.compromiso ? `${diaCorto(t.compromiso)}${t.hora ? ` ${t.hora}` : ''}` : ponerDia ? 'ponerle día' : difiere ? `desde ${diaCorto(t.desde)}` : '+ día';
+    const claseDia = enDia ? 'puntos' : !t.compromiso ? (ponerDia ? 'falta' : '') : t.compromiso < hoy ? 'atrasada' : 'con';
+    const min = horas(minutosTarea(t)), conHora = t.hora && t.horaFin, comun = minutosTarea(t) === MIN_TAREA;
     return `<div class="mu-t ${es.length ? 'espera' : ''} ${estado.destello === t.id ? 'destello' : ''}" data-t="${t.id}">${caja}
         <span class="mu-txt"><span class="mu-nom" data-ficha="${t.id}" title="Abrir la ficha">${esc(t.titulo)}</span>${api.extras(t)}${n ? `<small>${esc(n)}</small>` : ''}</span>
-        <button type="button" class="mu-min" data-a="${conHora ? 'horario' : 'muMinutos'}" data-id="${t.id}" title="${conHora ? 'Cambiar el horario' : 'Cambiar los minutos'}" aria-label="${min}: cambiar">${enDia && t.hora ? `${t.hora} · ` : ''}${min}</button>
-        <button type="button" class="mu-dia ${claseDia}" data-a="muDia" data-id="${t.id}" title="${t.compromiso && t.compromiso < hoy ? 'Quedó sin hacer ese día. ' : ''}Día, dependencias y más" aria-label="Día y dependencias de ${esc(t.titulo)}" aria-haspopup="dialog">${dia}</button></div>`;
+        <button type="button" class="mu-min ${comun ? 'comun' : ''}" data-a="${conHora ? 'horario' : 'muMinutos'}" data-id="${t.id}" title="${conHora ? 'Cambiar el horario' : 'Cambiar los minutos'}" aria-label="${min}: cambiar">${enDia && t.hora ? `${t.hora} · ` : ''}${min}</button>
+        <button type="button" class="mu-dia ${claseDia}" data-a="muDia" data-id="${t.id}" title="${t.compromiso && t.compromiso < hoy ? 'Quedó sin hacer ese día. ' : difiere ? `Desde ${diaCorto(t.desde)}. ` : ''}Día, dependencias y más" aria-label="Día y dependencias de ${esc(t.titulo)}" aria-haspopup="dialog">${dia}</button></div>`;
   }
   const ramas = (hs) => (hs.length ? `<ul class="mu-ram">${hs.map((h) => `<li>${dibujar(h)}</li>`).join('')}</ul>` : '');
   const dibujar = (n) => `<div>${n.en ? `<div class="mu-marco" data-marco="${n.clave}">${n.en.map(dibujar).join('')}</div>` : fila(n.t, { nota: n.nota })}${ramas(n.hijos)}</div>`;
@@ -78,9 +78,12 @@ export function crearMundo(api) {
   function campo(o) {
     const g = S.titulosDe(o).find((x) => x.id === estado.mundoTitulo);
     return `<form data-form="muNueva" data-id="${o.id}" class="mu-nuevo" novalidate>
-        <input id="mu-nuevo" name="titulo" autocomplete="off" enterkeyhint="done" data-en="${esc(g?.nombre || nombreDe(o))}" placeholder="${area(o) ? 'Tarea nueva…' : 'Tarea nueva, por ej.: Pedir presupuesto mañana'}" aria-label="Tarea nueva en ${esc(g?.nombre || nombreDe(o))}" />
+        <input id="mu-nuevo" name="titulo" autocomplete="off" enterkeyhint="done" data-en="${esc(g?.nombre || nombreDe(o))}" placeholder="${area(o) ? 'Tarea nueva…' : 'Tarea nueva'}" aria-label="Tarea nueva en ${esc(g?.nombre || nombreDe(o))}" />
         <p id="mu-pista" aria-live="polite">${pista('', o)}</p></form>`;
   }
+  // En un objetivo, el campo es el último renglón de la lista donde va a entrar la tarea.
+  const renglon = (o, mant) => `<div class="mu-renglon"><span aria-hidden="true">+</span>${campo(o)}<button type="button" class="mu-mas" data-a="muOtra" aria-expanded="${!!estado.mundoOtra}">Agregar otra cosa${ICONO.chevron}</button></div>
+        ${estado.mundoOtra ? `<div class="mu-otra"><button type="button" class="mu-mas" data-a="muTitulo">+ Título</button><button type="button" class="mu-mas" data-a="muPosible" title="Un plan B: quizás nunca haga falta">+ Posible</button>${mant ? '' : botonRutina}${botonFrecuentes(o)}</div>` : ''}`;
   function pista(texto, o) {
     const g = S.titulosDe(o).find((x) => x.id === estado.mundoTitulo), nuevo = !area(o) && S.leerTitulo(texto);
     if (nuevo) return `Enter crea el título "${esc(nuevo)}".`;
@@ -123,13 +126,14 @@ export function crearMundo(api) {
     const camino = L.ancestros(o, idx).filter((a) => !a.sistema), amb = o.ambito ? o : camino.find((a) => a.ambito);
     const x = est.get(o.id), mant = x?.clase === 'mantenimiento', sinDefinir = x?.clase === 'sinDefinir', sem = mant && cumplimiento(api.rutinasDe(o.id), A.grupoDe(api.datos().tareas));
     const tipo = o.sistema ? 'Lo que todavía no va en ningún ámbito' : o.ambito ? `${ICONO.ambito}Ámbito · un área de tu vida, no termina` : mant ? `${I.SOSTENER}Objetivo · se sostiene, no termina` : sinDefinir ? `${I.SIN_DEFINIR}Objetivo sin definir` : `${ICONO.objetivo}Objetivo`;
-    const estadoObj = x?.clase === 'foco' ? ` · <b class="n${x.nivel}">${F.NIVEL[x.nivel]}</b> · ${faltan(x.faltan)}, hasta el ${Dia.fechaDia(o.hasta)}${o.atraso ? ` · ${F.ATRASO[o.atraso]}` : ''}` : sem?.tocaban ? ` · ${sem.hechas} de ${sem.tocaban} en los últimos 7 días` : '';
+    const estadoObj = x?.clase === 'foco' ? `<b class="n${x.nivel}">${F.NIVEL[x.nivel]}</b> · ${faltan(x.faltan)}${x.nivel < 2 && x.faltan >= 0 ? ` · ${esc(x.porque[0].toLowerCase() + x.porque.slice(1))}` : ''}` : sem?.tocaban ? ` · ${sem.hechas} de ${sem.tocaban} en los últimos 7 días` : '';
     const logra = !area(o) && !mant && !sinDefinir, logro = logra && fraseLogro(o.resultado);
     return `<header class="mu-cab ${o.ambito ? 'amb' : ''}" style="--c:${amb ? api.colorAmbito(amb) : 'var(--borde)'}"><div class="mu-quien">
         <nav class="mu-ruta" aria-label="Dónde estás"><button type="button" data-a="salirMundo">Tablero</button>${camino.map((a) => `<span aria-hidden="true">›</span><button type="button" class="${a.ambito ? 'de-amb' : ''}" data-a="abrirMundo" data-id="${a.id}">${a.ambito ? ICONO.ambito : ''}${esc(a.titulo)}</button>`).join('')}</nav>
         <div class="mu-h1" role="heading" aria-level="1">${o.sistema ? 'Sin ámbito' : `<span class="mu-titulo" data-editable="${o.id}">${esc(o.titulo)}</span>`}</div>
-        <p class="mu-estado"><span class="mu-tipo">${tipo}</span>${estadoObj}</p>
-        ${logro ? `<p class="mu-logra"><span>Se logra cuando</span> ${esc(logro)}</p>` : logra ? `<button type="button" class="mu-enlace" data-a="editarT" data-id="${o.id}">Escribir cuándo se logra</button>` : ''}</div>
+        <p class="mu-estado">${x?.clase === 'foco' ? '' : `<span class="mu-tipo">${tipo}</span>`}${estadoObj}${logra ? `<button type="button" class="mu-mas" data-a="muDetalles" aria-expanded="${!!estado.mundoDetalles}">Ver detalles${ICONO.chevron}</button>` : ''}</p>
+        ${logra && estado.mundoDetalles ? `<p class="mu-limite">${o.hasta ? `<span>Fecha límite</span> ${Dia.fechaDia(o.hasta)}${o.atraso ? ` · si se atrasa, ${F.ATRASO[o.atraso]}` : ''}` : '<span>Sin fecha límite</span>'}</p>` : ''}
+        ${!estado.mundoDetalles ? '' : logro ? `<p class="mu-logra"><span>Se logra cuando</span> ${esc(logro)}</p>` : logra ? `<button type="button" class="mu-enlace" data-a="editarT" data-id="${o.id}">Escribir cuándo se logra</button>` : ''}</div>
       <div class="mu-accs">${o.sistema ? '' : `${api.botonCarpeta(o, 'Carpeta de Drive')}<button type="button" class="fo-b" data-a="editarT" data-id="${o.id}">Editar</button>`}${logra ? `<button type="button" class="fo-b" data-a="completarObjetivo" data-id="${o.id}">Lo logré</button>` : ''}<button type="button" class="fo-b" data-a="salirMundo" title="Esc sube de a un nivel">Salir ×</button></div></header>`;
   }
 
@@ -150,16 +154,17 @@ export function crearMundo(api) {
     const cab = (g) => (g.clase === 'titulo'
       ? `<h3 class="mu-parte" data-titulo="${g.id}"><span class="mu-asa" aria-hidden="true">⋮⋮</span><button type="button" class="mu-tn" data-a="muRenombrar" data-id="${g.id}" title="Tocá para cambiarlo, arrastralo para moverlo con sus tareas">${esc(g.nombre)}</button><button type="button" class="mu-mas ${estado.mundoTitulo === g.id ? 'on' : ''}" data-a="muEnTitulo" data-id="${g.id}" aria-pressed="${estado.mundoTitulo === g.id}">+ tarea</button><button type="button" class="mu-quitar" data-a="muQuitar" data-id="${g.id}" title="Quitar el título: sus tareas quedan en el objetivo" aria-label="Quitar el título ${esc(g.nombre)}">×</button></h3>`
       : g.clase === 'sub' ? `<h3 class="mu-parte">${esc(g.nombre)} <small>subobjetivo</small></h3>` : '');
-    const aviso = x?.clase === 'sinDefinir' ? `<div class="mu-fin"><p>¿Tiene un final o es algo que cuidás siempre? Según eso cambia lo que ves acá.</p><button type="button" class="fo-b fuerte" data-a="editarT" data-id="${o.id}">Definir</button></div>`
-      : x?.clase === 'foco' && x.nivel < 2 ? `<div class="mu-aviso n${x.nivel}"><p><b>${F.NIVEL[x.nivel]}.</b> ${esc(x.porque)}.</p></div>` : '';
+    const aviso = x?.clase === 'sinDefinir' ? `<div class="mu-fin"><p>¿Tiene un final o es algo que cuidás siempre? Según eso cambia lo que ves acá.</p><button type="button" class="fo-b fuerte" data-a="editarT" data-id="${o.id}">Definir</button></div>` : '';
+    // Bajo el título elegido; si no hay ninguno, después de las sueltas.
+    const elegido = gs.some((g) => g.clase === 'titulo' && g.id === estado.mundoTitulo) ? estado.mundoTitulo : null;
+    const conCampo = (g) => ((elegido ? g.id === elegido : g.clase === 'suelto') ? renglon(o, mant) : '');
     return `<div class="mu-cols o"><section>
         ${aviso}
         ${mant ? `<div class="mu-bloque"><h2>Rutinas que lo sostienen${rut.length ? ' <small>últimos 7 días</small>' : ''}</h2>${rut.length ? `<div>${rut.map(rutina).join('')}</div>` : ''}${nuevaRutina(o)}</div>` : ''}
-        ${campo(o)}
-        ${!hay && !mant ? `<div class="mu-fin"><p>${hechas.length ? 'No queda ninguna tarea. ¿Ya lo lograste, o falta algo?' : 'Todavía no tiene tareas. Escribí arriba la primera.'}</p>${hechas.length ? `<button type="button" class="fo-b fuerte" data-a="completarObjetivo" data-id="${o.id}">Lo logré</button>` : ''}</div>` : ''}
+        ${!hay && !mant && hechas.length ? `<div class="mu-fin"><p>No queda ninguna tarea. ¿Ya lo lograste, o falta algo?</p><button type="button" class="fo-b fuerte" data-a="completarObjetivo" data-id="${o.id}">Lo logré</button></div>` : ''}
         ${subs ? '<p class="mu-nota">Tiene subobjetivos de antes. <button type="button" class="mu-enlace" data-a="verConversion">Ver en qué se convierten</button></p>' : ''}
-        <div class="mu-tit"><h2>Tareas</h2><button type="button" class="mu-mas" data-a="muTitulo">+ Título</button><button type="button" class="mu-mas" data-a="muPosible" title="Un plan B: quizás nunca haga falta">+ Posible</button>${mant ? '' : botonRutina}${botonFrecuentes(o)}${hay ? '<p class="mu-nota">Arrastrá una a un día para planificarla, o sobre otra para que vaya después.</p>' : ''}</div>
-        ${gs.map((g) => (g.clase === 'suelto' ? (g.tareas.length || gs.length > 1 ? lista(g) : '') : `<div class="mu-grupo" ${g.clase === 'titulo' ? `data-mueve="${g.id}"` : ''}>${cab(g)}${lista(g)}</div>`)).join('')}
+        ${mant ? '<h2>Tareas</h2>' : ''}
+        ${gs.map((g) => (g.clase === 'suelto' ? `<div class="mu-sueltas">${g.tareas.length || gs.length > 1 ? lista(g) : ''}${conCampo(g)}</div>` : `<div class="mu-grupo" ${g.clase === 'titulo' ? `data-mueve="${g.id}"` : ''}>${cab(g)}${lista(g)}${conCampo(g)}</div>`)).join('')}
         ${api.posibles(o, idx)}
         ${!mant && rut.length ? `<div class="mu-bloque"><h2>${rut.length === 1 ? 'La rutina que lo empuja' : 'Las rutinas que lo empujan'} <small>últimos 7 días</small></h2><div>${rut.map(rutina).join('')}</div></div>` : ''}
         ${hechas.length ? plegado('muHechas', estado.mundoHechas, 'Hechas', `${hechas.length} de ${total}`, () => hechas.map((t) => `<div class="mu-t hecha"><button type="button" class="caja marcada" data-a="toggle" data-id="${t.id}" aria-label="Marcar ${esc(t.titulo)} como pendiente">${ICONO.check}</button><span class="mu-txt"><span class="mu-nom" data-ficha="${t.id}">${esc(t.titulo)}</span></span><small>${t.completada ? Dia.fechaDia(api.isoDe(new Date(t.completada))) : ''}</small></div>`).join('')) : ''}
@@ -311,6 +316,8 @@ export function crearMundo(api) {
     muHechas: () => { estado.mundoHechas = !estado.mundoHechas; api.render(); },
     muEnTitulo: async ({ id }) => { estado.mundoTitulo = estado.mundoTitulo === id ? null : id; await api.render(); document.getElementById('mu-nuevo')?.focus(); },
     muTitulo: (_, el) => enLugar(el, { texto: 'Título, por ej.: Muebles', etiqueta: 'Título nuevo' }, (v) => crearTitulo(actual(), S.leerTitulo(v) || v)),
+    muDetalles: () => { estado.mundoDetalles = !estado.mundoDetalles; api.render(); },
+    muOtra: () => { estado.mundoOtra = !estado.mundoOtra; api.render(); },
     muAbarca: () => { estado.mundoAbarca = !estado.mundoAbarca; api.render(); },
     muLogrados: () => { estado.mundoLogrados = !estado.mundoLogrados; api.render(); },
     muRutina: (_, el) => enLugar(el, { texto: EJEMPLO, etiqueta: 'Rutina nueva' }, (v) => api.crearRutina(estado.mundo, v)),

@@ -4371,7 +4371,7 @@ const acciones = {
     cerrarSelectorDesde();
     const campo = document.getElementById('mu-nuevo');
     if (campo) campo.value = '';
-    Object.assign(state, { mundo: id, mundoTitulo: null, mundoHechas: false, mundoAbarca: false, mundoLogrados: false, renombrando: null, destello: tarea || null });
+    Object.assign(state, { mundo: id, mundoTitulo: null, mundoHechas: false, mundoDetalles: false, mundoOtra: false, mundoAbarca: false, mundoLogrados: false, renombrando: null, destello: tarea || null });
     await render();
     window.scrollTo(0, 0);
     if (!tarea) return;
