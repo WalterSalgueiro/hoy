@@ -120,7 +120,6 @@ body.en-mundo #app { max-width: none; margin: 0; padding: 0; }
 .mu-o1 b { margin-left: 8px; font-size: 0.86rem; } .mu-o1 p { margin: 2px 0 0; font-size: 0.92rem; color: var(--suave); }
 .mu-cu { text-align: right; font-weight: 600; white-space: nowrap; } .mu-cu small { display: block; font-weight: 400; font-size: 0.84rem; color: var(--suave); }
 .mu-cuida { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding-left: 12px; border-left: 3px solid var(--borde); } .mu-cuida > small { color: var(--suave); }
-.mu-rut { width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; margin: 0; font-size: 0.93rem; } .mu-rut small { font-size: 0.86rem; color: var(--suave); }
 
 /* El cuadro de una tarea */
 .mu-cuadro { width: 300px; display: flex; flex-direction: column; gap: 9px; }
@@ -143,3 +142,18 @@ body.en-mundo #app { max-width: none; margin: 0; padding: 0; }
 .mu-cols.o > section:first-child > .mu-lista { width: calc(100% + 16px); max-width: 896px; }
 @media (prefers-color-scheme: dark) { .mu-cuadro, .corte { color-scheme: dark; } }
 body.en-mundo main { margin: 0; }
+
+/* Rutinas, avisos y bloques plegados */
+.mu-ru { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto auto; align-items: center; gap: 2px 12px; padding: 4px 8px; margin: 0 -8px; border-radius: 8px; font-size: 0.95rem; }
+.mu-ru:hover { background: color-mix(in srgb, var(--suave) 11%, transparent); }
+.mu-ru small { font-size: 0.86rem; color: var(--suave); } .mu-cumple { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mundo .mu-ru .ru-nombre { width: auto; min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; font-size: 0.95rem; }
+.mu-ru .ru-sem i { width: 11px; height: 11px; }
+.mu-aviso { padding: 11px 14px; border-radius: 10px; background: color-mix(in srgb, var(--n) 13%, var(--panel)); } .mu-aviso p { margin: 0; } .mu-aviso b { color: var(--n); }
+.mu-obj .mu-porque { color: var(--n); }
+.mundo .mu-dia.falta { color: var(--ambar); font-weight: 600; }
+.mu-pliegue { display: flex; flex-direction: column; gap: 6px; } .mu-pliegue .fo-plegar { align-self: flex-start; color: var(--suave); } .mu-pliegue .fo-plegar:hover { color: var(--texto); }
+.mu-abarca { margin: 0 0 0 20px; max-width: 70ch; white-space: pre-line; text-wrap: pretty; }
+.mu-logrado { display: flex; align-items: baseline; gap: 12px; padding: 7px 0; border-top: 1px solid var(--borde); } .mu-logrado > div { flex: 1; min-width: 0; } .mu-logrado b { font-weight: 600; } .mu-logrado p { margin: 1px 0 0; font-size: 0.88rem; color: var(--suave); } .mu-logrado small { font-size: 0.84rem; color: var(--suave); white-space: nowrap; }
+.mu-sos .mu-cuida { align-items: stretch; } .mu-sos .mu-ru { grid-template-columns: minmax(0, 1fr) auto auto auto; } .mu-sos .mu-ru > small:nth-child(2) { grid-column: 1; grid-row: 2; padding-left: 14px; } .mu-sos .mu-ru > .mu-mas { grid-column: 4; grid-row: 1; }
+.mu-tit .mu-campo { flex: 1 1 200px; max-width: 340px; }

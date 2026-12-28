@@ -1,10 +1,10 @@
 /* ---------- Tareas sin marco (compu) ----------
    El recuadro queda para lo que significa algo: las citas, los grupos de rutinas y las tareas que otra espera (mundo.css).
    El fondo suave es la tarea en curso o la fila bajo el mouse. */
-.columnas .item.fila2:not(.grupo-ru), .columnas .columna-bandeja .item, .columnas .item.fila2.ocurrencia:not(.grupo-ru), .columnas .obj-cuerpo .item.comprometida, .ru-fila:not(.es-grupo), .rutinas .rutina {
+.columnas .item.fila2:not(.grupo-ru), .columnas .columna-bandeja .item, .columnas .item.fila2.ocurrencia:not(.grupo-ru), .ru-fila:not(.es-grupo) {
   border-color: transparent; background: transparent; box-shadow: none;
 }
-.columnas .item.fila2:not(.grupo-ru):hover, .columnas .columna-bandeja .item:hover, .columnas .obj-cuerpo .item.comprometida:hover, .ru-fila:not(.es-grupo):hover, .rutinas .rutina:hover {
+.columnas .item.fila2:not(.grupo-ru):hover, .columnas .columna-bandeja .item:hover, .ru-fila:not(.es-grupo):hover {
   border-color: transparent; background: color-mix(in srgb, var(--suave) 11%, transparent);
 }
 .columnas .item.fila2.curso:not(.grupo-ru), .columnas .item.fila2.con-hora.curso:not(.grupo-ru) { background: var(--acento-claro); }
@@ -18,33 +18,10 @@
 .item.arrastrado, .item.fila2.arrastrado:not(.grupo-ru) { background: var(--panel) !important; border-color: var(--acento) !important; }
 .tablero .seleccionada, .columnas .item.seleccionada { background: color-mix(in srgb, var(--acento) 12%, transparent); }
 
-/* ---------- Pestaña Objetivos: el ámbito es un título de color ---------- */
-.objetivo.ambito { border: 0; border-radius: 0; background: none; margin-bottom: 16px; }
-.objetivo.ambito > .obj-cab { padding: 6px 8px 6px 0; border-bottom: 2px solid var(--c-amb); }
-.objetivo.ambito > .obj-cab .obj-titulo { font-size: 1.05rem; font-weight: 700; color: color-mix(in srgb, var(--c-amb) 72%, var(--texto)); }
-.objetivo.ambito > .obj-cuerpo { border-top: 0; padding: 8px 0 4px 14px; }
-.objetivo.ambito > .del-ambito { padding: 8px 0 0 14px; }
-.obj-cab .obj-titulo[data-editable] { cursor: pointer; }
-.obj-cab .obj-titulo[data-editable]:hover { text-decoration: underline; text-underline-offset: 2px; }
-.sistema > .obj-cab .obj-titulo { cursor: default; text-decoration: none; }
-.ico-tipo-obj { display: inline-grid; place-items: center; flex-shrink: 0; color: var(--acento); } .ico-tipo-obj.mant { color: var(--suave); } .ico-tipo-obj svg { width: 14px; height: 14px; }
-.tit-fila { margin: 8px 0 0; font-size: 0.86rem; font-weight: 600; color: var(--suave); }
-.obj-logra { margin: 0 0 8px; font-size: 0.9rem; } .obj-logra span, .lo-empuja { color: var(--suave); }
-.lo-empuja { margin: 8px 0 0; font-size: 0.86rem; } .lo-empuja [data-ficha] { cursor: pointer; } .lo-empuja [data-ficha]:hover { text-decoration: underline; }
 .res-crit { gap: 7px; }
-/* Sin recuadro, el renglón vacío de abajo descentraba el nombre */
-.columnas .obj-cuerpo .item.fila2 .f2-l2:not(:has(.f2-izq *)) { display: none; }
-.columnas .obj-cuerpo .item.fila2:not(.grupo-ru) { height: auto; min-height: 40px; }
-/* Un objetivo dentro de la lista: el nombre ocupa el renglón y los datos van abajo */
-.objetivo:not(.ambito):not(.sistema) > .obj-cab { flex-wrap: wrap; row-gap: 5px; }
-.objetivo:not(.ambito):not(.sistema) > .obj-cab > .obj-info { flex: 1 1 60%; }
-.objetivo:not(.ambito):not(.sistema) > .obj-cab > .obj-meta { order: 9; flex-basis: 100%; padding-left: 62px; }
-.objetivo:not(.ambito):not(.sistema) > .obj-cab > .obj-meta:not(:has(*)) { display: none; }
-.obj-titulo.con-resultado::after { content: none; }
 /* Idea por clasificar: las acciones aparecen encima, sin quitarle lugar al texto */
 .columna-bandeja .item { position: relative; }
 .columna-bandeja .item > .acciones-item { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: var(--panel); border-radius: 8px; padding: 2px 4px; }
 .columna-bandeja .item > .asa { display: none; }
 .columna-bandeja .item > .item-texto { flex: 1; min-width: 0; }
-.objetivo:not(.ambito):not(.sistema) > .obj-cab:has(> .obj-meta *) > .acciones-item { top: auto; bottom: 4px; transform: none; }
 @media (prefers-color-scheme: light) { .ru-sem i.n, .ra-ley i.n { background: #f6d5d5; border-color: #e2a3a3; } }

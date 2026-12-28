@@ -157,6 +157,49 @@ export function resumenRegla(r) {
   return `${cada}${hora}${g.clase === 'bloque' ? ' · solo bloque' : ''}`;
 }
 
+// La misma regla en palabras: "lunes", "lunes a viernes", "sábado y domingo", "cada 3 días" · 07:00.
+const SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const DESDE_LUNES = [1, 2, 3, 4, 5, 6, 0];
+export function reglaEnPalabras(r) {
+  const g = r.regla || { frecuencia: 'diaria' };
+  let cada = 'todos los días';
+  if (g.frecuencia === 'semanal') {
+    const ds = DESDE_LUNES.filter((d) => (g.dias || []).includes(d)), i = ds.map((d) => DESDE_LUNES.indexOf(d));
+    const seguidos = ds.length > 2 && i.at(-1) - i[0] === ds.length - 1, n = ds.map((d) => SEMANA[d]);
+    cada = !ds.length ? 'sin días' : ds.length === 7 ? cada : seguidos ? `${n[0]} a ${n.at(-1)}` : n.length === 1 ? n[0] : `${n.slice(0, -1).join(', ')} y ${n.at(-1)}`;
+  }
+  if (g.frecuencia === 'cadaN') cada = g.cada > 1 ? `cada ${g.cada} días` : cada;
+  if (g.frecuencia === 'mensual') cada = `el ${g.diaMes || 1} de cada mes`;
+  return `${cada}${r.hora ? ` · ${r.hora}${r.horaFin ? `–${r.horaFin}` : ''}` : ''}${g.clase === 'bloque' ? ' · solo ocupa horario' : ''}`;
+}
+
+// "Limpiar el horno, sábados" → { titulo, regla }. Null si después de una coma no hay un "cada cuánto".
+const llano = (x) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+const NOMBRES = SEMANA.map(llano);
+const numDia = (x) => { const n = x.trim().replace(/^(los|el|cada) /, ''); return NOMBRES.indexOf(NOMBRES.includes(n) ? n : n.replace(/s$/, '')); };
+function reglaDicha(texto) {
+  const que = llano(texto);
+  let x;
+  if (/^(todos los dias|cada dia|diaria|diario)$/.test(que)) return { frecuencia: 'diaria' };
+  if (/^(los )?fin(es)? de semana$/.test(que)) return { frecuencia: 'semanal', dias: [6, 0] };
+  if ((x = que.match(/^cada (\d{1,2}) dias$/)) && x[1] > 0) return { frecuencia: 'cadaN', cada: Number(x[1]) };
+  if ((x = que.match(/^el (\d{1,2}) de cada mes$/)) && x[1] >= 1 && x[1] <= 31) return { frecuencia: 'mensual', diaMes: Number(x[1]) };
+  if ((x = que.match(/^(?:de )?(.+) a (.+)$/))) {
+    const a = DESDE_LUNES.indexOf(numDia(x[1])), b = DESDE_LUNES.indexOf(numDia(x[2]));
+    return a < 0 || b < 0 ? null : { frecuencia: 'semanal', dias: a <= b ? DESDE_LUNES.slice(a, b + 1) : [...DESDE_LUNES.slice(a), ...DESDE_LUNES.slice(0, b + 1)] };
+  }
+  const dias = [...new Set(que.split(/,| y /).map(numDia))];
+  return dias.includes(-1) ? null : { frecuencia: 'semanal', dias };
+}
+export function leerRegla(texto) {
+  const partes = texto.split(',');
+  for (let i = 1; i < partes.length; i += 1) {
+    const titulo = partes.slice(0, i).join(',').trim(), regla = titulo && reglaDicha(partes.slice(i).join(','));
+    if (regla) return { titulo, regla };
+  }
+  return null;
+}
+
 export function duracion(hora, horaFin) {
   if (!hora || !horaFin) return '';
   const min = Math.round((aMs('2000-01-01', horaFin) - aMs('2000-01-01', hora)) / 60000);
