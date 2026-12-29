@@ -7,8 +7,8 @@ Esta es la lista vigente desde el 29/12/2026. Reemplaza a "Futuras actualizacion
   - Reemplaza las tarjetas fijas de arriba. La lista queda siempre ordenada por hora y cada una aparece una sola vez, en el lugar que le toca.
   - Se distinguen por el recuadro, el color ámbar y la etiqueta: "Sí o sí hoy" con fondo y letra más grande, "Después" con borde fino.
   - **Con hora:** a la izquierda van el inicio, el fin y la duración, como en las demás. Conservan el ⚠ y el tiempo que falta.
-  - **A confirmar con Walter, propuesta:** sin hora, van primeras entre las tareas sin hora.
-  - **A confirmar con Walter, propuesta:** al completarse, se comportan como cualquier tarea hecha, sin el renglón "✓ Hecho: …" arriba; y el celular vuelve a abrir en la hora actual.
+  - **Sin hora:** van primeras entre las tareas sin hora.
+  - **Al completarse:** se comportan como cualquier tarea hecha, sin el renglón "✓ Hecho: …" arriba; y el celular vuelve a abrir en la hora actual.
   - No cambian: cómo se marcan, que la segunda suba al completar la primera, la pregunta del día siguiente y el aviso de las 18:00.
 
 - [x] **Reiniciar el cumplimiento de una rutina o de un grupo (compu y celular).** Publicada el 29/12/2026, versión 2026_12_29_15_13.
