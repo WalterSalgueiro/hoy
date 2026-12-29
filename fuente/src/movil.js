@@ -172,7 +172,7 @@ function listas() {
   const viejas = !esHoy ? [] : tareas.filter((t) => t.estado === 'activa' && t.compromiso && t.compromiso < hoy && !E.esEvento(t) && !esObjetivo(t))
     .sort((a, b) => b.compromiso.localeCompare(a.compromiso));
   const siosi = esHoy ? SS.lugares(tareas, hoy) : { uno: null, dos: null, hechas: [] };
-  return { pendientes: ordenados, pasadas, atrasadas, hechas, diario, camino, viejas: SS.primeroLasMarcadas(viejas, hoyISO()), siosi };
+  return { pendientes: SS.enOrden(ordenados, siosi, (t) => t.hora || t.inicio), pasadas, atrasadas, hechas, diario, camino, viejas: SS.primeroLasMarcadas(viejas, hoyISO()), siosi };
 }
 
 function tiempoHoy(tareaId) {
@@ -280,10 +280,9 @@ function render() {
   // No va lo hecho ni lo que ya pasó: citas, informaciones y rutinas que solo ocupan horario.
   const diario = avanzada ? l.diario : l.diario.filter((x) => x.avance);
   const { siosi } = l;
-  // Lo que no se dibuja en la lista: en la vista simple, las rutinas que solo ocupan horario (su horario sigue ocupado);
-  // en las dos, lo que ya está arriba como "Sí o sí hoy" o "Después", salvo que tenga hora.
+  // En la vista simple no se dibujan las rutinas que solo ocupan horario (su horario sigue ocupado).
   const soloHorario = (t) => !avanzada && t.virtual && t.clase === 'bloque';
-  const seVe = (t) => !soloHorario(t) && !(SS.lugarDe(t.id, siosi) && !t.hora);
+  const seVe = (t) => !soloHorario(t);
   const atrasadas = l.atrasadas.filter(seVe);
   // Vista simple: "en 20′" va solo en lo próximo que empieza.
   const empieza = (t) => (E.esEvento(t) ? t.inicio : t.hora);
@@ -462,11 +461,11 @@ function render() {
       avanzada && !hecha && t.limite ? `<button type="button" class="chip-limite" data-a="limite" data-id="${t.id}" aria-label="Límite por día: ${A.minCorto(t.limite)}">⏳ ${A.minCorto(t.limite)}</button>` : '',
       avanzada && !hecha && !corriendo && tiempo ? `<span class="chip-hoy" aria-label="Trabajado hoy">⏱ ${duracion(tiempo)}</span>` : '',
     ].join('');
-    return `<li class="tarea ${hecha ? 'hecha con-hora' : ''} ${corriendo ? 'corriendo' : ''} ${t.hora && !hecha ? 'con-hora' : ''}${curso}" data-id="${t.id}">
+    return `<li class="tarea ${hecha ? 'hecha con-hora' : ''} ${corriendo ? 'corriendo' : ''} ${t.hora && !hecha ? 'con-hora' : ''}${hecha ? '' : SS.clase(SS.lugarDe(t.id, siosi))}${curso}" data-id="${t.id}">
         ${hecha ? colHecha(hecha) : bloqueHora(t)}
         <button class="caja ${hecha ? 'marcada' : ''}" data-a="tildar" data-id="${t.id}" aria-label="${hecha ? 'Marcar como pendiente' : 'Completar'}">${hecha ? '✓' : ''}</button>
         <div class="texto">
-          <span class="titulo">${hecha ? '' : SS.punto(SS.lugarDe(t.id, siosi))}${esc(t.titulo)}</span>
+          ${hecha ? '' : SS.punto(SS.lugarDe(t.id, siosi))}<span class="titulo">${esc(t.titulo)}</span>
           ${(hecha && lineaTiempo(t, { terminada: true })) || (camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : '')}
           ${datosFila ? `<span class="datos-fila">${datosFila}</span>` : ''}
         </div>
@@ -510,13 +509,12 @@ function render() {
       ${conectadoAhora && pendientes.length > 1 ? `<button class="ver-huecos ${verHuecos ? 'on' : ''}" data-a="verHuecos" aria-label="${verHuecos ? 'Ocultar' : 'Mostrar'} huecos libres" aria-pressed="${verHuecos}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="3" width="16" height="5" rx="1.5"/><path d="M4 12h2M9 12h2M14 12h2M19 12h1"/><rect x="4" y="16" width="16" height="5" rx="1.5"/></svg></button>` : ''}`;
   const cuerpoHoy = `
     ${avanzada && datos.tareas.length ? franjaDias(dia) : ''}
-    ${SS.tarjetas(siosi, { esc, tildar: 'tildar', abrir: (t) => `data-a="fichaAvance" data-id="${t.id}"`, boton: (t) => { const on = timer?.tareaId === t.id; return `<button class="timer ${on ? 'on' : ''}" data-a="timer" data-id="${t.id}" aria-label="${on ? 'Pausar' : 'Iniciar'} timer"><span class="icono">${on ? '❚❚' : '▶'}</span></button>`; } })}
     ${esHoy ? SS.pregunta(SS.quedaron(l.viejas, dia), { esc }) : ''}
     ${bloqueViejas(l)}
     ${diario.length ? `<ul class="lista pasadas diario">${diario.map((x) => (x.avance ? filaAvance(x) : fila(x.t, x.hecha ? x : false))).join('')}</ul>` : ''}
     ${atrasadas.length ? `<ul class="lista atrasadas">${atrasadas.map((t) => fila(t, false)).join('')}</ul>` : ''}
     ${esHoy && datos.tareas.length ? (hayCurso ? `<div class="hora-sobre-bloque"><span class="lh-hora" data-hora-actual>${A.horaActual()}</span></div>` : `<div class="linea-hora" aria-label="Hora actual">${lineaHtml}</div>`) : ''}
-    <ul class="lista pendientes">${(hz?.arriba ? filaHueco(hz.arriba) : '') + pendientes.map((t, i) => (!seVe(t) ? '' : i === primera && hayCurso ? conLinea(fila(t, false)) : fila(t, false)) + (hz?.despues.has(i) ? filaHueco(hz.despues.get(i)) : '')).join('') + (primera >= 0 ? '' : siosi.uno ? '<li class="vacio">Nada más para hoy.</li>' : vacio(hechas.length))}</ul>
+    <ul class="lista pendientes">${(hz?.arriba ? filaHueco(hz.arriba) : '') + pendientes.map((t, i) => (!seVe(t) ? '' : i === primera && hayCurso ? conLinea(fila(t, false)) : fila(t, false)) + (hz?.despues.has(i) ? filaHueco(hz.despues.get(i)) : '')).join('') + (primera >= 0 ? '' : vacio(hechas.length))}</ul>
 `;
   const cuerpoBandeja = `
     <form class="nueva-idea" data-form="idea"><input class="idea-input hoja-input" name="idea" placeholder="Anotá una idea…" autocomplete="off" enterkeyhint="done" aria-label="Nueva idea" /><button type="submit" class="primario" aria-label="Agregar idea">+</button></form>
@@ -561,7 +559,6 @@ function render() {
   const campoPaso = app.querySelector('.rut-paso-input');
   if (campoPaso) { campoPaso.value = rutinas.borrador(); if (focoPaso) campoPaso.focus({ preventScroll: true }); }
   activarArrastre();
-  if (ubicarEnLinea && enHoy && app.querySelector('.siosi, .ss-pregunta')) ubicarEnLinea = false; // lo primero de hoy tiene que quedar a la vista
   if (ubicarEnLinea && enHoy && datos.tareas.length) {
     const linea = app.querySelector('.linea-hora, .hora-sobre-bloque');
     if (linea) {
@@ -732,7 +729,7 @@ function activarArrastre() {
     // Vista simple: sin tirador, se mantiene apretada la tarjeta (menos el ▶, que apretado abre "Empecé hace…").
     // Lo que tiene hora se ordena solo y no se arrastra.
     preventOnFilter: false,
-    filter: (e, li) => !!e.target.closest?.('.timer, .caja') || !!horarioDe(li?.dataset?.id)?.ini,
+    filter: (e, li) => !!e.target.closest?.('.timer, .caja') || !!horarioDe(li?.dataset?.id)?.ini || (!avanzada && !!li?.classList?.contains('ss-fila')), // las destacadas tienen su lugar
     ...(avanzada ? { handle: '.asa' } : {
       delay: 350, touchStartThreshold: 8,
       onChoose: () => { apretada = true; deslizando = null; navigator.vibrate?.(15); },

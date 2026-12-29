@@ -18,23 +18,26 @@ const S = (ms) => new Promise((r) => setTimeout(r, ms));
   const b = await chromium.launch();
   const p = await pagina(b, cel ? 'movil' : 'compu', { hora: new Date(`${hoy}T10:45:00-03:00`), deviceScaleFactor: 1, colorScheme: claro ? 'light' : 'dark' }, cel ? `localStorage.setItem('vistaMovil','${modo === 'cel' ? 'avanzada' : 'simple'}');localStorage.setItem('temaMovil','${claro ? 'claro' : 'oscuro'}');localStorage.setItem('verHuecos','1');` : "localStorage.setItem('verHuecos','1');");
   const foto = (n) => p.screenshot({ path: `/tmp/vid/ss-${modo}${claro ? '-claro' : ''}-${n}.png` });
-  const arriba = () => p.$$eval('.siosi, .ss-hecha', (xs) => xs.map((x) => (x.className.includes('ss-hecha') ? 'H' : x.className.includes('ss-uno') ? '1' : '2') + ':' + (x.dataset.siosi || x.dataset.id)).join(' '));
+  const FILA = cel ? '.lista.pendientes > .ss-fila' : '[data-lista=hoy] > .ss-fila';
+  const arriba = () => p.$$eval(FILA, (xs) => xs.map((x) => `${x.className.includes('ss-uno') ? '1' : '2'}:${x.dataset.id || x.dataset.dragId}`).sort().join(' ')); // qué está en cada lugar
   const lista = () => p.$eval(cel ? '.lista.pendientes' : '[data-lista=hoy]', (l) => [...l.children].map((x) => x.dataset.id || x.dataset.dragId || (x.dataset.huecoIni ? `libre ${x.textContent.match(/\d\d:\d\d–\d\d:\d\d/)}` : x.className)));
   const igual = async (n, f, q) => { const v = await f(); ver(n, q instanceof RegExp ? q.test(String(v)) : String(v) === String(q), v); };
   const aviso = () => p.$eval(cel ? '#aviso-movil span' : '#deshacer', (x) => x.textContent).catch(() => '');
   const deshacer = async () => { await p.click(cel ? '#aviso-movil button' : '#deshacer button >> nth=0'); await S(500); };
   const marcar = async (id, v) => {
     if (cel) {
-      if (await p.$(`.pendientes [data-id="${id}"] .titulo`)) await p.click(`.pendientes [data-id="${id}"] .titulo`); else await p.click(`[data-siosi="${id}"] .ss-t`);
+      await p.click(`.pendientes [data-id="${id}"] .titulo`);
       await S(500); await p.click(`[data-siosi-v=${v}]`); await S(400); await foto('ficha'); await p.click('.fi-cerrar');
-    } else { await p.click(`.columna-hoy [data-drag-id="${id}"], .columna-hoy [data-siosi="${id}"]`, { button: 'right' }); await S(200); await foto('menu'); await p.click(`[data-m=siosi-${v}]`); }
+    } else { await p.click(`.columna-hoy [data-drag-id="${id}"]`, { button: 'right' }); await S(200); await foto('menu'); await p.click(`[data-m=siosi-${v}]`); }
     await S(600);
   };
   const espera = async (n, f, d) => { for (let i = 0; i < 25 && !f(); i++) await S(200); ver(n, !!f(), d?.() || ''); }; // la compu sube con una pausa
-  const tildar = async (id) => { await p.click(`.siosi[data-siosi="${id}"] .ss-caja, .ss-hecha[data-id="${id}"]`); await S(600); };
+  const tildar = async (id) => { await p.click(cel ? `.lista.pendientes [data-id="${id}"] .caja` : `[data-lista=hoy] [data-drag-id="${id}"] .caja`); await S(600); };
+
+  // En la avanzada no hay aviso al completar: se destilda en lo hecho.
+  const destildar = async (id) => { if (modo === 'cel') { await p.click(`.diario [data-id="${id}"] .caja`); await S(600); } else await deshacer(); };
 
   await foto('0');
-  if (cel) ver('al abrir se ve lo primero de hoy', (await p.evaluate(() => scrollY)) === 0);
   // Lo que quedó de ayer
   await igual('pregunta por la que quedó sin hacer', () => p.$$eval('.ss-pregunta', (x) => x.map((y) => y.dataset.pregunta)), 'vie');
   await p.click(cel ? '.vj-cab' : '[data-a=verAtrasadas]'); await S(300);
@@ -57,18 +60,17 @@ const S = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // Marcar
   await marcar('for', 'uno'); await igual('primera marcada', arriba, '1:for');
-  ver('con hora: también en su lugar, con la marca', (await lista()).includes('for') && !!(await p.$(cel ? '.pendientes [data-id=for] .ss-punto' : '[data-lista=hoy] [data-drag-id=for] .ss-punto')));
-  await marcar('plo', 'dos'); await igual('las dos', arriba, '1:for 2:plo'); ver('sin hora: solo arriba', !(await lista()).includes('plo'), await lista());
-  await espera('guardado', () => dato('plo').siosi?.dia === hoy); await p.evaluate(() => scrollTo(0, 0)); await S(cel ? 6500 : 300); await foto('1');
+  const ids = async () => (await lista()).filter((x) => /^(r:|\w{3}$)/.test(x)).map((x) => x.replace(/^r:(\w+):.*/, '$1')), sinLibres = async () => (await ids()).filter((x) => !['des', 'alm'].includes(x)).join();
+  await igual('con hora: en su lugar, una sola vez', sinLibres, /^reu,for,/); ver('con su hora a la izquierda y la etiqueta', !!(await p.$(`${FILA} .hora-tarea, ${FILA} .f2-hora`)) && /Sí o sí hoy/.test(await p.$eval(FILA, (x) => x.textContent)));
+  await marcar('plo', 'dos'); await igual('las dos', arriba, '1:for 2:plo'); await igual('sin hora: primera entre las sin hora', sinLibres, /^reu,for,plo,/); ver('nada fijo arriba ni repetido', (await p.$$('.siosi, .ss-arriba, .ss-hecha')).length === 0 && (await ids()).filter((x) => x === 'for').length === 1);
+  await espera('guardado', () => dato('plo').siosi?.dia === hoy); await p.evaluate(() => scrollTo(0, 150)); await S(cel ? 6500 : 300); await foto('1');
   await marcar('pil', 'uno'); await igual('la nueva entra y baja la otra', arriba, '1:pil 2:for'); await igual('avisa', aviso, /Presentar el formulario" baja a Después · "Llamar al plomero" vuelve a la lista/);
-  ver('la que salió vuelve a la lista', (await lista()).includes('plo'));
   await deshacer(); await igual('Deshacer', arriba, '1:for 2:plo');
-  await tildar('for'); await igual('completar la primera: sube la segunda', arriba, 'H:for 1:plo'); await espera('completada', () => dato('for').estado === 'completada'); await S(cel ? 6500 : 300); await foto('2');
-  await tildar('for'); await igual('destildarla: vuelve a su lugar', arriba, '1:for 2:plo');
-  await tildar('plo'); await igual('completar la segunda: la primera sigue', arriba, 'H:plo 1:for'); await tildar('plo');
+  await tildar('for'); await igual('completar la primera: sube la segunda, sin renglón de hecho', arriba, '1:plo'); await espera('completada', () => dato('for').estado === 'completada'); ver('la hecha ya no está destacada', !(await ids()).includes('for')); await foto('2');
+  await destildar('for'); await igual('destildarla: vuelve a su lugar', arriba, '1:for 2:plo');
+  await tildar('plo'); await igual('completar la segunda: la primera sigue', arriba, '1:for'); await destildar('plo');
   await marcar('for', 'uno'); await igual('elegirla de nuevo le quita la marca', arriba, '1:plo');
-  if (cel) { await p.click('.siosi .timer'); await S(300); ver('▶ de arriba arranca', !!(await p.$('.siosi .timer.on'))); await p.click('.siosi .timer'); await S(300); }
-  else { await p.click('.siosi .ss-t'); await S(600); ver('el nombre abre la ficha, con las opciones', !!(await p.$('.fi-acc [data-siosi-v=uno].on'))); await foto('ficha'); await p.keyboard.press('Escape'); }
+  if (!cel) { await p.click(`${FILA} .item-texto`); await S(600); ver('el nombre abre la ficha, con las opciones', !!(await p.$('.fi-acc [data-siosi-v=uno].on'))); await p.keyboard.press('Escape'); }
 
   // Reiniciar el cumplimiento
   if (modo === 'cel') {

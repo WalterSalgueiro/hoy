@@ -23,6 +23,10 @@ poner([{ id: 'b', compromiso: '2026-12-30', desde: '2026-12-30' }]); marcar('b',
 const M = '2026-12-24'; ver('al otro día quedan primeras, en orden', SS.quedaron(ts, M).map((t) => t.id).join('') === 'db' && !SS.lugares(ts, M).uno, SS.quedaron(ts, M));
 ver('las marcadas van primeras', SS.primeroLasMarcadas(ts.filter((t) => t.estado === 'activa'), M).map((t) => t.id).join('').startsWith('db'));
 
+const ls = [['x', '9:00'], ['a'], ['y', '10:00'], ['b'], ['c'], ['d']].map(([id, hora]) => ({ id, hora })), ord = (l) => SS.enOrden(ls, l, (t) => t.hora).map((t) => t.id).join('');
+ver('sin hora: primeras entre lo que no tiene hora', ord({ uno: { id: 'd' }, dos: { id: 'a' } }) === 'xydabc', ord({ uno: { id: 'd' }, dos: { id: 'a' } }));
+ver('con hora: en su lugar', ord({ uno: { id: 'y' }, dos: null }) === 'xaybcd');
+
 // Reinicio
 const dia = (n) => A.isoMas(H, n), reg = (d) => Object.fromEntries(d.map((n) => [dia(n), 'hecha']));
 const c0 = new Date(`${dia(-30)}T10:00`).getTime(), regla = { frecuencia: 'diaria', clase: 'tilde', desde: dia(-30) };

@@ -1,4 +1,4 @@
-// "Sí o sí hoy" y "Después": las dos tareas de hoy que van fijas arriba de todo.
+// "Sí o sí hoy" y "Después": las dos tareas de hoy que se destacan en la lista, cada una en su lugar por hora.
 // En la tarea se guarda siosi: { dia, orden }. Los lugares salen de ahí: la primera sin hacer es "Sí o sí hoy"
 // y la segunda, "Después". Por eso al completar la primera la otra sube sola, y al destildarla vuelve a bajar.
 import { esEvento } from './eventos.js';
@@ -57,17 +57,16 @@ export function opciones(tareas, t, hoy) {
   return [['uno', NOMBRES.uno, actual === 'uno'], ...(hayOtra || actual === 'dos' ? [['dos', NOMBRES.dos, actual === 'dos']] : [])];
 }
 
-// Lo que va arriba de Hoy. tildar: la acción de la casilla; abrir: atributos del título; boton: el del cronómetro.
-export function tarjetas({ uno, dos, hechas }, { esc, tildar, abrir, boton }) {
-  const tarjeta = (t, lugar) => !t ? '' : `<div class="siosi ss-${lugar}" data-siosi="${t.id}">
-      <button type="button" class="ss-caja" data-a="${tildar}" data-id="${t.id}" aria-label="Completar: ${esc(t.titulo)}"></button>
-      <button type="button" class="ss-t" ${abrir(t)}><small>${NOMBRES[lugar]}</small><b>${esc(t.titulo)}</b></button>
-      ${t.hora ? `<span class="ss-hora">${t.hora}</span>` : ''}${boton(t)}
-    </div>`;
-  const lista = hechas.map((t) => `<button type="button" class="ss-hecha" data-a="${tildar}" data-id="${t.id}" title="Volver a dejarla sin hacer" aria-label="Hecho: ${esc(t.titulo)}. Tocá para volver a dejarla sin hacer">✓ Hecho: ${esc(t.titulo)}</button>`).join('');
-  return uno || lista ? `<section class="ss-arriba" aria-label="Lo primero de hoy">${lista}${tarjeta(uno, 'uno')}${tarjeta(dos, 'dos')}</section>` : '';
+// El orden del día es por hora. Las destacadas sin hora van primeras entre lo que no tiene hora.
+export function enOrden(items, { uno, dos }, conHora) {
+  const sinHora = [uno, dos].map((d) => d && items.find((t) => t.id === d.id && !conHora(t))).filter(Boolean);
+  if (!sinHora.length) return items;
+  const resto = items.filter((t) => !sinHora.includes(t)), corte = resto.findLastIndex(conHora) + 1;
+  return [...resto.slice(0, corte), ...sinHora, ...resto.slice(corte)];
 }
-export const punto = (lugar) => (lugar ? `<span class="ss-punto">${lugar === 'uno' ? 'Sí o sí' : NOMBRES.dos}</span>` : '');
+export const clase = (lugar) => (lugar ? ` ss-fila ss-${lugar}` : '');
+export const punto = (lugar) => (lugar ? `<span class="ss-punto">${NOMBRES[lugar]}</span>` : '');
+// Se pregunta arriba de Hoy.
 export const pregunta = (viejas, { esc }) => viejas.map((t) => `<div class="ss-pregunta" data-pregunta="${t.id}">
       <span>Quedó sin hacer: <b>${esc(t.titulo)}</b><br>¿Hoy también es sí o sí?</span>
       <button type="button" data-a="siosiOtra" data-id="${t.id}" data-v="si">Sí</button><button type="button" data-a="siosiOtra" data-id="${t.id}" data-v="no">No</button>

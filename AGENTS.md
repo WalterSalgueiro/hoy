@@ -46,7 +46,7 @@ Principios que guían las decisiones:
 | `fuente/src/mundo.js`, `objetivos.js` | Pantalla completa de un ámbito u objetivo, y pestaña Objetivos |
 | `fuente/src/agenda.js` | Reglas de horarios, rutinas y cumplimiento |
 | `fuente/src/foco.js`, `estructura.js`, `depende.js` | Riesgo de atraso, títulos y dependencias entre tareas |
-| `fuente/src/siosi.js`, `siosi.css` | "Sí o sí hoy" y "Después": reglas y tarjetas de la compu y el celular |
+| `fuente/src/siosi.js`, `siosi.css` | "Sí o sí hoy" y "Después": reglas, orden y aspecto en la compu y el celular |
 | `fuente/src/eventos.js`, `listas.js`, `lista.js`, `crono.js`, `papelera.js` | Citas, listas reutilizables, notas con casillas, cronómetro y Papelera |
 | `fuente/src/db.js` | Guardado en el navegador (IndexedDB) |
 | `fuente/src/sync.js` | Sincronización con Supabase |

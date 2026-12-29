@@ -1029,11 +1029,11 @@ function moverTarea(id, destino) {
   return moverRutina(id, destino);
 }
 document.addEventListener('contextmenu', (e) => {
-  const fila = e.target.closest?.('.item.fila2[data-drag-id]:not(.ocurrencia), .mu-t[data-t], .siosi[data-siosi]');
+  const fila = e.target.closest?.('.item.fila2[data-drag-id]:not(.ocurrencia), .mu-t[data-t]');
   if (!fila || e.target.closest('.crono, input, textarea, a')) return;
   e.preventDefault();
   const r = { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0, height: 0 };
-  abrirMasAcciones(fila.dataset.dragId || fila.dataset.t || fila.dataset.siosi, { punto: true, fila, getBoundingClientRect: () => r });
+  abrirMasAcciones(fila.dataset.dragId || fila.dataset.t, { punto: true, fila, getBoundingClientRect: () => r });
 });
 // Un clic en el nombre abre la ficha; doble clic lo deja editar (se espera un instante para distinguirlos).
 let clicNombre = null;
@@ -3698,9 +3698,9 @@ function vistaInicio() {
   const pasadasHoy = todoHoy.filter(pasada);
   const enCurso = todoHoy.filter((t) => lugar(t) === 'curso');
   const atrasadasHoy = todoHoy.filter((t) => lugar(t) === 'atrasada');
-  // "Sí o sí hoy" y "Después" van arriba; si tienen hora, también en su lugar.
+  // "Sí o sí hoy" y "Después" van en su lugar por hora; sin hora, primeras entre lo que no tiene.
   const siosi = esHoy ? SS.lugares(datos.tareas, dia) : { uno: null, dos: null, hechas: [] };
-  const hoy = [...enCurso, ...todoHoy.filter((t) => lugar(t) === 'pendiente' && !(SS.lugarDe(t.id, siosi) && !t.hora))];
+  const hoy = SS.enOrden([...enCurso, ...todoHoy.filter((t) => lugar(t) === 'pendiente')], siosi, (t) => t.hora || t.inicio);
   // Huecos libres entre lo que tiene hora (hoy desde ahora; otros días desde las 6:00, hasta las 23:59).
   const ahoraMin = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
   const hz = state.verHuecos && !q ? A.huecos(hoy, E.esEvento, { desde: esHoy ? Math.max(360, ahoraMin) : 360 }) : null;
@@ -3708,7 +3708,7 @@ function vistaInicio() {
   const botonTerminado = hayTerminado
     ? `<button type="button" class="boton-pasadas ${state.verPasadas ? 'on' : ''}" data-a="verPasadas" title="${textoTerminado}" aria-label="${textoTerminado}" aria-pressed="${state.verPasadas}">${ICONO.historial}</button>`
     : '';
-  const filaDia = (t) => (t.virtual ? filaRutina(t) : E.esEvento(t) ? itemEvento(t, { referencia: L.ancestros(t, idx).map((x) => esc(x.titulo)).join(' › ') }) : item(t, { conChip: true }).replace('<span class="f2-l1">', (x) => x + SS.punto(SS.lugarDe(t.id, siosi))));
+  const filaDia = (t) => (t.virtual ? filaRutina(t) : E.esEvento(t) ? itemEvento(t, { referencia: L.ancestros(t, idx).map((x) => esc(x.titulo)).join(' › ') }) : item(t, { conChip: true }).replace('class="item fila2', (x) => x + SS.clase(SS.lugarDe(t.id, siosi))).replace('<span class="f2-izq">', (x) => x + SS.punto(SS.lugarDe(t.id, siosi))));
   // Una sola línea: si hay algo en curso, la línea cruza el primero; si no, va entre lo pasado y lo pendiente.
   const lineaHtml = `<span class="lh-hora" data-hora-actual>${A.horaActual()}</span><span class="lh-raya"></span>${botonTerminado}`;
   const lineaBloque = '<span class="lh-raya"></span>';
@@ -3753,11 +3753,10 @@ function vistaInicio() {
 
       <section class="columna columna-hoy">
         ${selectorDia(idx)}
-        ${SS.tarjetas(siosi, { esc, tildar: 'toggle', abrir: (t) => `data-ficha="${t.id}"`, boton: botonCrono })}
         ${esHoy ? SS.pregunta(SS.quedaron(atrasadas(idx), dia), { esc }) + bloqueAtrasadas(idx) + bloqueVencen(idx) : ''}
         ${campoHoy()}
         ${iconoPasadas}
-        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : siosi.uno ? 'Nada más para hoy.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para ${esc(paraDia(dia))}. Arrastrá una tarea acá o agregá una cita.`}">${(hz?.arriba ? filaHueco(hz.arriba) : '') + hoy.map((t, i) => (esHoy && i === 0 && enCurso.length ? conLinea(filaDia(t), t) : filaDia(t)) + (hz?.despues.has(i) ? filaHueco(hz.despues.get(i)) : '')).join('')}</div>
+        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para ${esc(paraDia(dia))}. Arrastrá una tarea acá o agregá una cita.`}">${(hz?.arriba ? filaHueco(hz.arriba) : '') + hoy.map((t, i) => (esHoy && i === 0 && enCurso.length ? conLinea(filaDia(t), t) : filaDia(t)) + (hz?.despues.has(i) ? filaHueco(hz.despues.get(i)) : '')).join('')}</div>
       </section>
 
       <div class="col-izq">
