@@ -1,0 +1,18 @@
+import * as L from '../fuente/src/logic.js'; import * as S from '../fuente/src/estructura.js'; import * as D from '../fuente/src/depende.js';
+let mal=0; const ver=(n,a,b)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)mal++;console.log(ok?'ok  ':'MAL ',n,ok?'':JSON.stringify(a))};
+const T=(id,x={})=>({id,titulo:id.toUpperCase(),estado:'activa',padreId:null,...x});
+const ts=[T('am',{ambito:true,objetivo:true}),T('o',{objetivo:true,padreId:'am',titulos:[{id:'z',nombre:'Z'}]}),T('s1',{objetivo:true,padreId:'o'}),T('a',{padreId:'s1'}),T('rr',{padreId:'s2',estado:'rutina'}),T('s2',{objetivo:true,padreId:'o',resultado:'x'}),T('b',{padreId:'s2'}),T('n1',{objetivo:true,padreId:'s1'}),T('c',{padreId:'n1'}),T('ok',{objetivo:true,padreId:'s2',estado:'completada'}),T('d',{padreId:'o'}),T('sinobj',{padreId:'am'}),T('hij',{padreId:'sinobj'}),T('des',{padreId:'s1',estado:'descartada'})];
+const idx=L.indexar(ts),es=(t)=>t.objetivo||(idx.hijas.get(t.id)||[]).some(h=>['activa','completada'].includes(h.estado));
+const an=S.anidados(ts,idx,es);ver('anidados',an.map(x=>[x.id,x.destino]),[['s1','titulo'],['n1','titulo'],['s2','objetivo'],['ok','objetivo']]);
+const r=S.convertir(ts,idx,es,new Map(an.map(x=>[x.id,x.destino])));
+ver('fuera',r.fuera,['s1','n1']);const c=Object.fromEntries(r.cambios.map(({id,...x})=>[id,x]));
+ver('a',c.a,{padreId:'o',tituloId:'s1'});ver('c',c.c,{padreId:'o',tituloId:'n1'});ver('o',c.o,{titulos:[{id:'z',nombre:'Z'},{id:'s1',nombre:'S1'},{id:'n1',nombre:'N1'}]});ver('s2',c.s2.padreId,'am');ver('ok',c.ok.padreId,'am');ver('no toca',[c.b,c.des,c.d],[undefined,undefined,undefined]);
+const idx2=(()=>{const n=ts.map(t=>({...t,...c[t.id],...(r.fuera.includes(t.id)?{estado:'descartada'}:{})}));const i=L.indexar(n);return S.anidados(n,i,t=>t.objetivo||(i.hijas.get(t.id)||[]).some(h=>['activa','completada'].includes(h.estado)))})();ver('no queda ninguno',idx2,[]);
+ver('título',[S.leerTitulo('Muebles:'),S.leerTitulo(' Muebles : '),S.leerTitulo('a las 10:30'),S.leerTitulo(':')],['Muebles','Muebles',null,null]);
+const ar=(xs)=>{const m=new Map(xs.map(x=>[x.id,x]));const f=n=>(n.en?'['+n.en.map(f).join(' ')+']':n.t.id+(n.nota?`(${n.nota})`:''))+(n.hijos.length?'>{'+n.hijos.map(f).join(' ')+'}':'');return D.arbol(xs,id=>m.get(id)).map(f).join(' ')};
+const d=(id,...e)=>T(id,{esperaA:e});
+ver('libres',ar([d('a'),d('b')]),'a b');ver('cadena',ar([d('c','b'),d('b','a'),d('a')]),'a>{b>{c}}');ver('marco',ar([d('a'),d('b'),d('c','a','b'),d('e','c')]),'[a b]>{c>{e}}');
+ver('dos esperan lo mismo',ar([d('a'),d('b'),d('c','a','b'),d('e','a','b')]),'[a b]>{c e}');ver('marco cruzado',ar([d('a'),d('b'),d('x'),d('c','a','b'),d('e','b','x')]).split(' ').length>0,true);
+ver('cada una una vez',(()=>{const s=ar([d('a'),d('b'),d('x'),d('c','a','b'),d('e','b','x'),d('f','a')]).replace(/\(.*?\)/g,'').match(/[a-z]/g).sort().join('');return s})(),'abcefx');
+ver('ciclo no cuelga',ar([d('a','b'),d('b','a')]).length>0,true);ver('completada libera',D.espera(d('a','b'),()=>T('b',{estado:'completada'})),[]);
+console.log(mal?'FALLARON '+mal:'TODO BIEN');

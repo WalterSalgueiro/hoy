@@ -1,0 +1,15 @@
+import * as A from '../fuente/src/agenda.js';
+let mal=0; const ig=(a,b,q)=>{ if(JSON.stringify(a)!==JSON.stringify(b)){mal++;console.log('MAL',q,JSON.stringify(a),'≠',JSON.stringify(b));} };
+const s=(d,x={})=>({regla:{frecuencia:'semanal',dias:d},...x});
+const P=[[{},'todos los días'],[s([1]),'lunes'],[s([1,2,3,4,5]),'lunes a viernes'],[s([6,0]),'sábado y domingo'],[s([1,3,5]),'lunes, miércoles y viernes'],[s([0,1,2,3,4,5,6]),'todos los días'],[s([]),'sin días'],[s([1],{hora:'07:00',horaFin:'08:00'}),'lunes · 07:00–08:00'],[{regla:{frecuencia:'cadaN',cada:3}},'cada 3 días'],[{regla:{frecuencia:'mensual',diaMes:5}},'el 5 de cada mes']];
+P.forEach(([r,t])=>ig(A.reglaEnPalabras(r),t,t));
+const d=(t)=>A.leerRegla(t);
+ig(d('Limpiar el horno, sábados'),{titulo:'Limpiar el horno',regla:{frecuencia:'semanal',dias:[6]}},'sab');
+ig(d('Regar, lunes, miércoles y viernes')?.regla.dias,[1,3,5],'varios');
+ig(d('Comprar pan, leche, martes'),{titulo:'Comprar pan, leche',regla:{frecuencia:'semanal',dias:[2]}},'coma');
+ig(d('Practicar, de lunes a viernes')?.regla.dias,[1,2,3,4,5],'rango');
+ig(d('Practicar, los lunes y los jueves')?.regla.dias,[1,4],'los');
+ig(d('X, fines de semana')?.regla.dias,[6,0],'finde'); ig(d('X, todos los días')?.regla.frecuencia,'diaria','diaria');
+ig(d('X, cada 3 días')?.regla.cada,3,'n'); ig(d('X, el 5 de cada mes')?.regla.diaMes,5,'mes');
+ig(d('Limpiar el horno'),null,'nada'); ig(d('Comprar pan, leche'),null,'coma sin regla'); ig(d(', lunes'),null,'sin titulo');
+console.log(mal?`${mal} mal`:'regla: todo bien');

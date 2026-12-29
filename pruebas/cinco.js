@@ -1,0 +1,72 @@
+const K = require('./comun.js'); const { ver, dato, srv } = K;
+const F = (n) => `/tmp/c-${n}.png`;
+const hoy = K.iso();
+const hora = new Date(`${hoy}T15:00:00-03:00`);
+const N0 = `window.__av=[];window.Notification=class{constructor(t,o){window.__av.push([t,o.body])}static permission='granted';static requestPermission(){return Promise.resolve('granted')}};`;
+(async () => {
+  K.semilla();
+  const a = Date.now() - 3 * 864e5, m = hora.getTime();
+  const T = (id, titulo, x) => srv.filas.set(`tareas:${id}`, { user_id: 'U1', tabla: 'tareas', id, actualizada: a, modificado: new Date(a).toISOString().replace('Z', '000+00:00'), datos: { id, titulo, creada: a, actualizada: a, completada: null, notas: '', estado: 'activa', padreId: 'hogar', ...x } });
+  const S = (id, tareaId, i, f) => srv.filas.set(`sesiones:${id}`, { user_id: 'U1', tabla: 'sesiones', id, actualizada: a, modificado: new Date(a).toISOString().replace('Z', '000+00:00'), datos: { id, tareaId, inicio: i, fin: f, hecho: '', proximo: '', actualizada: a } });
+  const R = (id, tit, h, hf, clase, x = {}) => T(id, tit, { estado: 'rutina', hora: h, horaFin: hf, regla: { frecuencia: 'diaria', clase, desde: K.iso(-5) }, ...x });
+  R('rv', 'Rutina vencida', '08:00', '08:30', 'tilde'); R('rh', 'Rutina hecha', '09:00', '09:30', 'tilde', { registro: { [hoy]: 'hecha' }, hechaA: { [hoy]: m - 5 * 3600e3 } });
+  R('bp', 'Bloque pasado', '10:00', '11:00', 'bloque'); R('bf', 'Trabajo en la oficina', '16:00', '18:00', 'bloque'); R('rf', 'Leer', '15:12', '15:40', 'tilde');
+  T('cita', 'Dentista', { estado: 'activa', tipo: 'cita', fecha: hoy, inicio: '15:31', fin: '16:00' });
+  T('th', 'Tarea hecha', { estado: 'completada', completada: m - 3600e3, compromiso: hoy }); T('tv', 'Tarea vencida con hora', { compromiso: hoy, hora: '12:00', horaFin: '12:30' });
+  T('largo', 'Presentar los papeles completos de la inscripción en la biblioteca', { compromiso: hoy, hora: '15:10', horaFin: '16:10', limite: 60, notas: 'x\n[ ] a\n[x] b' });
+  S('sp', 't3', m - 90 * 60000, m - 70 * 60000);
+  const b = await K.chromium.launch();
+  const p = await K.pagina(b, 'movil', { hora, viewport: { width: 373, height: 780 } }, N0 + "localStorage.setItem('vistaMovil',localStorage.getItem('vistaMovil')||'x');");
+  const arriba = () => p.$$eval('.pasadas .titulo, .pasadas .ro-t, .atrasadas .titulo', (e) => e.map((x) => x.textContent.trim().split('\n')[0]).join('|'));
+  let s = await arriba(); console.log('avanzada:', s);
+  ver('avanzada muestra todo', ['Rutina vencida', 'Rutina hecha', 'Bloque pasado', 'Tarea hecha', 'Comprar pilas', 'Tarea vencida'].every((x) => s.includes(x)), s);
+  await p.screenshot({ path: F('avanzada'), fullPage: true });
+  await p.evaluate(() => localStorage.setItem('vistaMovil', 'simple')); 
+  const p2 = await K.pagina(b, 'movil', { hora, viewport: { width: 373, height: 780 } }, N0 + "localStorage.setItem('vistaMovil','simple');");
+  const q = p2, arr2 = () => q.$$eval('.pasadas .titulo, .pasadas .ro-t, .atrasadas .titulo', (e) => e.map((x) => x.textContent.trim()).join('|'));
+  s = await arr2(); console.log('simple:', s);
+  ver('simple: solo lo que falta', !/hecha|Bloque/.test(s) && ['Rutina vencida', 'pilas', 'Tarea vencida'].every((x) => s.includes(x)), s);
+  await q.screenshot({ path: F('simple'), fullPage: true });
+  // cronómetro
+  await q.click('[data-a="timer"][data-id="largo"]'); await q.waitForTimeout(400);
+  console.log('hojas', await q.$$eval('.hoja-fondo', (e) => e.map((x) => x.id + ':' + x.innerText.slice(0, 200))));
+  if (await q.$('.hoja-fondo')) { await q.screenshot({ path: F('hoja') }); }
+  await q.clock.runFor(61000);
+  ver('ventanita visible con nombre', (await q.textContent('#barra-crono')).includes('Presentar los papeles completos'), await q.textContent('#barra-crono'));
+  await q.screenshot({ path: F('corre') });
+  await q.evaluate(() => scrollTo(0, 9999)); await q.waitForTimeout(200); await q.screenshot({ path: F('abajo') });
+  await q.click('#barra-crono [data-a="barraPlay"]'); await q.waitForTimeout(300);
+  ver('en pausa sigue', await q.isVisible('#barra-crono') && /pausa/.test(await q.textContent('#barra-crono')));
+  ver('guardó el tramo', [...srv.filas.values()].some((x) => x.tabla === 'sesiones' && x.datos.tareaId === 'largo') || await q.evaluate(() => JSON.stringify(localStorage).includes('largo')));
+  await q.screenshot({ path: F('pausa') });
+  await q.reload(); await q.waitForSelector('.cab'); await q.waitForTimeout(500);
+  ver('en pausa tras recargar', await q.isVisible('#barra-crono'));
+  await q.click('#barra-crono [data-a="barraPlay"]'); await q.waitForTimeout(300);
+  console.log('hojas al seguir', await q.$$eval('.hoja-fondo', (e) => e.map((x) => x.id + ':' + x.innerText.slice(0, 200))));
+  ver('sigue', /Pausar/.test(await q.textContent('#barra-crono')), await q.textContent('#barra-crono'));
+  // ficha
+  await q.evaluate(() => document.querySelectorAll('.hoja-fondo').forEach((x) => x.remove()));
+  await q.click('#barra-crono .bc-txt'); await q.waitForSelector('#hoja-ficha');
+  const vis = () => q.evaluate(() => { const r = document.querySelector('.fi-titulo').getBoundingClientRect(); const x = document.elementFromPoint(r.left + 20, r.top + 8); return r.top >= 0 && r.height > 15 && x?.className === 'fi-titulo'; });
+  await q.screenshot({ path: F('ficha') });
+  ver('título visible', await vis());
+  await q.evaluate(() => { document.querySelector('.fi-cuerpo').scrollTop = 9999; }); ver('título visible al bajar', await vis()); await q.screenshot({ path: F('ficha2') });
+  for (const [w, h] of [[360, 560], [360, 330], [780, 340]]) { await q.setViewportSize({ width: w, height: h }); await q.waitForTimeout(150); ver(`título visible ${w}x${h}`, await vis()); }
+  await q.screenshot({ path: F('ficha3') });
+  await q.setViewportSize({ width: 373, height: 780 }); await q.click('#hoja-ficha .fi-cerrar');
+  await q.click('#barra-crono [data-a="barraHecha"]'); await q.waitForTimeout(500);
+  console.log('tras hecha', await q.$$eval('.hoja-fondo', (e) => e.map((x) => x.innerText.slice(0, 200))), 'barra', await q.isVisible('#barra-crono'));
+  ver('hecha', await q.evaluate(() => JSON.parse(JSON.stringify(Object.values(localStorage))).some((v) => /"id":"largo"[^}]*"estado":"completada"/.test(v))) || dato('largo').estado === 'completada', dato('largo'));
+  // avisos
+  await q.evaluate(() => document.querySelectorAll('.hoja-fondo').forEach((x) => x.remove()));
+  await q.click('[data-a="avisos"]'); await q.click('#hoja-avisos [name="activo"]'); await q.waitForTimeout(200);
+  await q.screenshot({ path: F('avisos') });
+  await q.clock.runFor(16000);
+  let av = await q.evaluate(() => window.__av); console.log(av);
+  ver('avisa Dentista (30′) y todavía no Leer (10′)', !av.some((x) => x[0] === 'Rutina: Leer') && av.some((x) => x[0] === 'Cita: Dentista') === true, av);
+  const n = av.length; await q.clock.runFor(60000); av = await q.evaluate(() => window.__av);
+  ver('a los 10′ avisa Leer', av.some((x) => x[0] === 'Rutina: Leer'), av);
+  ver('no repite', new Set(av.map((x) => x[0])).size === av.length, av);
+  ver('oficina no todavía', !av.some((x) => /oficina/.test(x[0])));
+  await b.close(); K.fin();
+})().catch((e) => { console.log('ERR', e.message.slice(0, 600)); process.exit(1); });

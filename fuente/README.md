@@ -15,4 +15,6 @@ Esta carpeta tiene el código de la app. La raíz del repo es la versión public
 
 Doble clic en `hoy\fuente\actualizar.bat`: trae los últimos cambios, instala lo que falte y abre la app en http://localhost:5173.
 
-Los datos no están en el repo: viven en el navegador y se sincronizan por Google Drive (botón Drive).
+Los datos no están en el repo: viven en el navegador y se sincronizan con Supabase.
+
+Para continuar el desarrollo, con cualquier IA o sin ella, empezá por `AGENTS.md`, en la raíz del repo.
