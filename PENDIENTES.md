@@ -3,13 +3,13 @@
 Cambios acordados con Walter que todavía no están en la app. Se incorporan solo cuando dice "Ejecutar lista".
 Esta es la lista vigente desde el 29/12/2026. Reemplaza a "Futuras actualizaciones" del documento "Visión de la app de tareas", que queda como historial.
 
-- [ ] **"Sí o sí hoy" y "Después" debajo de la línea de la hora, sin duplicado (compu y las dos vistas del celular).**
-  - **Lugar:** las dos van juntas, justo debajo de la línea roja, tengan hora o no. Si hay algo en curso, la línea cruza ese bloque y las dos quedan enseguida debajo. El lugar lo da la importancia y no la hora: una destacada de las 21:00 se ve antes que una cita de las 19:30.
-  - **Sin duplicado:** cada una aparece una sola vez; ya no se repite en su horario.
-  - **Con hora:** a la izquierda van el inicio, el fin y la duración, como en las demás tareas con hora. Conservan el ⚠ si se superponen con algo y el tiempo que falta. Sin hora, quedan sin esa columna.
-  - **Huecos libres:** su horario sigue ocupado, aunque la tarjeta esté arriba.
-  - **Si se le pasa la hora,** no se mueve de ahí y se marca como atrasada.
-  - **"✓ Hecho: …"** también pasa debajo de la línea.
+- [ ] **"Sí o sí hoy" y "Después": en su lugar por hora, destacadas solo por el aspecto (compu y las dos vistas del celular).**
+  - Reemplaza las tarjetas fijas de arriba. La lista queda siempre ordenada por hora y cada una aparece una sola vez, en el lugar que le toca.
+  - Se distinguen por el recuadro, el color ámbar y la etiqueta: "Sí o sí hoy" con fondo y letra más grande, "Después" con borde fino.
+  - **Con hora:** a la izquierda van el inicio, el fin y la duración, como en las demás. Conservan el ⚠ y el tiempo que falta.
+  - **A confirmar con Walter, propuesta:** sin hora, van primeras entre las tareas sin hora.
+  - **A confirmar con Walter, propuesta:** al completarse, se comportan como cualquier tarea hecha, sin el renglón "✓ Hecho: …" arriba; y el celular vuelve a abrir en la hora actual.
+  - No cambian: cómo se marcan, que la segunda suba al completar la primera, la pregunta del día siguiente y el aviso de las 18:00.
 
 - [x] **Reiniciar el cumplimiento de una rutina o de un grupo (compu y celular).** Publicada el 29/12/2026, versión 2026_12_29_15_13.
   - Nada anterior a "Empieza el" cuenta: ni lo hecho, ni lo salteado, ni lo pendiente. Esos días se ven como "no tocaba" en los últimos 7 días y en el calendario, y el cumplimiento arranca de cero. En un grupo vale también para sus pasos.
