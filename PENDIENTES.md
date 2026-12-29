@@ -15,3 +15,12 @@ Esta es la lista vigente desde el 29/12/2026. Reemplaza a "Futuras actualizacion
   - Los choques se siguen marcando: una tarea que se superpone con una de ellas conserva el ⚠.
   - El número al lado del "+" deja de contarlas en la vista simple.
   - Los avisos antes de empezar no cambian. No lleva botón para mostrarlas.
+
+- [ ] **"Sí o sí hoy": destacar una tarea de Hoy, y una segunda por debajo (compu y las dos vistas del celular).**
+  - **Dos lugares, una tarea en cada uno,** fijos arriba de todo en Hoy. "Sí o sí hoy": fondo y borde ámbar, letra más grande. "Después": debajo, borde ámbar fino, sin fondo; destaca menos que la primera y más que el resto.
+  - **Cómo se marca:** desde la ficha de la tarea o con el clic derecho en la compu, eligiendo "Sí o sí hoy" o "Después". Si no estaba planificada para hoy, pasa a hoy.
+  - **Si el primer lugar está ocupado,** la nueva entra ahí, la que estaba baja a "Después" y se avisa, con Deshacer. Si había otra en "Después", vuelve a la lista común.
+  - **Al completar la primera,** la segunda sube sola a "Sí o sí hoy" y arriba queda, chico, "✓ Hecho: …". El segundo lugar queda libre. Si se completa antes la segunda, la primera sigue igual. Si se destilda la primera, vuelve a su lugar y la otra baja a "Después".
+  - **Si tiene hora,** se ve arriba y también en su lugar del día.
+  - **Si termina el día sin hacerse,** al día siguiente aparece primera en "Sin hacer de días anteriores", con la marca, y se pregunta si hoy también. No pasa sola. Vale para las dos.
+  - **Recordatorio:** si a las 18:00 la "Sí o sí hoy" sigue sin hacer, un aviso en el celular, solo con los avisos activados. Requiere reinstalar la función `avisos`.
