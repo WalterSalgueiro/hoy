@@ -46,6 +46,7 @@ Principios que guían las decisiones:
 | `fuente/src/mundo.js`, `objetivos.js` | Pantalla completa de un ámbito u objetivo, y pestaña Objetivos |
 | `fuente/src/agenda.js` | Reglas de horarios, rutinas y cumplimiento |
 | `fuente/src/foco.js`, `estructura.js`, `depende.js` | Riesgo de atraso, títulos y dependencias entre tareas |
+| `fuente/src/siosi.js`, `siosi.css` | "Sí o sí hoy" y "Después": reglas y tarjetas de la compu y el celular |
 | `fuente/src/eventos.js`, `listas.js`, `lista.js`, `crono.js`, `papelera.js` | Citas, listas reutilizables, notas con casillas, cronómetro y Papelera |
 | `fuente/src/db.js` | Guardado en el navegador (IndexedDB) |
 | `fuente/src/sync.js` | Sincronización con Supabase |
@@ -75,7 +76,7 @@ npm run build    # deja la versión compilada en fuente/dist
 - **Pruebas automáticas:** `cd pruebas && node correr.mjs`. La instalación y el detalle están en `como-se-trabaja.md`.
 - **Publicar:** solo con "Ejecutar lista" ya dicho, y con los pasos de `como-se-trabaja.md`. Código y versión compilada van a `main` en el mismo commit; GitHub Pages publica la raíz.
 - **Volver atrás:** revertir ese commit y subirlo.
-- **Función `avisos`:** no se actualiza al publicar la app. Usa código de `agenda.js`, `avisos.js`, `eventos.js` y `crono.js`; si un cambio en esos archivos afecta los avisos, hay que reinstalarla en Supabase.
+- **Función `avisos`:** no se actualiza al publicar la app. Usa código de `agenda.js`, `avisos.js`, `eventos.js`, `crono.js` y `siosi.js`; si un cambio en esos archivos afecta los avisos, hay que reinstalarla en Supabase.
 
 ## Al terminar
 

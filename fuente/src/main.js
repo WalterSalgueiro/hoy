@@ -24,6 +24,8 @@ import { crearMundo } from './mundo.js';
 import { crearObjetivos } from './objetivos.js';
 import { carpetaDe } from './carpeta.js';
 import { normHora } from './horas.js';
+import * as SS from './siosi.js';
+import './siosi.css';
 
 const app = document.getElementById('app');
 
@@ -991,6 +993,7 @@ function abrirMasAcciones(id, ancla) {
   const objetivo = t.padreId && t.padreId !== db.SUELTAS ? porId(t.padreId)?.titulo : 'Sin ámbito';
   const el = abrirMenuFila(id, ancla, 'mf-acciones', `
     ${opcionFila('ficha', ICONO.nota, 'Abrir ficha', 'o tocá el nombre')}
+    ${opcionesSiosi(t).map(([v, txt, on]) => opcionFila(`siosi-${v}`, ICONO.estrella, txt, on ? 'quitar la marca' : '')).join('')}
     ${opcionFila('mover', ICONO.mover, 'Mover a…', objetivo)}
     ${opcionFila('vence', ICONO.bandera, 'Vence…', t.hasta ? Dia.nombreDia(t.hasta) : 'sin fecha')}
     ${opcionFila('desde', ICONO.reloj_arena, 'Disponible desde…', diferida(t) ? Dia.nombreDia(t.desde) : '')}
@@ -1007,6 +1010,7 @@ function abrirMasAcciones(id, ancla) {
     if (!m) return;
     cerrarSelectorDesde();
     if (m === 'ficha') abrirFicha(id, fija);
+    else if (m.startsWith('siosi-')) elegirSiosi(id, m.slice(6));
     else if (m === 'mover') abrirSelectorObjetivo(fija, { actual: t.padreId, excluir: id, titulo: `Mover "${t.titulo}" a…`, alElegir: (d) => moverTarea(id, d) });
     else if (m === 'vence') abrirSelectorVence(id, fija);
     else if (m === 'desde') abrirSelectorDesde(id, fija);
@@ -1025,11 +1029,11 @@ function moverTarea(id, destino) {
   return moverRutina(id, destino);
 }
 document.addEventListener('contextmenu', (e) => {
-  const fila = e.target.closest?.('.item.fila2[data-drag-id]:not(.ocurrencia), .mu-t[data-t]');
+  const fila = e.target.closest?.('.item.fila2[data-drag-id]:not(.ocurrencia), .mu-t[data-t], .siosi[data-siosi]');
   if (!fila || e.target.closest('.crono, input, textarea, a')) return;
   e.preventDefault();
   const r = { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0, height: 0 };
-  abrirMasAcciones(fila.dataset.dragId || fila.dataset.t, { punto: true, fila, getBoundingClientRect: () => r });
+  abrirMasAcciones(fila.dataset.dragId || fila.dataset.t || fila.dataset.siosi, { punto: true, fila, getBoundingClientRect: () => r });
 });
 // Un clic en el nombre abre la ficha; doble clic lo deja editar (se espera un instante para distinguirlos).
 let clicNombre = null;
@@ -1598,6 +1602,7 @@ function abrirMenuRutina(id, ancla) {
   el.innerHTML = `<p class="sd-titulo">${ICONO.rutina}${esc(r.titulo)}</p>
     <button type="button" data-m="nombre">Cambiar nombre</button>
     <button type="button" data-m="regla">Cada cuánto y cuándo empieza…</button>
+    ${!grupoDeR && A.sePuedeReiniciar(r, L.hoyISO()) ? '<button type="button" data-m="reiniciar" title="Lo anterior a hoy deja de contar en el cumplimiento; no se borra">Reiniciar desde hoy</button>' : ''}
     <button type="button" data-m="hora">Hora (todos los días)…</button>
     ${r.esGrupo ? '<button type="button" data-m="paso">+ Agregar paso…</button>' : ''}
     ${grupoDeR ? `<button type="button" data-m="subir">↑ Subir en ${esc(grupoDeR.titulo)}</button><button type="button" data-m="bajar">↓ Bajar</button><button type="button" data-m="dur">Duración en el grupo (${A.minCorto(A.durPaso(r))})…</button><button type="button" data-m="sacar">Sacar del grupo</button>` : !r.esGrupo && datos.tareas.some(A.esGrupo) ? '<button type="button" data-m="agrupar">Agregar a un grupo…</button>' : ''}
@@ -1625,6 +1630,7 @@ function abrirMenuRutina(id, ancla) {
       if (n > 0) { registrar(`duración de "${r.titulo}"`).then(() => db.guardarTarea(id, { duracion: n })).then(() => { render(); programarSubida(); avisoDeshacer(`Duración: ${A.minCorto(n)}`); }); }
     }
     else if (m === 'regla') abrirReglaRutina(id, ancla);
+    else if (m === 'reiniciar') registrar(`reiniciar "${r.titulo}"`).then(() => db.guardarTarea(id, A.alReiniciar(r, L.hoyISO()))).then(() => { render(); programarSubida(); avisoDeshacer('El cumplimiento cuenta desde hoy'); });
     else if (m === 'hora') abrirHorario(`r:${id}:${L.hoyISO()}`, ancla, { alcance: 'todos' });
     else if (m === 'mover') abrirSelectorObjetivo(ancla, { actual: r.padreId, excluir: id, titulo: `Mover "${r.titulo}" a…`, alElegir: (d) => moverRutina(id, d) });
     else if (m === 'pausa') acciones.pausarRutina({ id }, ancla);
@@ -2815,7 +2821,8 @@ function camposFicha(el, id, fija, convertir) {
     if (rutina) nuevaRegla = null;
     const g = rutina ? t.regla || { frecuencia: 'diaria', clase: 'tilde' } : nuevaRegla;
     const carpeta = carpetaDe(t, porId);
-    const f = JSON.stringify([t.estado, evento, objetivo, t.origen, g, t.limite, carpeta?.url, carpeta?.de.titulo]);
+    const siosi = opcionesSiosi(t);
+    const f = JSON.stringify([t.estado, evento, objetivo, t.origen, g, t.limite, carpeta?.url, carpeta?.de.titulo, siosi]);
     if (f !== forma) {
       forma = f;
       filas.innerHTML = `
@@ -2834,6 +2841,7 @@ function camposFicha(el, id, fija, convertir) {
           <div class="fi-chips"><button type="button" class="hz-chip ${g.clase === 'bloque' ? '' : 'on'}" data-clase="tilde" title="Se marca hecha">Con tilde</button><button type="button" class="hz-chip ${g.clase === 'bloque' ? 'on' : ''}" data-clase="bloque" title="Reserva el horario">Solo bloque</button></div>
           ${rutina ? '' : '<div class="fi-chips fi-convertir"><button type="button" class="hz-chip" data-cancelar-regla>Cancelar</button><button type="button" class="hz-chip primario" data-hacer-rutina>Convertir en rutina</button></div>'}</div>` : ''}`;
       acc.innerHTML = evento || rutina || objetivo || g || !abierta ? '' : `
+        ${siosi.map(([v, txt, on]) => `<span class="ss-elegir"><button type="button" class="${on ? 'on' : ''}" data-siosi-v="${v}" aria-pressed="${on}">${ICONO.estrella}${txt}</button></span>`).join('')}
         ${idea ? `<button type="button" data-acc="hoy">${ICONO.sol}Planificar para hoy</button>` : ''}
         ${t.estado === 'posible' ? '<button type="button" data-acc="activar">Volver a activa</button>' : `<button type="button" data-acc="posible">${ICONO.posible}Pasar a posible</button>`}
         ${t.origen ? '' : `<button type="button" data-acc="frecuente">${ICONO.estrella}Guardar como frecuente</button>`}
@@ -2882,6 +2890,7 @@ function camposFicha(el, id, fija, convertir) {
       await render(); programarSubida();
       return avisoDeshacer('Ahora es una rutina ⟲');
     }
+    if (b.dataset.siosiV) return elegirSiosi(id, b.dataset.siosiV);
     const a = b.dataset.acc;
     if (a === 'hoy') return clasificarIdea(id, { estado: 'activa', padreId: t.padreId || db.SUELTAS, compromiso: L.hoyISO() }, 'Planificada para hoy');
     if (a === 'activar') return acciones.activarPosible({ id });
@@ -3537,6 +3546,21 @@ const atrasadas = (idx) =>
     .filter((t) => t.estado === 'activa' && t.compromiso && t.compromiso < L.hoyISO() && !E.esEvento(t) && !esObjetivo(t, idx))
     .sort((a, b) => b.compromiso.localeCompare(a.compromiso));
 
+// "Sí o sí hoy" y "Después". Elegir el lugar que ya tiene le quita la marca.
+async function aplicarSiosi({ cambios, texto }, que) {
+  await registrar(que);
+  for (const { id, ...c } of cambios) await db.guardarTarea(id, c);
+  await render();
+  programarSubida();
+  avisoDeshacer(texto);
+}
+function elegirSiosi(id, lugar) {
+  const t = porId(id), hoy = L.hoyISO();
+  const quitar = SS.lugarDe(id, SS.lugares(datos.tareas, hoy)) === lugar;
+  return aplicarSiosi(quitar ? SS.alQuitar(t) : SS.alMarcar(datos.tareas, t, lugar, hoy), `marcar "${t.titulo}"`);
+}
+const opcionesSiosi = (t) => (esObjetivo(t, L.indexar(datos.tareas)) ? [] : SS.opciones(datos.tareas, t, L.hoyISO()));
+
 // Vencen en 3 días o menos (o ya vencieron) y no están planificadas para hoy ni para otro día.
 function porVencer(idx) {
   const atr = new Set(atrasadas(idx).map((t) => t.id));
@@ -3577,7 +3601,7 @@ function deCuando(iso) {
 }
 
 function bloqueAtrasadas(idx) {
-  const lista = atrasadas(idx);
+  const lista = SS.primeroLasMarcadas(atrasadas(idx), L.hoyISO());
   if (!lista.length) return '';
   const fechas = [...new Set(lista.map((t) => t.compromiso))];
   const titulo = `${lista.length} sin hacer ${fechas.length === 1 ? deCuando(fechas[0]) : 'de días anteriores'}`;
@@ -3588,7 +3612,7 @@ function bloqueAtrasadas(idx) {
       </button>
       ${state.verAtrasadas ? `
         <ul class="atr-lista">${lista.map((t) => `<li class="atr-fila">
-            <span class="atr-texto">${camino(t) ? `<span class="ref-camino">${camino(t)} ›</span>` : ''}<span>${esc(t.titulo)}</span></span>
+            <span class="atr-texto">${camino(t) ? `<span class="ref-camino">${camino(t)} ›</span>` : ''}<span>${SS.quedo(t, L.hoyISO()) ? SS.punto('uno') : ''}${esc(t.titulo)}</span></span>
             <span class="atr-cuando">${deCuando(t.compromiso)}</span>
             <span class="atr-acciones">
               ${Dia.atajosDia().map(([nombre, iso]) => `<button type="button" data-a="atrasadaA" data-id="${t.id}" data-v="${iso}" title="Pasarla ${iso === L.hoyISO() ? 'a hoy' : `al ${Dia.fechaDia(iso)}`}">${nombre}</button>`).join('')}
@@ -3674,7 +3698,9 @@ function vistaInicio() {
   const pasadasHoy = todoHoy.filter(pasada);
   const enCurso = todoHoy.filter((t) => lugar(t) === 'curso');
   const atrasadasHoy = todoHoy.filter((t) => lugar(t) === 'atrasada');
-  const hoy = [...enCurso, ...todoHoy.filter((t) => lugar(t) === 'pendiente')];
+  // "Sí o sí hoy" y "Después" van arriba; si tienen hora, también en su lugar.
+  const siosi = esHoy ? SS.lugares(datos.tareas, dia) : { uno: null, dos: null, hechas: [] };
+  const hoy = [...enCurso, ...todoHoy.filter((t) => lugar(t) === 'pendiente' && !(SS.lugarDe(t.id, siosi) && !t.hora))];
   // Huecos libres entre lo que tiene hora (hoy desde ahora; otros días desde las 6:00, hasta las 23:59).
   const ahoraMin = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
   const hz = state.verHuecos && !q ? A.huecos(hoy, E.esEvento, { desde: esHoy ? Math.max(360, ahoraMin) : 360 }) : null;
@@ -3682,7 +3708,7 @@ function vistaInicio() {
   const botonTerminado = hayTerminado
     ? `<button type="button" class="boton-pasadas ${state.verPasadas ? 'on' : ''}" data-a="verPasadas" title="${textoTerminado}" aria-label="${textoTerminado}" aria-pressed="${state.verPasadas}">${ICONO.historial}</button>`
     : '';
-  const filaDia = (t) => (t.virtual ? filaRutina(t) : E.esEvento(t) ? itemEvento(t, { referencia: L.ancestros(t, idx).map((x) => esc(x.titulo)).join(' › ') }) : item(t, { conChip: true }));
+  const filaDia = (t) => (t.virtual ? filaRutina(t) : E.esEvento(t) ? itemEvento(t, { referencia: L.ancestros(t, idx).map((x) => esc(x.titulo)).join(' › ') }) : item(t, { conChip: true }).replace('<span class="f2-l1">', (x) => x + SS.punto(SS.lugarDe(t.id, siosi))));
   // Una sola línea: si hay algo en curso, la línea cruza el primero; si no, va entre lo pasado y lo pendiente.
   const lineaHtml = `<span class="lh-hora" data-hora-actual>${A.horaActual()}</span><span class="lh-raya"></span>${botonTerminado}`;
   const lineaBloque = '<span class="lh-raya"></span>';
@@ -3727,10 +3753,11 @@ function vistaInicio() {
 
       <section class="columna columna-hoy">
         ${selectorDia(idx)}
-        ${esHoy ? bloqueAtrasadas(idx) + bloqueVencen(idx) : ''}
+        ${SS.tarjetas(siosi, { esc, tildar: 'toggle', abrir: (t) => `data-ficha="${t.id}"`, boton: botonCrono })}
+        ${esHoy ? SS.pregunta(SS.quedaron(atrasadas(idx), dia), { esc }) + bloqueAtrasadas(idx) + bloqueVencen(idx) : ''}
         ${campoHoy()}
         ${iconoPasadas}
-        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para ${esc(paraDia(dia))}. Arrastrá una tarea acá o agregá una cita.`}">${(hz?.arriba ? filaHueco(hz.arriba) : '') + hoy.map((t, i) => (esHoy && i === 0 && enCurso.length ? conLinea(filaDia(t), t) : filaDia(t)) + (hz?.despues.has(i) ? filaHueco(hz.despues.get(i)) : '')).join('')}</div>
+        <div class="items lista-arrastre" data-lista="hoy" data-vacio="${q ? 'Nada coincide.' : siosi.uno ? 'Nada más para hoy.' : esHoy ? 'Nada planificado para hoy. Marcá ☀ en una tarea, arrastrala acá o agregá una cita.' : `Nada para ${esc(paraDia(dia))}. Arrastrá una tarea acá o agregá una cita.`}">${(hz?.arriba ? filaHueco(hz.arriba) : '') + hoy.map((t, i) => (esHoy && i === 0 && enCurso.length ? conLinea(filaDia(t), t) : filaDia(t)) + (hz?.despues.has(i) ? filaHueco(hz.despues.get(i)) : '')).join('')}</div>
       </section>
 
       <div class="col-izq">
@@ -4310,6 +4337,11 @@ const acciones = {
   },
   dia: ({ v }) => irADia(v),
   recopiarPrueba: async () => { await db.prepararPrueba(true); await render(); aviso('Copia de prueba renovada con tus datos reales'); },
+  siosiOtra: ({ id, v }) => {
+    const t = porId(id), hoy = L.hoyISO();
+    if (!t) return;
+    return aplicarSiosi(v === 'si' ? SS.alMarcar(datos.tareas, t, SS.lugares(datos.tareas, hoy).uno ? 'dos' : 'uno', hoy) : { ...SS.alQuitar(t), texto: 'Queda en "Sin hacer"' }, `marcar "${t.titulo}"`);
+  },
   verAtrasadas: () => { state.verAtrasadas = !state.verAtrasadas; render(); },
   atrasadaA: ({ id, v }) => moverAtrasadas([id], v),
   atrasadaEliminar: ({ id }) => acciones.eliminar({ id, dice: 'Eliminada' }),

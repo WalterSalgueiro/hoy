@@ -19,6 +19,8 @@ import { carpetaDe } from './carpeta.js';
 import { normHora } from './horas.js';
 import { manejarAtras } from './atras.js';
 import { crearRutinas } from './rutinas.js';
+import * as SS from './siosi.js';
+import './siosi.css';
 import { TEMAS, temaElegido, elegirTema } from './tema.js';
 
 const CLIENT_ID = true; // la configuración de Supabase está en sync.js
@@ -169,7 +171,8 @@ function listas() {
   // Sin hacer de días anteriores, igual que en la compu.
   const viejas = !esHoy ? [] : tareas.filter((t) => t.estado === 'activa' && t.compromiso && t.compromiso < hoy && !E.esEvento(t) && !esObjetivo(t))
     .sort((a, b) => b.compromiso.localeCompare(a.compromiso));
-  return { pendientes: ordenados, pasadas, atrasadas, hechas, diario, camino, viejas };
+  const siosi = esHoy ? SS.lugares(tareas, hoy) : { uno: null, dos: null, hechas: [] };
+  return { pendientes: ordenados, pasadas, atrasadas, hechas, diario, camino, viejas: SS.primeroLasMarcadas(viejas, hoyISO()), siosi };
 }
 
 function tiempoHoy(tareaId) {
@@ -204,7 +207,7 @@ function bloqueViejas({ viejas, camino }) {
   return `<div class="viejas ${verViejas ? 'abierto' : ''}">
       <button type="button" class="vj-cab" data-a="verViejas" aria-expanded="${verViejas}"><i aria-hidden="true">›</i><span>${viejas.length} sin hacer ${dias.size === 1 ? deCuando(viejas[0].compromiso) : 'de días anteriores'}</span><small>${verViejas ? 'ocultar' : 'decidir'}</small></button>
       ${verViejas ? `<ul>${viejas.map((t) => `<li>
-            <div class="vj-t">${camino(t) ? `<small>${esc(camino(t))}</small>` : ''}<span>${esc(t.titulo)}</span></div><small class="vj-d">${deCuando(t.compromiso)}</small>
+            <div class="vj-t">${camino(t) ? `<small>${esc(camino(t))}</small>` : ''}<span>${SS.quedo(t, hoyISO()) ? SS.punto('uno') : ''}${esc(t.titulo)}</span></div><small class="vj-d">${deCuando(t.compromiso)}</small>
             <div class="vj-acc">
               ${Dia.atajosDia().map(([nombre, iso]) => `<button type="button" data-a="viejaA" data-id="${t.id}" data-v="${iso}">${nombre}</button>`).join('')}
             </div>
@@ -216,6 +219,20 @@ function bloqueViejas({ viejas, camino }) {
             </div>
           </li>`).join('')}</ul>${viejas.length > 1 ? `<div class="vj-acc vj-todas"><button type="button" data-a="viejasTodas" data-v="hoy">☀ Todas a hoy</button><button type="button" data-a="viejasTodas" data-v="">Todas sin fecha</button></div>` : ''}` : ''}
     </div>`;
+}
+// Aplica varios cambios juntos, con Deshacer.
+function aplicarSiosi({ cambios, texto }) {
+  const antes = new Map(datos.tareas.filter((t) => cambios.some((c) => c.id === t.id)).map((t) => [t.id, t]));
+  cambios.forEach(({ id, ...c }) => cambiar(id, c));
+  guardarYSubir();
+  avisoMovil(texto, () => {
+    datos.tareas = datos.tareas.map((t) => (antes.has(t.id) ? { ...antes.get(t.id), actualizada: Date.now() } : t));
+    guardarYSubir();
+  });
+}
+function elegirSiosi(id, lugar) {
+  const t = tarea(id), hoy = hoyISO();
+  aplicarSiosi(SS.lugarDe(id, SS.lugares(datos.tareas, hoy)) === lugar ? SS.alQuitar(t) : SS.alMarcar(datos.tareas, t, lugar, hoy));
 }
 function moverViejas(ids, dia) {
   if (Dia.yaPaso(dia)) { render(); return avisoMovil('Elegí un día desde hoy', () => {}, 'OK'); }
@@ -262,11 +279,16 @@ function render() {
   // Vista simple: arriba de la línea de hora queda solo lo que falta completar (lo vencido y los avances ◐).
   // No va lo hecho ni lo que ya pasó: citas, informaciones y rutinas que solo ocupan horario.
   const diario = avanzada ? l.diario : l.diario.filter((x) => x.avance);
-  const { atrasadas } = l;
+  const { siosi } = l;
+  // Lo que no se dibuja en la lista: en la vista simple, las rutinas que solo ocupan horario (su horario sigue ocupado);
+  // en las dos, lo que ya está arriba como "Sí o sí hoy" o "Después", salvo que tenga hora.
+  const soloHorario = (t) => !avanzada && t.virtual && t.clase === 'bloque';
+  const seVe = (t) => !soloHorario(t) && !(SS.lugarDe(t.id, siosi) && !t.hora);
+  const atrasadas = l.atrasadas.filter(seVe);
   // Vista simple: "en 20′" va solo en lo próximo que empieza.
   const empieza = (t) => (E.esEvento(t) ? t.inicio : t.hora);
   const proximo = avanzada ? null : pendientes
-    .filter((t) => empieza(t) && A.lugarEnElDia(t, E.cuenta) === 'pendiente')
+    .filter((t) => !soloHorario(t) && empieza(t) && A.lugarEnElDia(t, E.cuenta) === 'pendiente')
     .reduce((a, t) => (!a || empieza(t) < empieza(a) ? t : a), null);
   const ahoraMin = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
   const hz = verHuecos ? A.huecos(pendientes, E.esEvento, { desde: esHoy ? Math.max(360, ahoraMin) : 360 }) : null;
@@ -444,7 +466,7 @@ function render() {
         ${hecha ? colHecha(hecha) : bloqueHora(t)}
         <button class="caja ${hecha ? 'marcada' : ''}" data-a="tildar" data-id="${t.id}" aria-label="${hecha ? 'Marcar como pendiente' : 'Completar'}">${hecha ? '✓' : ''}</button>
         <div class="texto">
-          <span class="titulo">${esc(t.titulo)}</span>
+          <span class="titulo">${hecha ? '' : SS.punto(SS.lugarDe(t.id, siosi))}${esc(t.titulo)}</span>
           ${(hecha && lineaTiempo(t, { terminada: true })) || (camino(t) ? `<span class="camino">${esc(camino(t))}</span>` : '')}
           ${datosFila ? `<span class="datos-fila">${datosFila}</span>` : ''}
         </div>
@@ -467,7 +489,9 @@ function render() {
 
   // Una sola línea de hora: cruza el primer bloque en curso, o va entre lo pasado y lo pendiente.
   const enCursoDe = (t) => A.lugarEnElDia(t, E.cuenta) === 'curso';
-  const hayCurso = esHoy && pendientes.length > 0 && enCursoDe(pendientes[0]);
+  const primera = pendientes.findIndex(seVe);
+  const hayCurso = esHoy && primera >= 0 && enCursoDe(pendientes[primera]);
+  const cuantas = pendientes.filter((t) => !E.esEvento(t) && !soloHorario(t)).length;
   const lineaHtml = `<span class="lh-hora" data-hora-actual>${A.horaActual()}</span><span class="lh-raya"></span>`;
   const conLinea = (html) => html.replace(/<\/li>\s*$/, `<span class="linea-en-bloque" aria-label="Hora actual"><span class="lh-raya"></span></span></li>`).replace('class="tarea', 'class="con-linea tarea');
   document.body.classList.toggle('avanzada', avanzada);
@@ -482,15 +506,17 @@ function render() {
   const focoIdea = document.activeElement?.classList.contains('idea-input'), focoPaso = document.activeElement?.classList.contains('rut-paso-input');
   const cabHoy = `
       ${conectadoAhora ? '<button class="agregar" data-a="agregar" aria-label="Agregar" title="Agregar">+</button>' : ''}
-      ${pendientes.filter((t) => !E.esEvento(t)).length ? `<span class="contador">${pendientes.filter((t) => !E.esEvento(t)).length}</span>` : ''}
+      ${cuantas ? `<span class="contador">${cuantas}</span>` : ''}
       ${conectadoAhora && pendientes.length > 1 ? `<button class="ver-huecos ${verHuecos ? 'on' : ''}" data-a="verHuecos" aria-label="${verHuecos ? 'Ocultar' : 'Mostrar'} huecos libres" aria-pressed="${verHuecos}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="3" width="16" height="5" rx="1.5"/><path d="M4 12h2M9 12h2M14 12h2M19 12h1"/><rect x="4" y="16" width="16" height="5" rx="1.5"/></svg></button>` : ''}`;
   const cuerpoHoy = `
     ${avanzada && datos.tareas.length ? franjaDias(dia) : ''}
+    ${SS.tarjetas(siosi, { esc, tildar: 'tildar', abrir: (t) => `data-a="fichaAvance" data-id="${t.id}"`, boton: (t) => { const on = timer?.tareaId === t.id; return `<button class="timer ${on ? 'on' : ''}" data-a="timer" data-id="${t.id}" aria-label="${on ? 'Pausar' : 'Iniciar'} timer"><span class="icono">${on ? '❚❚' : '▶'}</span></button>`; } })}
+    ${esHoy ? SS.pregunta(SS.quedaron(l.viejas, dia), { esc }) : ''}
     ${bloqueViejas(l)}
     ${diario.length ? `<ul class="lista pasadas diario">${diario.map((x) => (x.avance ? filaAvance(x) : fila(x.t, x.hecha ? x : false))).join('')}</ul>` : ''}
     ${atrasadas.length ? `<ul class="lista atrasadas">${atrasadas.map((t) => fila(t, false)).join('')}</ul>` : ''}
     ${esHoy && datos.tareas.length ? (hayCurso ? `<div class="hora-sobre-bloque"><span class="lh-hora" data-hora-actual>${A.horaActual()}</span></div>` : `<div class="linea-hora" aria-label="Hora actual">${lineaHtml}</div>`) : ''}
-    <ul class="lista pendientes">${(hz?.arriba ? filaHueco(hz.arriba) : '') + pendientes.map((t, i) => (i === 0 && hayCurso ? conLinea(fila(t, false)) : fila(t, false)) + (hz?.despues.has(i) ? filaHueco(hz.despues.get(i)) : '')).join('') || vacio(hechas.length)}</ul>
+    <ul class="lista pendientes">${(hz?.arriba ? filaHueco(hz.arriba) : '') + pendientes.map((t, i) => (!seVe(t) ? '' : i === primera && hayCurso ? conLinea(fila(t, false)) : fila(t, false)) + (hz?.despues.has(i) ? filaHueco(hz.despues.get(i)) : '')).join('') + (primera >= 0 ? '' : siosi.uno ? '<li class="vacio">Nada más para hoy.</li>' : vacio(hechas.length))}</ul>
 `;
   const cuerpoBandeja = `
     <form class="nueva-idea" data-form="idea"><input class="idea-input hoja-input" name="idea" placeholder="Anotá una idea…" autocomplete="off" enterkeyhint="done" aria-label="Nueva idea" /><button type="submit" class="primario" aria-label="Agregar idea">+</button></form>
@@ -535,6 +561,7 @@ function render() {
   const campoPaso = app.querySelector('.rut-paso-input');
   if (campoPaso) { campoPaso.value = rutinas.borrador(); if (focoPaso) campoPaso.focus({ preventScroll: true }); }
   activarArrastre();
+  if (ubicarEnLinea && enHoy && app.querySelector('.siosi, .ss-pregunta')) ubicarEnLinea = false; // lo primero de hoy tiene que quedar a la vista
   if (ubicarEnLinea && enHoy && datos.tareas.length) {
     const linea = app.querySelector('.linea-hora, .hora-sobre-bloque');
     if (linea) {
@@ -628,7 +655,7 @@ function revisarHorarios() {
   if (!avisos.activo || !puedeAvisar() || servidorAvisa) return;
   const hoy = hoyISO();
   const avisados = leerLocal('hoy-avisados', []).filter((k) => k.split('|')[1] >= hoy);
-  const toca = V.pendientes(datos.tareas, avisos, avisados);
+  const toca = V.pendientes(datos.tareas, avisos, avisados, Date.now(), timer?.tareaId);
   if (!toca.length) return;
   localStorage.setItem('hoy-avisados', JSON.stringify([...avisados, ...toca.map((x) => x.clave)]));
   // Lo que pisa el cronómetro ya sale como advertencia en pantalla: un solo aviso.
@@ -1511,6 +1538,11 @@ const acciones = {
   agregar: () => abrirAgregar(),
   verHuecos: () => { verHuecos = !verHuecos; try { localStorage.setItem('verHuecos', verHuecos ? '1' : '0'); } catch {} render(); },
   // Orden rápido: lo que tiene hora arriba por hora de inicio; el resto queda como estaba. Con "Deshacer".
+  siosiOtra: ({ id, v }) => {
+    const t = tarea(id), hoy = hoyISO();
+    if (!t) return;
+    aplicarSiosi(v === 'si' ? SS.alMarcar(datos.tareas, t, SS.lugares(datos.tareas, hoy).uno ? 'dos' : 'uno', hoy) : { ...SS.alQuitar(t), texto: 'Queda en "Sin hacer"' });
+  },
   verViejas: () => { verViejas = !verViejas; render(); },
   viejaHora: ({ id }) => abrirHorario(id, { aHoy: true }),
   viejaA: ({ id, v }) => moverViejas([id], v || null),
@@ -1950,6 +1982,7 @@ function abrirFicha(idFila) {
       acciones.tildar({ id });
       return reabre ? undefined : avisoMovil(`Hecha: ${t.titulo}`, () => acciones.tildar({ id }));
     }
+    if (b.dataset.siosiV) { elegirSiosi(id, b.dataset.siosiV); return dibujar(); }
     if ('eliminar' in b.dataset) { cerrar(); return eliminarMovil(id); }
     if ('mas' in b.dataset) { verMas = !verMas; dibujar(); return el.querySelector('.fi-mas')?.scrollIntoView({ block: 'nearest' }); }
     if (b.dataset.verFoto) return abrirVisor(id, b.dataset.verFoto);
@@ -2072,11 +2105,16 @@ function abrirFicha(idFila) {
 }
 
 // Ficha de una tarea: iniciar o pausar, completar y eliminar.
+const hacerSiosi = (t) => {
+  const xs = datos.tareas.some((x) => x.padreId === t.id && (x.estado === 'activa' || x.estado === 'completada')) || t.objetivo ? [] : SS.opciones(datos.tareas, t, hoyISO());
+  return xs.length ? `<span class="ss-elegir">${xs.map(([v, txt, on]) => `<button type="button" class="${on ? 'on' : ''}" data-siosi-v="${v}" aria-pressed="${on}">${on ? '★' : '☆'} ${txt}</button>`).join('')}</span>` : '';
+};
 function botonesFicha(t) {
   const corre = timer?.tareaId === t.id, hecha = t.estado === 'completada';
   return `${t.estado === 'activa' ? `<button type="button" class="${corre ? 'on' : ''}" data-timer-ficha>${corre ? '❚❚ Pausar' : '▶ Iniciar'}</button>` : ''}
     ${t.estado === 'activa' || hecha ? `<button type="button" data-completar>${hecha ? '↺ Reabrir' : '✓ Completar'}</button>` : ''}
-    <button type="button" class="fi-eliminar" data-eliminar>Eliminar</button>`;
+    <button type="button" class="fi-eliminar" data-eliminar>Eliminar</button>
+    ${hacerSiosi(t)}`;
 }
 // Ficha: tramos trabajados, los de hoy a la vista y los de antes plegados por día (ajustar o borrar), y sumar tiempo a mano.
 function tiempoFicha(id) {

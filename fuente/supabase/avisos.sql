@@ -42,12 +42,12 @@ revoke all on public.avisos_servidor from anon, authenticated;
 insert into public.avisos_servidor (id) values (1) on conflict do nothing;
 grant select, insert, update, delete on public.avisos_celulares, public.avisos_enviados, public.avisos_servidor to service_role;
 
--- Lo que puede tener horario, sin notas ni nada que la función no necesite.
+-- Lo que puede tener horario o es la "Sí o sí hoy", sin notas ni nada que la función no necesite.
 create or replace function public.avisos_tareas(usuario uuid) returns setof jsonb
 language sql stable set search_path = '' as $$
   select datos - 'notas' - 'hechaA' from public.registros
   where user_id = usuario and tabla = 'tareas'
-    and (datos->>'estado' = 'rutina' or (datos->>'estado' = 'activa' and (datos->>'hora' is not null or datos->>'inicio' is not null)))
+    and (datos->>'estado' = 'rutina' or (datos->>'estado' = 'activa' and (datos->>'hora' is not null or datos->>'inicio' is not null or jsonb_typeof(datos->'siosi') = 'object')))
 $$;
 revoke all on function public.avisos_tareas(uuid) from public, anon, authenticated;
 grant execute on function public.avisos_tareas(uuid) to service_role;

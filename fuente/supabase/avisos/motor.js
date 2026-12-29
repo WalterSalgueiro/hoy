@@ -18,7 +18,7 @@ export function mensajes(tareas, config, crono, zona, ahora) {
   const llego = !!c?.finHora && ahora >= c.finHora;
   const pisa = c ? V.pisados(tareas, config, { id: c.tareaId, inicio: c.inicio + corrimiento, fin: c.finHora ? c.finHora + corrimiento : null, sigue: llego }, pared) : [];
   const con = c?.titulo || 'una tarea';
-  const res = V.pendientes(tareas, config, [], pared).map((x) => {
+  const res = V.pendientes(tareas, config, [], pared, c?.tareaId).map((x) => {
     const { titulo, cuerpo } = V.texto(x, pared);
     return pisa.some((p) => p.clave === x.clave) ? { clave: x.clave, titulo, cuerpo: `${cuerpo} · Estás con ${con}`, corte: true } : { clave: x.clave, titulo, cuerpo };
   });

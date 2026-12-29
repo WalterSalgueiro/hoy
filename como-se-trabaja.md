@@ -9,7 +9,7 @@ Abren la app compilada en Chromium con datos inventados y una imitación de Supa
 ```
 cd fuente  && npm install && npx vite build
 cd ../pruebas && npm install && npx playwright install chromium   # una sola vez
-node correr.mjs                             # todas (39, unos 3 minutos)
+node correr.mjs                             # todas (43, unos 3 minutos)
 node correr.mjs mundo.js "hora.js cel"      # solo algunas
 ```
 
@@ -39,11 +39,11 @@ GitHub Pages publica en uno o dos minutos: confirmá que "deploy" terminó bien 
 
 ## Función `avisos` (Supabase, proyecto "hoy")
 
-Hay que reinstalarla si cambian `supabase/avisos/*` o la parte de `agenda.js`, `avisos.js`, `eventos.js` o `crono.js` que usa. Está instalada la versión 3, del 25/12/2026. Los archivos se juntan en uno solo:
+Hay que reinstalarla si cambian `supabase/avisos/*` o la parte de `agenda.js`, `avisos.js`, `eventos.js`, `crono.js` o `siosi.js` que usa. Está instalada la versión 4, del 29/12/2026. Los archivos se juntan en uno solo:
 
 ```
 cd fuente && mkdir -p /tmp/av
-cp supabase/avisos/index.ts supabase/avisos/motor.js src/{avisos,agenda,eventos,crono}.js /tmp/av/
+cp supabase/avisos/index.ts supabase/avisos/motor.js src/{avisos,agenda,eventos,crono,siosi}.js /tmp/av/
 npx esbuild /tmp/av/index.ts --bundle --format=esm --charset=utf8 "--external:npm:*" --outfile=/tmp/av/salida/index.js
 ```
 

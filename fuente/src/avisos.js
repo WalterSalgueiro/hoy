@@ -2,6 +2,7 @@
 // Vale para todo lo que tiene hora de inicio: citas e informaciones, tareas con reserva y rutinas (también las de solo horario).
 import * as A from './agenda.js';
 import * as E from './eventos.js';
+import * as SS from './siosi.js';
 
 export const TIPOS = [['cita', 'Citas e informaciones'], ['tarea', 'Tareas con horario'], ['rutina', 'Rutinas']];
 export const ANTELACIONES = [[-1, 'No avisar'], [0, 'Al empezar'], [5, '5 min antes'], [10, '10 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 h antes'], [120, '2 h antes']];
@@ -23,13 +24,19 @@ export function conHorario(tareas, iso) {
 const isoDe = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 // Lo que hay que avisar ahora, incluido lo que empieza pasada la medianoche. `avisados`: claves que ya sonaron.
-export function pendientes(tareas, config, avisados, ahora = Date.now()) {
+// "corre": la tarea que se está cronometrando; si es la "Sí o sí hoy", no hace falta recordarla.
+export function pendientes(tareas, config, avisados, ahora = Date.now(), corre = null) {
   if (!config.activo) return [];
-  return [isoDe(ahora), isoDe(ahora + 864e5)].flatMap((iso) => conHorario(tareas, iso)).filter((x) => {
+  return [...sinHacer(tareas, isoDe(ahora), corre).filter((x) => !avisados.includes(x.clave) && ahora >= x.ini && ahora < x.ini + GRACIA), ...[isoDe(ahora), isoDe(ahora + 864e5)].flatMap((iso) => conHorario(tareas, iso)).filter((x) => {
     const min = config[x.tipo];
     if (min < 0 || avisados.includes(x.clave)) return false;
     return ahora >= x.ini - min * 60000 && ahora < x.ini + (min ? 0 : GRACIA);
-  });
+  })];
+}
+// A las 18:00, la "Sí o sí hoy" que sigue sin hacer.
+function sinHacer(tareas, iso, corre) {
+  const { uno } = SS.lugares(tareas, iso);
+  return uno && uno.id !== corre ? [{ tipo: 'siosi', id: uno.id, titulo: uno.titulo, hora: SS.HORA_AVISO, ini: aMs(iso, SS.HORA_AVISO), clave: `siosi|${iso}|${uno.id}` }] : [];
 }
 
 // Lo que el cronómetro en marcha está por pisar, desde su aviso previo ('previa') y al empezar ('inicio').
@@ -51,6 +58,7 @@ export function textoPisado(x, ahora = Date.now()) {
 
 const NOMBRE = { cita: 'Cita', info: 'Información', tarea: 'Tarea', rutina: 'Rutina' };
 export function texto(x, ahora = Date.now()) {
+  if (x.tipo === 'siosi') return { titulo: `Sí o sí hoy: ${x.titulo}`, cuerpo: 'Todavía está sin hacer' };
   const falta = Math.ceil((x.ini - ahora) / 60000);
   return {
     titulo: `${NOMBRE[x.que || x.tipo]}: ${x.titulo}`,

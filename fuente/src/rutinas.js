@@ -140,7 +140,7 @@ export function crearRutinas(app) {
         </div>
         ${r.esGrupo ? `<section class="rut-sec"><h2>${pasos.length ? `Pasos · ${min(durGrupo(r))} en total` : 'Todavía no tiene pasos: hasta que agregues uno no aparece en Hoy'}</h2>
           ${pasos.map((p, i) => `<div class="rut-caja rut-paso"><button type="button" class="rut-fila" data-a="rutPaso" data-id="${p.id}"><span>${esc(p.titulo)} <small>· ${min(A.durPaso(p))}</small></span>${puntos(A.semanaRutina(p, hoy, r))}</button>${i ? `<button type="button" class="rut-subir" data-a="rutSubir" data-id="${p.id}" aria-label="Subir ${esc(p.titulo)}">↑</button>` : ''}</div>`).join('')}</section>` : ''}
-        ${esTilde(r) && (!r.esGrupo || pasos.length) ? `<section class="rut-sec">${calendario((iso) => estadoDe(r, iso), 'data-a="rutDia"')}${leyenda(r.esGrupo)}<p class="rut-ayuda">${r.esGrupo ? 'Tocá un día para ver y corregir sus pasos.' : '¿Te olvidaste de tildar? Tocá el día para corregirlo.'}</p></section>` : ''}
+        ${esTilde(r) && (!r.esGrupo || pasos.length) ? `<section class="rut-sec">${calendario((iso) => estadoDe(r, iso), 'data-a="rutDia"')}${leyenda(r.esGrupo)}<p class="rut-ayuda">${r.esGrupo ? 'Tocá un día para ver y corregir sus pasos.' : '¿Te olvidaste de tildar? Tocá el día para corregirlo.'}</p>${A.sePuedeReiniciar(r, hoy) ? `<button type="button" class="rut-b" data-a="rutReiniciar" data-id="${r.id}">Reiniciar desde hoy</button>` : ''}</section>` : ''}
         ${r.esGrupo ? `<section class="rut-sec"><h2>Agregar un paso</h2>
           <form class="rut-form" data-form="paso"><input class="hoja-input rut-paso-input" name="paso" placeholder="Nombre del paso" autocomplete="off" enterkeyhint="done" aria-label="Nombre del paso" /><button type="submit" class="rut-b">Agregar</button></form>
           ${sueltas.length ? `<p class="rut-ayuda">O sumá una rutina que ya tenés</p><div class="rut-sumar">${sueltas.map((x) => `<button type="button" data-a="rutSumar" data-id="${x.id}">+ ${esc(x.titulo)}</button>`).join('')}</div>` : ''}</section>` : ''}
@@ -319,6 +319,10 @@ export function crearRutinas(app) {
       const r = app.tarea(id);
       if (!A.enPausa(r, app.hoy())) return hojaPausa(id);
       guardar([[id, A.alReanudar(r, app.hoy())]], `Reanudada: ${r.titulo}`);
+    },
+    rutReiniciar: ({ id }) => {
+      const r = app.tarea(id);
+      guardar([[id, A.alReiniciar(r, app.hoy())]], `${r.titulo}: el cumplimiento cuenta desde hoy`);
     },
     rutSaltear: ({ id }) => {
       const r = app.tarea(id), hoy = app.hoy();

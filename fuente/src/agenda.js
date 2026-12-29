@@ -68,6 +68,12 @@ export function alCambiarRegla(r, regla, hoy, empieza = null) {
   return { regla, reglasAntes: [...antes, { hasta: hoy, regla: g }].slice(-12) };
 }
 
+// Desde qué día cuenta el cumplimiento: el "Empieza el" elegido (o el día en que se creó).
+export const inicioRutina = (r) => (r.reglasAntes?.[0]?.regla || r.regla)?.desde || (r.creada ? isoDeMs(r.creada) : '');
+// "Reiniciar desde hoy": empieza hoy, sin borrar lo registrado antes.
+export const alReiniciar = (r, hoy) => ({ regla: { ...(r.regla || { frecuencia: 'diaria', clase: 'tilde' }), desde: hoy }, reglasAntes: [] });
+export const sePuedeReiniciar = (r, hoy) => (r.esGrupo || r.regla?.clase !== 'bloque') && inicioRutina(r) < hoy && !enPausa(r, hoy);
+
 export function tocaRutina(r, iso) {
   if (enPausa(r, iso)) return false;
   const reg = r.registro || {};
@@ -413,18 +419,24 @@ export function resumenTiempo(t, sesiones, { timer = null, terminada = false, de
 export const isoMas = (iso, n) => { const d = new Date(`${iso}T12:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const minutosBloque = (a, b) => (a && b ? Math.max(0, aMin(b) - aMin(a)) : 0);
 
+// El inicio de un grupo, si se eligió uno posterior al día en que se creó; '' si es el de siempre.
+const elegido = (r) => { const i = inicioRutina(r); return r.creada && i > isoDeMs(r.creada) ? i : ''; };
 // Cómo le fue a una rutina un día: 'h' hecha, 's' salteada o movida, 'n' no hecha, 'x' no tocaba o en pausa, 'p' hoy pendiente, 'f' futuro.
 // Un bloque cuenta como cumplido si no se salteó. Con "grupo", es un paso: si el grupo no salió ese día, no tocaba.
 export function estadoDia(r, iso, hoy, grupo = null) {
   if (iso > hoy) return 'f';
+  // Antes de "Empieza el" no cuenta nada, tampoco lo que se haya hecho.
+  if (iso < inicioRutina(r)) return 'x';
   const reg = r.registro || {}, v = reg[iso];
+  const inicio = grupo ? inicioRutina(grupo) : '';
+  const elegidoGrupo = grupo ? elegido(grupo) : '';
+  if (iso < elegidoGrupo) return 'x';
   if (v === 'hecha') return 'h';
   if (v) return 's';
   const cae = (x) => Object.values(x.registro || {}).some((y) => y?.movida === iso) || tocaPorRegla(x, iso);
   if (enPausa(r, iso) || !cae(r)) return 'x';
   // Antes de que existiera el grupo, el paso era una rutina suelta. Si al grupo se le eligió un inicio posterior, cuenta desde ahí.
-  const inicio = (grupo?.reglasAntes?.[0]?.regla || grupo?.regla)?.desde || '';
-  if (grupo && (iso >= inicio || (grupo.creada && inicio > isoDeMs(grupo.creada)))) {
+  if (grupo && (iso >= inicio || elegidoGrupo)) {
     if ((grupo.registro || {})[iso]) return 's';
     if (enPausa(grupo, iso) || !cae(grupo)) return 'x';
   }

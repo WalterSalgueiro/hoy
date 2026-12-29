@@ -5,12 +5,13 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const TODAS = ['reglas.mjs', 'regla.mjs', 'estructura.mjs', 'leerdia.mjs', 'motor.mjs',
+const TODAS = ['reglas.mjs', 'regla.mjs', 'estructura.mjs', 'leerdia.mjs', 'motor.mjs', 'siosi.mjs',
   'movil.js', 'ficha.js', 'cinco.js', 'listas.js', 'modulo.js', 'papelera.js', 'grupo.js', 'teclado.js', 'nueve.js',
   'hora.js cel', 'hora.js compu', 'orden.js cel', 'orden.js compu', 'sw.js', 'atras.js', 'tema.js', 'semana.js',
   'rutinas.js', 'rutinas.js compu', 'rutinas.js claro', 'dias.js', 'dias.js compu',
   'tipos.js oscuro', 'tipos.js claro', 'tipos.js compu', 'tipos.js compuclaro', 'tipos-ancha.js',
-  'foco.js oscuro', 'pasos.js oscuro', 'pasos.js movil', 'mundo.js', 'mundo.js claro', 'objetivos.js', 'objetivos.js claro'];
+  'foco.js oscuro', 'pasos.js oscuro', 'pasos.js movil', 'mundo.js', 'mundo.js claro', 'objetivos.js', 'objetivos.js claro',
+  'siosi.js simple', 'siosi.js cel claro', 'siosi.js compu'];
 const lista = process.argv.length > 2 ? process.argv.slice(2) : TODAS, aqui = fileURLToPath(new URL('.', import.meta.url));
 mkdirSync('/tmp/vid/m', { recursive: true }); // ahí van las capturas
 const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', '4173', '--strictPort'], { cwd: fileURLToPath(new URL('../fuente/', import.meta.url)), stdio: ['ignore', 'ignore', 'inherit'] });
