@@ -13,6 +13,12 @@ Esta es la lista vigente desde el 29/12/2026. Reemplaza a "Futuras actualizacion
   - **No se mueven con el gesto** las rutinas (tienen "saltear") ni las citas e informaciones.
   - **Corrige un error:** la actualización de la pantalla cada 30 segundos corta el gesto si justo se está deslizando (hoy pasa con "Eliminar"). Tiene que esperar a que se suelte.
 
+- [ ] **Celular: mantener apretada una tarea y soltarla sin moverla abre el cuadro de horario (en las dos vistas).**
+  - Se abre directo el cuadro para elegir inicio y fin. Si la tarea ya tiene hora, abre el mismo cuadro para cambiarla; tocar la hora sigue funcionando.
+  - **En la simple:** si se mantiene apretada y se mueve, cambia de lugar como hasta ahora; si se suelta en el mismo sitio, abre el horario.
+  - **En la avanzada:** "+ hora" y los puntitos para arrastrar siguen igual.
+  - **No cambian:** deslizar a los costados, y el ▶ apretado, que abre "Empecé hace…".
+
 - [x] **"Sí o sí hoy" y "Después": en su lugar por hora, destacadas solo por el aspecto (compu y las dos vistas del celular).** Publicada el 29/12/2026, versión 2026_12_29_19_28.
   - Reemplaza las tarjetas fijas de arriba. La lista queda siempre ordenada por hora y cada una aparece una sola vez, en el lugar que le toca.
   - Se distinguen por el recuadro, el color ámbar y la etiqueta: "Sí o sí hoy" con fondo y letra más grande, "Después" con borde fino.
