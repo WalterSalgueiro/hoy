@@ -19,6 +19,13 @@ Esta es la lista vigente desde el 29/12/2026. Reemplaza a "Futuras actualizacion
   - **En la avanzada:** "+ hora" y los puntitos para arrastrar siguen igual.
   - **No cambian:** deslizar a los costados, y el ▶ apretado, que abre "Empecé hace…".
 
+- [ ] **Escribir "SIOS" al agregar una tarea de hoy la destaca (celular, en las dos vistas, y cuadro de Hoy de la compu).**
+  - **Cómo se escribe:** la palabra "SIOS" sola, en mayúsculas o minúsculas, al principio o al final. Se borra del nombre: "Pagar la luz sios" queda como "Pagar la luz".
+  - **Dónde va:** a "Sí o sí hoy" si está libre; si está ocupado, a "Después". Si los dos están ocupados, entra en "Después" y la que estaba ahí vuelve a la lista común.
+  - **Aviso:** muestra en qué lugar quedó, con Deshacer. Deshacer quita la marca (y devuelve la que salió), pero no borra la tarea.
+  - **Mientras se escribe:** al reconocer la palabra, debajo aparece "★ Sí o sí hoy" o "★ Después", según adónde va.
+  - **Solo para tareas de hoy:** en citas, informaciones u otro día no se aplica y la palabra queda en el nombre.
+
 - [x] **"Sí o sí hoy" y "Después": en su lugar por hora, destacadas solo por el aspecto (compu y las dos vistas del celular).** Publicada el 29/12/2026, versión 2026_12_29_19_28.
   - Reemplaza las tarjetas fijas de arriba. La lista queda siempre ordenada por hora y cada una aparece una sola vez, en el lugar que le toca.
   - Se distinguen por el recuadro, el color ámbar y la etiqueta: "Sí o sí hoy" con fondo y letra más grande, "Después" con borde fino.
