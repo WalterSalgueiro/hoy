@@ -3120,7 +3120,7 @@ function marcoHecho(idx) {
   const hoy = [...terminadas, ...avancesDeHoy()].sort((a, b) => (b.tipo === 'logro') - (a.tipo === 'logro') || b.cuando - a.cuando);
   return `<section class="columna columna-hecho">
       <div class="hecho-cab">
-        <h2 class="titulo-zona">${ICONO.check} Hecho hoy${terminadas.length ? ` <span class="contador">${terminadas.length}</span>` : ''}${trabajadoHoy() ? ` <span class="hecho-total" title="Tiempo trabajado hoy">⏱ ${A.minCorto(trabajadoHoy())} trabajadas</span>` : ''}</h2>
+        <h2 class="titulo-zona">${ICONO.check} Hecho hoy${trabajadoHoy() ? ` <span class="hecho-total" title="Tiempo trabajado hoy">⏱ ${A.minCorto(trabajadoHoy())} trabajadas</span>` : ''}</h2>
         <button type="button" class="boton-panorama" data-a="abrirPanorama" title="Ver todo lo completado" aria-label="Ver todo lo completado">${ICONO_AMPLIAR}</button>
       </div>
       <div class="items hecho-lista" data-vacio="Todavía nada hoy.">${hoy.map((e) => filaHecha(e, idx)).join('')}</div>
@@ -3639,6 +3639,9 @@ document.addEventListener('change', (e) => {
   if (e.target.matches('[data-atrasada]') && e.target.value >= '2000') moverAtrasadas([e.target.dataset.atrasada], e.target.value);
 });
 
+// Mientras se escribe "SIOS", a qué lugar va a entrar la tarea.
+const pistaSios = () => (state.tipoHoy === 'tarea' && diaVista() === L.hoyISO() ? SS.pista(document.getElementById('ingreso-hoy')?.value, datos.tareas, L.hoyISO()) : '');
+document.addEventListener('input', (e) => { if (e.target.id === 'ingreso-hoy') e.target.form.querySelector('.pista-sios').textContent = pistaSios(); });
 function campoHoy() {
   const tipo = state.tipoHoy;
   const chip = (v, texto) => `<button type="button" class="chip-tipo ${tipo === v ? `on ${v}` : ''}" data-a="tipoHoy" data-v="${v}" aria-pressed="${tipo === v}">${texto}</button>`;
@@ -3655,6 +3658,7 @@ function campoHoy() {
       </span>`;
   return `<form data-form="ingresarHoy" class="entrada-hoy tipo-${tipo}">
       <input id="ingreso-hoy" name="titulo" placeholder="${placeholder}" autocomplete="off" enterkeyhint="done" />
+      <p class="pista-sios">${pistaSios()}</p>
       <div class="entrada-hoy-pie">
         <span class="chips-tipo">${chip('tarea', 'Tarea')}${chip('cita', 'Cita')}${chip('info', 'Información')}<button type="button" class="chip-tipo chip-frec" data-a="abrirBanco" title="Banco de tareas frecuentes">★ Frecuentes</button></span>
         ${horas}
@@ -4798,10 +4802,12 @@ const formularios = {
     form.titulo.value = '';
     await registrar(`agregar "${titulo.trim()}"`);
     if (destino === 'hoy') {
-      const t = await db.capturar(titulo);
-      const dia = diaVista();
-      await db.guardarTarea(t.id, { ...sugeridos(titulo), estado: 'activa', padreId: db.SUELTAS, compromiso: dia });
+      const dia = diaVista(), hoy = L.hoyISO();
+      const s = dia === hoy ? SS.conSios(titulo) : { titulo }; // "SIOS" al principio o al final: entra destacada
+      const t = await db.capturar(s.titulo);
+      await db.guardarTarea(t.id, { ...sugeridos(s.titulo), estado: 'activa', padreId: db.SUELTAS, compromiso: dia });
       await render();
+      if (s.marca) return aplicarSiosi(SS.alMarcar(datos.tareas, porId(t.id), SS.lugarLibre(datos.tareas, hoy), hoy), `marcar "${s.titulo}"`);
       return avisoDeshacer(`Planificada para ${paraDia(dia)} (en Tareas sueltas)`);
     }
     if (destino === 'enObjetivo' && porId(objetivo)) {

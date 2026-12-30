@@ -329,6 +329,8 @@ label.check { flex-direction: row !important; align-items: center; gap: 8px; col
 .entrada-hoy:focus-within { border-color: var(--acento); }
 .entrada-hoy #ingreso-hoy { border: none; background: transparent; padding: 4px 6px; width: 100%; }
 .entrada-hoy #ingreso-hoy:focus { outline: none; }
+.pista-sios { margin: 0; padding: 0 6px; color: var(--info); font-weight: 700; font-size: 0.8rem; }
+.pista-sios:empty { display: none; }
 .entrada-hoy-pie { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
 .chips-tipo { display: flex; gap: 6px; }
 .chip-tipo { font-size: 0.78rem; padding: 3px 10px; border-radius: 999px; color: var(--suave); background: transparent; }

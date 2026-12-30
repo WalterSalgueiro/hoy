@@ -272,6 +272,7 @@ function render() {
   for (const h of ['hoja-ficha', 'hoja-notas']) { const el = document.getElementById(h); el?._notas?.refrescar(); el?._refrescar?.(); } // lo que llegó de la compu
   rutinas.refrescar();
   if (arrastrando || eligeFecha || seccionListas.arrastrando()) return; // se redibuja al soltar o al elegir la fecha
+  if (dedo) { dedo.redibujar = true; return; } // con el dedo sobre una tarea, redibujar cortaría el gesto
   const l = listas();
   const dia = diaActual(), esHoy = dia === hoyISO();
   const { pendientes, hechas } = l;
@@ -490,7 +491,6 @@ function render() {
   const enCursoDe = (t) => A.lugarEnElDia(t, E.cuenta) === 'curso';
   const primera = pendientes.findIndex(seVe);
   const hayCurso = esHoy && primera >= 0 && enCursoDe(pendientes[primera]);
-  const cuantas = pendientes.filter((t) => !E.esEvento(t) && !soloHorario(t)).length;
   const lineaHtml = `<span class="lh-hora" data-hora-actual>${A.horaActual()}</span><span class="lh-raya"></span>`;
   const conLinea = (html) => html.replace(/<\/li>\s*$/, `<span class="linea-en-bloque" aria-label="Hora actual"><span class="lh-raya"></span></span></li>`).replace('class="tarea', 'class="con-linea tarea');
   document.body.classList.toggle('avanzada', avanzada);
@@ -505,7 +505,6 @@ function render() {
   const focoIdea = document.activeElement?.classList.contains('idea-input'), focoPaso = document.activeElement?.classList.contains('rut-paso-input');
   const cabHoy = `
       ${conectadoAhora ? '<button class="agregar" data-a="agregar" aria-label="Agregar" title="Agregar">+</button>' : ''}
-      ${cuantas ? `<span class="contador">${cuantas}</span>` : ''}
       ${conectadoAhora && pendientes.length > 1 ? `<button class="ver-huecos ${verHuecos ? 'on' : ''}" data-a="verHuecos" aria-label="${verHuecos ? 'Ocultar' : 'Mostrar'} huecos libres" aria-pressed="${verHuecos}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="3" width="16" height="5" rx="1.5"/><path d="M4 12h2M9 12h2M14 12h2M19 12h1"/><rect x="4" y="16" width="16" height="5" rx="1.5"/></svg></button>` : ''}`;
   const cuerpoHoy = `
     ${avanzada && datos.tareas.length ? franjaDias(dia) : ''}
@@ -934,7 +933,7 @@ setInterval(() => {
   document.querySelectorAll('[data-hora-actual]').forEach((el) => { el.textContent = A.horaActual(); });
   const f = calcularFirma();
   const moverLinea = !!document.querySelector('.con-linea'); // la línea avanza dentro del bloque
-  if ((f !== firmaLinea || moverLinea) && !arrastrando && !document.getElementById('visor')) { firmaLinea = f; render(); }
+  if ((f !== firmaLinea || moverLinea) && !arrastrando && !app.querySelector('.tarea.deslizada') && !document.getElementById('visor')) { firmaLinea = f; render(); }
 }, 30_000);
 setInterval(() => {
   document.querySelectorAll('[data-cuenta]').forEach((el) => {
@@ -1342,7 +1341,7 @@ function agregarMovil(nuevos, cambios = []) {
     guardarLocal(); render(); sincronizar();
   });
 }
-function abrirAgregar() {
+function abrirAgregar(inicial = 'tarea') {
   document.getElementById('hoja-agregar')?.remove();
   let tipo = 'tarea';
   const hoy = diaActual(); // el día que se está mirando
@@ -1353,6 +1352,7 @@ function abrirAgregar() {
       <p class="hoja-titulo">Agregar para ${Dia.enFrase(hoy)}</p>
       <div class="chips-agregar">${[['tarea', 'Tarea'], ['cita', 'Cita'], ['info', 'Información']].map(([v, t]) => `<button type="button" class="chip-ag ${v === 'tarea' ? 'on' : ''}" data-tipo="${v}">${t}</button>`).join('')}</div>
       <input name="titulo" class="hoja-input" placeholder="¿Qué hay que hacer?" autocomplete="off" enterkeyhint="done" />
+      <p class="pista-sios" hidden></p>
       <div class="sug-frec-movil"></div>
       <div class="hoja-fila horas-ag" hidden>Hora <input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="ini" aria-label="Hora de inicio" /> a <input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" autocomplete="off" class="campo-hora" name="fin" aria-label="Hora de fin (opcional)" /></div>
       <div class="hoja-pie"><button type="button" data-cerrar>Cancelar</button><button type="submit" class="primario">Agregar</button></div>
@@ -1365,7 +1365,23 @@ function abrirAgregar() {
   const salir = () => (form.titulo.value.trim() ? confirmarMovil({ titulo: '¿Descartar lo que escribiste?', texto: form.titulo.value.trim(), boton: 'Descartar' }, cerrar) : cerrar());
   const frecuentes = () => datos.tareas.filter((t) => t.estado === 'frecuente').sort((a, b) => (b.usos || 0) - (a.usos || 0));
   const nombreObj = (id) => { const o = datos.tareas.find((x) => x.id === id); return !o || o.sistema ? 'Sin ámbito' : o.titulo; };
+  // "SIOS" al principio o al final: la tarea entra destacada (solo en tareas de hoy).
+  const pista = () => {
+    const el2 = el.querySelector('.pista-sios');
+    el2.textContent = tipo === 'tarea' && hoy === hoyISO() ? SS.pista(form.titulo.value, datos.tareas, hoy) : '';
+    el2.hidden = !el2.textContent;
+  };
+  const elegirTipo = (v) => {
+    tipo = v;
+    el.querySelectorAll('.chip-ag').forEach((c) => c.classList.toggle('on', c.dataset.tipo === v));
+    el.querySelector('.horas-ag').hidden = tipo === 'tarea';
+    form.titulo.placeholder = tipo === 'tarea' ? '¿Qué hay que hacer?' : tipo === 'cita' ? 'Nueva cita (por ejemplo, Dentista)' : 'Nueva información (por ejemplo, Boca – River)';
+    sug.innerHTML = '';
+    pista();
+    form.titulo.focus();
+  };
   form.titulo.addEventListener('input', () => {
+    pista();
     const q = normal(form.titulo.value);
     sug.innerHTML = '';
     if (tipo !== 'tarea' || q.length < 2) return;
@@ -1376,14 +1392,7 @@ function abrirAgregar() {
     if (e.target === el) return salir();
     if (e.target.closest('[data-cerrar]')) return cerrar();
     const ch = e.target.closest('[data-tipo]');
-    if (ch) {
-      tipo = ch.dataset.tipo;
-      el.querySelectorAll('.chip-ag').forEach((c) => c.classList.toggle('on', c === ch));
-      el.querySelector('.horas-ag').hidden = tipo === 'tarea';
-      form.titulo.placeholder = tipo === 'tarea' ? '¿Qué hay que hacer?' : tipo === 'cita' ? 'Nueva cita (por ejemplo, Dentista)' : 'Nueva información (por ejemplo, Boca – River)';
-      sug.innerHTML = '';
-      return form.titulo.focus();
-    }
+    if (ch) return elegirTipo(ch.dataset.tipo);
     const fb = e.target.closest('[data-frec]');
     if (fb) {
       const f = datos.tareas.find((x) => x.id === fb.dataset.frec);
@@ -1396,7 +1405,13 @@ function abrirAgregar() {
     e.preventDefault();
     const titulo = form.titulo.value.trim();
     if (!titulo) return form.titulo.focus();
-    if (tipo === 'tarea') { cerrar(); return agregarMovil([{ id: nuevoId(), titulo, estado: 'activa', padreId: 'sueltas', compromiso: hoy }]); }
+    if (tipo === 'tarea') {
+      const s = hoy === hoyISO() ? SS.conSios(titulo) : { titulo }, id = nuevoId();
+      cerrar();
+      agregarMovil([{ id, titulo: s.titulo, estado: 'activa', padreId: 'sueltas', compromiso: hoy }]);
+      if (s.marca) aplicarSiosi(SS.alMarcar(datos.tareas, tarea(id), SS.lugarLibre(datos.tareas, hoy), hoy)); // Deshacer saca la marca, no la tarea
+      return;
+    }
     const ini = normHora(form.ini.value) || null, fin = normHora(form.fin.value) || null;
     if (tipo === 'cita' && !ini) { form.ini.focus(); form.ini.classList.add('invalida'); return; }
     if (ini && fin && fin <= ini) { form.fin.focus(); form.fin.classList.add('invalida'); return; }
@@ -1405,12 +1420,29 @@ function abrirAgregar() {
   });
   // Enter en el título de una cita o información pasa a la hora en vez de guardar sin hora.
   form.titulo.addEventListener('keydown', (e) => { if (e.key === 'Enter' && tipo !== 'tarea' && !form.ini.value) { e.preventDefault(); form.ini.focus(); } });
-  form.titulo.focus();
+  elegirTipo(inicial);
 }
 
-// ---------- Eliminar deslizando hacia la izquierda ----------
-// Tareas, citas e informaciones (no rutinas). Muestra un botón "Eliminar" detrás de la fila; con Deshacer.
+// ---------- Deslizar y mantener apretada una fila ----------
+// A la izquierda (tareas, citas e informaciones; no rutinas): botón "Eliminar" detrás de la fila; con Deshacer.
+// A la derecha (tareas sin hacer, mirando hoy): pasa a mañana con la misma hora; con Deshacer.
+// Apretada y soltada sin moverla (tareas): cuadro de horario.
 let deslizando = null;
+let dedo = null; // el dedo está sobre una fila: { redibujar } si mientras tanto hubo que redibujar
+let manten = null; // { id, x, y, lista }: "lista" cuando ya se mantuvo lo suficiente
+const QUIETO = 12; // hasta acá el dedo no se movió
+const filaTarea = (li) => { const t = li && datos.tareas.find((x) => x.id === li.dataset.id); return t && t.estado === 'activa' && !E.esEvento(t) && !li.closest('.pasadas') ? t : null; };
+function pasarAManana(id) {
+  const antes = tarea(id);
+  if (!antes) return;
+  if (timer?.tareaId === id) detenerTimer();
+  cambiar(id, { compromiso: mananaISO(), siosi: null });
+  guardarYSubir();
+  avisoMovil(`Pasada para mañana${antes.hora ? `, ${antes.hora}` : ''}`, () => {
+    datos.tareas = datos.tareas.map((t) => (t.id === id ? { ...antes, actualizada: Date.now() } : t));
+    guardarYSubir();
+  });
+}
 function cerrarDeslizado() {
   app.querySelectorAll('.tarea.deslizada').forEach((li) => { li.classList.remove('deslizada'); li.style.transform = ''; });
   document.getElementById('fondo-borrar')?.remove();
@@ -1428,37 +1460,72 @@ app.addEventListener('pointerdown', (e) => {
   const li = e.target.closest('.lista.pendientes > .tarea, .lista.atrasadas > .tarea, .lista.pasadas > .tarea:not(.avance)');
   if (!document.getElementById('fondo-borrar')?.contains(e.target)) { if (!li?.classList.contains('deslizada')) cerrarDeslizado(); }
   if (!li || arrastrando || e.target.closest('.asa, button, input') || (li.dataset.id || '').startsWith('r:')) return;
-  deslizando = { li, x: e.clientX, y: e.clientY, dx: 0, activo: false };
+  dedo = {};
+  const t = filaTarea(li);
+  deslizando = { li, x: e.clientX, y: e.clientY, dx: 0, activo: false, abierta: li.classList.contains('deslizada'), manana: !!t && diaActual() === hoyISO() };
+  clearTimeout(manten?.espera);
+  manten = t && !deslizando.abierta ? { id: t.id, x: e.clientX, y: e.clientY } : null;
+  if (manten) manten.espera = setTimeout(() => { if (manten) { manten.lista = true; navigator.vibrate?.(15); } }, 350);
 });
+const soltarMantenida = (e) => {
+  const m = manten;
+  manten = null;
+  clearTimeout(m?.espera);
+  if (!m?.lista || e.type !== 'pointerup' || Math.hypot(e.clientX - m.x, e.clientY - m.y) > QUIETO) return;
+  soltadoReciente = Date.now();
+  setTimeout(() => abrirHorario(m.id), 60); // después de que la lista termine de soltarla
+};
+document.addEventListener('pointerup', soltarMantenida);
+document.addEventListener('pointercancel', soltarMantenida);
+const levantarDedo = () => {
+  const d = dedo;
+  dedo = null;
+  if (d?.redibujar) setTimeout(render, 120); // después del toque, para no sacarle la fila de abajo
+};
 document.addEventListener('pointermove', (e) => {
+  if (manten && !manten.lista && Math.hypot(e.clientX - manten.x, e.clientY - manten.y) > QUIETO) { clearTimeout(manten.espera); manten = null; }
   if (!deslizando) return;
   const dx = e.clientX - deslizando.x, dy = e.clientY - deslizando.y;
   if (!deslizando.activo) {
     if (Math.abs(dy) > 10) { deslizando = null; return; }
-    if (dx < -12) deslizando.activo = true; else return;
+    if (deslizando.abierta && dx > 12) { deslizando = null; return cerrarDeslizado(); } // con "Eliminar" a la vista, volver solo la cierra
+    if (dx > -12 && !(dx > 12 && deslizando.manana)) return;
+    deslizando.activo = true;
+    deslizando.derecha = dx > 0;
+    deslizando.ancho = deslizando.li.getBoundingClientRect().width;
+    clearTimeout(manten?.espera);
+    manten = null;
   }
-  deslizando.dx = Math.max(-110, Math.min(0, dx));
+  const { derecha, ancho } = deslizando;
+  deslizando.dx = derecha ? Math.max(0, Math.min(ancho * 0.6, dx)) : Math.max(-110, Math.min(0, dx));
   deslizando.li.style.transition = 'none';
   deslizando.li.style.transform = `translateX(${deslizando.dx}px)`;
   if (!document.getElementById('fondo-borrar')) {
     const li = deslizando.li;
     const f = document.createElement('div');
     f.id = 'fondo-borrar';
-    f.className = 'fondo-borrar';
+    f.className = derecha ? 'fondo-borrar fondo-manana' : 'fondo-borrar';
     f.style.top = `${li.offsetTop}px`; f.style.height = `${li.offsetHeight}px`;
-    f.innerHTML = '<button type="button" data-borrar>Eliminar</button>';
-    f.querySelector('button').onclick = () => eliminarMovil(li.dataset.id);
+    f.innerHTML = derecha ? '<span>Mañana</span>' : '<button type="button" data-borrar>Eliminar</button>';
+    if (!derecha) f.querySelector('button').onclick = () => eliminarMovil(li.dataset.id);
     li.parentElement.appendChild(f);
   }
+  if (derecha) {
+    const f = document.getElementById('fondo-borrar'), llega = deslizando.dx > ancho / 3;
+    if (llega && !f.classList.contains('llega')) navigator.vibrate?.(10);
+    f.classList.toggle('llega', llega);
+  }
 });
-const soltarDeslizado = () => {
+const soltarDeslizado = (e) => {
+  levantarDedo();
   if (!deslizando) return;
-  const { li, dx, activo } = deslizando;
+  const { li, dx, activo, derecha, ancho } = deslizando;
   deslizando = null;
   if (!activo) return;
   li.style.transition = '';
-  if (dx < -60) { li.classList.add('deslizada'); li.style.transform = 'translateX(-96px)'; }
-  else { li.classList.add('volviendo'); cerrarDeslizado(); setTimeout(() => li.classList.remove('volviendo'), 250); }
+  if (derecha && dx > ancho / 3 && e.type === 'pointerup') { cerrarDeslizado(); li.style.transform = ''; pasarAManana(li.dataset.id); }
+  else if (dx < -60) { li.classList.add('deslizada'); li.style.transform = 'translateX(-96px)'; }
+  else { li.classList.add('volviendo'); li.style.transform = ''; cerrarDeslizado(); setTimeout(() => li.classList.remove('volviendo'), 250); }
 };
 document.addEventListener('pointerup', soltarDeslizado);
 document.addEventListener('pointercancel', soltarDeslizado);
@@ -1705,7 +1772,7 @@ app.addEventListener('pointerdown', (e) => {
   esperaLargo = setTimeout(() => { toqueLargo = Date.now(); abrirEmpeceHace(b.dataset.id); }, 500);
 });
 ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => app.addEventListener(ev, () => clearTimeout(esperaLargo)));
-app.addEventListener('contextmenu', (e) => { if (e.target.closest(avanzada ? '.timer' : '.lista.pendientes > .tarea, .timer')) e.preventDefault(); });
+app.addEventListener('contextmenu', (e) => { if (e.target.closest('.lista.pendientes > .tarea, .lista.atrasadas > .tarea, .timer')) e.preventDefault(); });
 const OPS_LIMITE = [0, 30, 45, 60, 90, 120];
 // Hoja del ▶ (mantener apretado) y de la pastilla ⏳: límite por día y, si no corre, "Empecé hace…".
 function abrirEmpeceHace(id, { soloLimite = false } = {}) {
@@ -2472,11 +2539,22 @@ manejarAtras(capasAbiertas, () => {
 // Se abrió tocando el aviso de la hora de fin: cuando esté el cronómetro, se pregunta si parar o seguir.
 let pideCorte = new URLSearchParams(location.search).has('corte');
 if (pideCorte) history.replaceState(history.state, '', location.pathname);
+// Se abrió desde un acceso directo del ícono (manifest-movil.webmanifest): el cuadro de agregar, listo en ese tipo.
+let pideAgregar = new URLSearchParams(location.search).get('agregar');
+if (pideAgregar) history.replaceState(history.state, '', location.pathname);
+const abrirPedido = () => {
+  if (!pideAgregar || !sync.conectado()) return;
+  const tipo = ['tarea', 'cita', 'info'].includes(pideAgregar) ? pideAgregar : 'tarea';
+  pideAgregar = null;
+  abrirAgregar(tipo);
+};
 
 render();
+abrirPedido();
 if (CLIENT_ID && !MODO_PRUEBA) {
   sync
     .preparar()
+    .then(abrirPedido)
     .then(() => { if (sync.conectado() && avisos.activo && !MODO_PRUEBA) anotarAvisos(); }) // el teléfono puede cambiar su dirección de avisos
     .then(() => (sync.conectado() ? sincronizar() : ((estado = 'conectar'), render())))
     .then(() => { if (pideCorte) { pideCorte = false; revisarAvisos(); if (!document.getElementById('hoja-corte')) abrirPararOSeguir(); } })

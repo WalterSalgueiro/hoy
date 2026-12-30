@@ -3,7 +3,7 @@
 Cambios acordados con Walter que todavía no están en la app. Se incorporan solo cuando dice "Ejecutar lista".
 Esta es la lista vigente desde el 29/12/2026. Reemplaza a "Futuras actualizaciones" del documento "Visión de la app de tareas", que queda como historial.
 
-- [ ] **Celular: deslizar una tarea a la derecha la pasa a mañana (en las dos vistas).**
+- [x] **Celular: deslizar una tarea a la derecha la pasa a mañana (en las dos vistas).** Publicada el 30/12/2026, versión 2026_12_30_19_28.
   - **Gesto:** en la lista de Hoy, al deslizar a la derecha aparece detrás "Mañana". Si se pasa un tercio del ancho y se suelta, la tarea se va a mañana, sin otro paso. Si se suelta antes, vuelve a su lugar. Deslizar a la izquierda sigue mostrando "Eliminar".
   - **Hora:** conserva el inicio y el fin. Sin hora, pasa sin hora.
   - **Aviso:** "Pasada para mañana, 16:00", con Deshacer.
@@ -13,24 +13,24 @@ Esta es la lista vigente desde el 29/12/2026. Reemplaza a "Futuras actualizacion
   - **No se mueven con el gesto** las rutinas (tienen "saltear") ni las citas e informaciones.
   - **Corrige un error:** la actualización de la pantalla cada 30 segundos corta el gesto si justo se está deslizando (hoy pasa con "Eliminar"). Tiene que esperar a que se suelte.
 
-- [ ] **Celular: mantener apretada una tarea y soltarla sin moverla abre el cuadro de horario (en las dos vistas).**
+- [x] **Celular: mantener apretada una tarea y soltarla sin moverla abre el cuadro de horario (en las dos vistas).** Publicada el 30/12/2026, versión 2026_12_30_19_28.
   - Se abre directo el cuadro para elegir inicio y fin. Si la tarea ya tiene hora, abre el mismo cuadro para cambiarla; tocar la hora sigue funcionando.
   - **En la simple:** si se mantiene apretada y se mueve, cambia de lugar como hasta ahora; si se suelta en el mismo sitio, abre el horario.
   - **En la avanzada:** "+ hora" y los puntitos para arrastrar siguen igual.
   - **No cambian:** deslizar a los costados, y el ▶ apretado, que abre "Empecé hace…".
 
-- [ ] **Escribir "SIOS" al agregar una tarea de hoy la destaca (celular, en las dos vistas, y cuadro de Hoy de la compu).**
+- [x] **Escribir "SIOS" al agregar una tarea de hoy la destaca (celular, en las dos vistas, y cuadro de Hoy de la compu).** Publicada el 30/12/2026, versión 2026_12_30_19_28.
   - **Cómo se escribe:** la palabra "SIOS" sola, en mayúsculas o minúsculas, al principio o al final. Se borra del nombre: "Pagar la luz sios" queda como "Pagar la luz".
   - **Dónde va:** a "Sí o sí hoy" si está libre; si está ocupado, a "Después". Si los dos están ocupados, entra en "Después" y la que estaba ahí vuelve a la lista común.
   - **Aviso:** muestra en qué lugar quedó, con Deshacer. Deshacer quita la marca (y devuelve la que salió), pero no borra la tarea.
   - **Mientras se escribe:** al reconocer la palabra, debajo aparece "★ Sí o sí hoy" o "★ Después", según adónde va.
   - **Solo para tareas de hoy:** en citas, informaciones u otro día no se aplica y la palabra queda en el nombre.
 
-- [ ] **Sacar el número de tareas con fondo azul (celular, en las dos vistas, y compu).**
+- [x] **Sacar el número de tareas con fondo azul (celular, en las dos vistas, y compu).** Publicada el 30/12/2026, versión 2026_12_30_19_28.
   - **Celular:** desaparece el número al lado del "+" en el título de Hoy.
   - **Compu:** desaparece el número de "Hecho hoy". El de "A clasificar" queda, porque cambia de color cuando alguna idea lleva 3 días o más.
 
-- [ ] **Celular: accesos directos en el ícono de la app para agregar.**
+- [x] **Celular: accesos directos en el ícono de la app para agregar.** Publicada el 30/12/2026, versión 2026_12_30_19_28.
   - Al mantener apretado el ícono de HOY aparece un menú con "Nueva tarea", "Nueva cita" y "Nueva información" (Chrome en Android muestra hasta tres). Donde el celular lo permita, cada una se puede arrastrar a la pantalla de inicio como un ícono aparte.
   - Al tocar uno, se abre la app con el cuadro de agregar listo en ese tipo y el cursor en el nombre. Se puede cambiar de tipo, como ahora. Al guardar o cerrar, queda en Hoy.
   - Van en `shortcuts` de `manifest-movil.webmanifest`, con íconos PNG. La app tiene que estar instalada desde Chrome, y el menú puede tardar en aparecer: Chrome revisa el cambio una vez por día y lo aplica con la app cerrada, cargando y con wifi. Si no aparece, desinstalar y volver a instalar.

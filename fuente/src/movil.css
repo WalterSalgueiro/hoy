@@ -65,7 +65,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 h1 { margin: 0; font-size: 1.15rem; font-weight: 700; letter-spacing: -0.01em; }
 .fecha { color: var(--suave); font-size: 0.86rem; }
-.contador { background: var(--acento); color: #fff; font-size: 0.72rem; font-weight: 700; border-radius: 999px; padding: 1px 7px; font-variant-numeric: tabular-nums; }
 .estado { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent; padding: 4px 2px 4px 8px; font-size: 0.75rem; color: var(--suave); font-variant-numeric: tabular-nums; }
 .estado .punto { width: 7px; height: 7px; border-radius: 50%; background: var(--suave); }
 .estado.ok .punto { background: var(--verde); box-shadow: 0 0 0 3px color-mix(in srgb, var(--verde) 22%, transparent); }
@@ -262,6 +261,9 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 .lista > .tarea { position: relative; z-index: 1; touch-action: pan-y; }
 .lista > .tarea.deslizada, .lista > .tarea.volviendo { transition: transform 0.2s ease; }
 .fondo-borrar { position: absolute; left: 0; right: 0; z-index: 0; display: flex; justify-content: flex-end; align-items: stretch; border-radius: 14px; background: #dc2626; overflow: hidden; }
+.fondo-manana { justify-content: flex-start; background: #475569; }
+.fondo-manana.llega { background: #2563eb; }
+.fondo-manana span { align-self: center; padding: 0 18px; color: #fff; font-weight: 700; font-size: 0.9rem; }
 .fondo-borrar button { border: 0; background: transparent; color: #fff; font: inherit; font-weight: 700; font-size: 0.9rem; padding: 0 18px; width: 96px; }
 .lista > .tarea { -webkit-user-select: none; user-select: none; }
 
@@ -273,6 +275,7 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
 .chip-ag.on[data-tipo="cita"] { border-color: var(--cita); color: var(--cita); background: var(--cita-fondo); }
 .chip-ag.on[data-tipo="info"] { border-color: var(--info); color: var(--info); background: var(--info-fondo); }
 .hoja-input { font: inherit; font-size: 1rem; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--borde); background: var(--fondo); color: inherit; }
+.pista-sios { margin: 0; color: var(--ambar); font-weight: 700; font-size: 0.88rem; }
 .sug-frec-movil { display: flex; flex-direction: column; gap: 6px; }
 .sug-frec-movil:empty { display: none; }
 .sf-movil { display: flex; align-items: center; gap: 8px; text-align: left; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--ambar); background: transparent; color: inherit; font: inherit; font-size: 0.9rem; }

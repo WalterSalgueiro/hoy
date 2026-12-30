@@ -47,6 +47,14 @@ export function alMarcar(tareas, t, lugar, hoy) {
     texto: partes.join(' · '),
   };
 }
+// La palabra "SIOS" sola, al principio o al final de lo que se escribe, destaca la tarea y no queda en el nombre.
+export function conSios(texto) {
+  const x = (texto || '').trim();
+  const titulo = (x.match(/^sios[\s,;:.–-]+(\S.*)$/i) || x.match(/^(.*[^\s,;:.–-])[\s,;:.–-]+sios$/i))?.[1];
+  return titulo ? { titulo, marca: true } : { titulo: x, marca: false };
+}
+export const lugarLibre = (tareas, hoy) => (lugares(tareas, hoy).uno ? 'dos' : 'uno');
+export const pista = (texto, tareas, hoy) => (conSios(texto).marca ? `★ ${NOMBRES[lugarLibre(tareas, hoy)]}` : '');
 export const alQuitar = (t) => ({ cambios: [{ id: t.id, siosi: null }], texto: `Sin marca: ${t.titulo}` });
 
 // Qué se ofrece para una tarea: [lugar, texto, elegido]. "Después" solo si ya hay otra en "Sí o sí hoy".

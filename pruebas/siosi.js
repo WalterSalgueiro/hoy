@@ -52,10 +52,8 @@ const S = (ms) => new Promise((r) => setTimeout(r, ms));
     ver('simple: sin las de solo horario', !/r:alm|r:des/.test(l), l);
     ver('su horario sigue ocupado', /libre 11:00–11:30/.test(l) && /libre 12:40–16:00/.test(l), l);
     ver('el choque se sigue marcando', !!(await p.$('.pendientes [data-id=reu] .marca-choque')));
-    await igual('el número no las cuenta', () => p.$eval('.contador', (x) => x.textContent), '6');
   } else {
     const l = (await lista()).join(' | '); ver('acá se siguen viendo', /r:alm/.test(l) && /r:des/.test(l), l);
-    if (cel) await igual('y se cuentan', () => p.$eval('.contador', (x) => x.textContent), '8');
   }
 
   // Marcar

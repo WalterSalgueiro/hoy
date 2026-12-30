@@ -9,5 +9,10 @@
   "theme_color": "#2563eb",
   "icons": [
     { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Nueva tarea", "url": "./movil.html?agregar=tarea", "icons": [{ "src": "./acceso-tarea.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" }] },
+    { "name": "Nueva cita", "url": "./movil.html?agregar=cita", "icons": [{ "src": "./acceso-cita.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" }] },
+    { "name": "Nueva información", "short_name": "Nueva info", "url": "./movil.html?agregar=info", "icons": [{ "src": "./acceso-info.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" }] }
   ]
 }

@@ -11,7 +11,7 @@ const TODAS = ['reglas.mjs', 'regla.mjs', 'estructura.mjs', 'leerdia.mjs', 'moto
   'rutinas.js', 'rutinas.js compu', 'rutinas.js claro', 'dias.js', 'dias.js compu',
   'tipos.js oscuro', 'tipos.js claro', 'tipos.js compu', 'tipos.js compuclaro', 'tipos-ancha.js',
   'foco.js oscuro', 'pasos.js oscuro', 'pasos.js movil', 'mundo.js', 'mundo.js claro', 'objetivos.js', 'objetivos.js claro',
-  'siosi.js simple', 'siosi.js cel claro', 'siosi.js compu'];
+  'siosi.js simple', 'siosi.js cel claro', 'siosi.js compu', 'gestos.js simple', 'gestos.js cel', 'gestos.js compu'];
 const lista = process.argv.length > 2 ? process.argv.slice(2) : TODAS, aqui = fileURLToPath(new URL('.', import.meta.url));
 mkdirSync('/tmp/vid/m', { recursive: true }); // ahí van las capturas
 const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', '4173', '--strictPort'], { cwd: fileURLToPath(new URL('../fuente/', import.meta.url)), stdio: ['ignore', 'ignore', 'inherit'] });

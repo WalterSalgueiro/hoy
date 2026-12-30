@@ -35,8 +35,8 @@ const S = (x) => new Promise((r) => setTimeout(r, x));
   let o1 = await orden(); let [x, y] = await cen(q.locator('.pendientes .tarea[data-id=n2]')); const [, y2] = await cen(n1);
   await T_('touchStart', x, y); await S(100); await q.clock.runFor(400); for (let i = 1; i <= 8; i++) { await T_('touchMove', x, y + (y2 - 25 - y) * i / 8); await q.clock.runFor(40); await S(30); } await T_('touchEnd'); await q.clock.runFor(500); await S(100);
   let o2 = await orden(); ver('apretada y arrastrada: reordena', o2.indexOf('n2') === o1.indexOf('n2') - 1, [o1, o2]); ver('al soltar no abre la ficha', await q.locator('#hoja-ficha').count() === 0);
-  // apretar sin mover no abre; deslizar rápido = eliminar; mantener ▶ = empecé hace
-  [x, y] = await cen(n1); await T_('touchStart', x, y); await S(50); await q.clock.runFor(500); await T_('touchEnd'); await S(150); ver('apretar y soltar no abre nada', await q.locator('.hoja-fondo').count() === 0);
+  // apretar sin mover abre el horario; deslizar rápido = eliminar; mantener ▶ = empecé hace
+  [x, y] = await cen(n1); await T_('touchStart', x, y); await S(50); await q.clock.runFor(500); await T_('touchEnd'); await q.clock.runFor(100); await S(150); ver('apretar y soltar abre el horario', await q.locator('#hoja-horario').count() === 1 && await q.locator('.hoja-fondo').count() === 1); await q.evaluate(() => document.getElementById('hoja-horario')?.remove());
   await q.clock.runFor(1000); await T_('touchStart', x, y); for (let i = 1; i <= 6; i++) { await T_('touchMove', x - 18 * i, y); await S(10); } await T_('touchEnd'); await S(100); ver('deslizar sigue eliminando', await q.locator('#fondo-borrar').count() === 1);
   await q.touchscreen.tap(100, 30); await q.clock.runFor(500);
   const sc = await q.evaluate(() => scrollY); [x, y] = await cen(q.locator('.pendientes .tarea[data-id=p2]'));

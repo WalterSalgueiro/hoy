@@ -57,7 +57,7 @@ Las tablas y el reloj se crean con `supabase/avisos.sql`, que se puede repetir. 
 
 - **El celular y la compu son dos apps** con código común. Una regla nueva va en el archivo compartido (`agenda.js`, `dias.js`, etc.), no en `main.js` y `movil.js` por separado.
 - **La pantalla se redibuja entera** en cada cambio, y además sola cada cierto tiempo. Lo que tenga que sobrevivir (campo a medio escribir, cuadro abierto, arrastre) hay que conservarlo a propósito: ver `render()`.
-- **Error conocido, sin corregir:** en el celular, el redibujado de cada 30 segundos corta el gesto de deslizar para eliminar (el botón "Eliminar" desaparece). Los avisos y el arrastre para ordenar sí lo tienen en cuenta. `papelera.js` espera para esquivarlo.
+- **Gestos en las filas del celular:** con el dedo apoyado en una tarea, `render()` espera a que se suelte (variable `dedo`), para no cortar el deslizar ni el mantener apretado. Se prueban con `gestos.js`.
 - **Todo cambio de datos debe poder deshacerse** y actualizar `actualizada`; si no, la otra pantalla lo pisa. En la compu: `registrar(...)` antes de guardar.
 - **Cambiar la regla de una rutina** pasa por `alCambiarRegla`, que guarda la anterior en `reglasAntes` para no alterar el pasado. No escribir `regla` directamente.
 - **Las fechas son texto `AAAA-MM-DD` en hora local.** No usar `toISOString()` sobre la hora actual: después de las 21 devuelve el día siguiente.
