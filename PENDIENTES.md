@@ -30,6 +30,11 @@ Esta es la lista vigente desde el 29/12/2026. Reemplaza a "Futuras actualizacion
   - **Celular:** desaparece el número al lado del "+" en el título de Hoy.
   - **Compu:** desaparece el número de "Hecho hoy". El de "A clasificar" queda, porque cambia de color cuando alguna idea lleva 3 días o más.
 
+- [ ] **Celular: accesos directos en el ícono de la app para agregar.**
+  - Al mantener apretado el ícono de HOY aparece un menú con "Nueva tarea", "Nueva cita" y "Nueva información" (Chrome en Android muestra hasta tres). Donde el celular lo permita, cada una se puede arrastrar a la pantalla de inicio como un ícono aparte.
+  - Al tocar uno, se abre la app con el cuadro de agregar listo en ese tipo y el cursor en el nombre. Se puede cambiar de tipo, como ahora. Al guardar o cerrar, queda en Hoy.
+  - Van en `shortcuts` de `manifest-movil.webmanifest`, con íconos PNG. La app tiene que estar instalada desde Chrome, y el menú puede tardar en aparecer: Chrome revisa el cambio una vez por día y lo aplica con la app cerrada, cargando y con wifi. Si no aparece, desinstalar y volver a instalar.
+
 - [x] **"Sí o sí hoy" y "Después": en su lugar por hora, destacadas solo por el aspecto (compu y las dos vistas del celular).** Publicada el 29/12/2026, versión 2026_12_29_19_28.
   - Reemplaza las tarjetas fijas de arriba. La lista queda siempre ordenada por hora y cada una aparece una sola vez, en el lugar que le toca.
   - Se distinguen por el recuadro, el color ámbar y la etiqueta: "Sí o sí hoy" con fondo y letra más grande, "Después" con borde fino.
