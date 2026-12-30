@@ -3,6 +3,16 @@
 Cambios acordados con Walter que todavía no están en la app. Se incorporan solo cuando dice "Ejecutar lista".
 Esta es la lista vigente desde el 29/12/2026. Reemplaza a "Futuras actualizaciones" del documento "Visión de la app de tareas", que queda como historial.
 
+- [ ] **Celular: deslizar una tarea a la derecha la pasa a mañana (en las dos vistas).**
+  - **Gesto:** en la lista de Hoy, al deslizar a la derecha aparece detrás "Mañana". Si se pasa un tercio del ancho y se suelta, la tarea se va a mañana, sin otro paso. Si se suelta antes, vuelve a su lugar. Deslizar a la izquierda sigue mostrando "Eliminar".
+  - **Hora:** conserva el inicio y el fin. Sin hora, pasa sin hora.
+  - **Aviso:** "Pasada para mañana, 16:00", con Deshacer.
+  - **Si se superpone** con algo de mañana, se pasa igual y mañana se ve con el ⚠.
+  - **"Sí o sí hoy" o "Después":** pierde la marca al pasar. Si era la primera, sube la segunda.
+  - **Cronómetro en marcha en esa tarea:** se para y guarda el tiempo trabajado.
+  - **No se mueven con el gesto** las rutinas (tienen "saltear") ni las citas e informaciones.
+  - **Corrige un error:** la actualización de la pantalla cada 30 segundos corta el gesto si justo se está deslizando (hoy pasa con "Eliminar"). Tiene que esperar a que se suelte.
+
 - [x] **"Sí o sí hoy" y "Después": en su lugar por hora, destacadas solo por el aspecto (compu y las dos vistas del celular).** Publicada el 29/12/2026, versión 2026_12_29_19_28.
   - Reemplaza las tarjetas fijas de arriba. La lista queda siempre ordenada por hora y cada una aparece una sola vez, en el lugar que le toca.
   - Se distinguen por el recuadro, el color ámbar y la etiqueta: "Sí o sí hoy" con fondo y letra más grande, "Después" con borde fino.
