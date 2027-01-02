@@ -11,6 +11,14 @@ Esta es la lista vigente desde el 29/12/2026. Reemplaza a "Futuras actualizacion
   - **Desactivado:** queda en su lugar, atenuado y sin casilla. No se cuenta como que falta, "Tildar todo" y "Destildar todo" no lo tocan, y no aparece en las tareas que usan la lista. Se reactiva desde el ⋯ o al volver a agregarlo por el nombre.
   - **Títulos separadores:** botón "＋ Título" al lado de "Agregar" (por ejemplo, "Lácteos"). Se renombran, se arrastran y se borran como los ítems; al borrar uno, sus ítems quedan. No se cuentan. Dentro de una tarea se ven solo si tienen algo debajo.
 
+- [ ] **"Sin hacer": completar una tarea que se hizo y no se marcó (las dos vistas del celular y compu).**
+  - Casilla a la izquierda de cada tarea de "Sin hacer". Al tocarla, queda completada y sale de la lista.
+  - **Cuenta como hecha el día en que estaba planificada, no hoy.** No suma en "Hecho hoy" y aparece en su fecha al ver todo lo completado en la compu.
+  - **Hora:** si tenía horario, queda con esa hora; si no, al final de ese día.
+  - **Aviso:** "Completada ayer: Comprar pilas", con Deshacer, que la devuelve a "Sin hacer".
+  - Si era "Sí o sí hoy", también desaparece la pregunta "¿Hoy también es sí o sí?".
+  - Si en realidad se hizo hoy, sigue como ahora: se pasa a hoy y se tilda en la lista del día.
+
 - [x] **Celular: deslizar una tarea a la derecha la pasa a mañana (en las dos vistas).** Publicada el 30/12/2026, versión 2026_12_30_19_28.
   - **Gesto:** en la lista de Hoy, al deslizar a la derecha aparece detrás "Mañana". Si se pasa un tercio del ancho y se suelta, la tarea se va a mañana, sin otro paso. Si se suelta antes, vuelve a su lugar. Deslizar a la izquierda sigue mostrando "Eliminar".
   - **Hora:** conserva el inicio y el fin. Sin hora, pasa sin hora.
