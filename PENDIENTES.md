@@ -3,6 +3,14 @@
 Cambios acordados con Walter que todavía no están en la app. Se incorporan solo cuando dice "Ejecutar lista".
 Esta es la lista vigente desde el 29/12/2026. Reemplaza a "Futuras actualizaciones" del documento "Visión de la app de tareas", que queda como historial.
 
+- [ ] **Listas (Súper, Farmacia…): casilla con ✓, editar y desactivar ítems, y títulos separadores (celular y compu).**
+  - **✓ significa "ya está",** igual que dentro de una tarea. Cada ítem lleva una casilla a la izquierda: vacía es que falta; con ✓ y el nombre más suave, que ya está. Se quita la etiqueta "falta".
+  - **Lo cargado se conserva:** lo que hoy dice "falta" queda con la casilla vacía, y el resto, con ✓. Lo que se agrega entra con la casilla vacía.
+  - "Desmarcar todo" pasa a ser "Tildar todo", y se suma "Destildar todo" para empezar de nuevo.
+  - **⋯ en cada ítem:** "Cambiar nombre", "Desactivar" (o "Activar") y "Borrar".
+  - **Desactivado:** queda en su lugar, atenuado y sin casilla. No se cuenta como que falta, "Tildar todo" y "Destildar todo" no lo tocan, y no aparece en las tareas que usan la lista. Se reactiva desde el ⋯ o al volver a agregarlo por el nombre.
+  - **Títulos separadores:** botón "＋ Título" al lado de "Agregar" (por ejemplo, "Lácteos"). Se renombran, se arrastran y se borran como los ítems; al borrar uno, sus ítems quedan. No se cuentan. Dentro de una tarea se ven solo si tienen algo debajo.
+
 - [x] **Celular: deslizar una tarea a la derecha la pasa a mañana (en las dos vistas).** Publicada el 30/12/2026, versión 2026_12_30_19_28.
   - **Gesto:** en la lista de Hoy, al deslizar a la derecha aparece detrás "Mañana". Si se pasa un tercio del ancho y se suelta, la tarea se va a mañana, sin otro paso. Si se suelta antes, vuelve a su lugar. Deslizar a la izquierda sigue mostrando "Eliminar".
   - **Hora:** conserva el inicio y el fin. Sin hora, pasa sin hora.
