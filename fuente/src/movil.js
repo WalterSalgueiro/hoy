@@ -207,6 +207,7 @@ function bloqueViejas({ viejas, camino }) {
   return `<div class="viejas ${verViejas ? 'abierto' : ''}">
       <button type="button" class="vj-cab" data-a="verViejas" aria-expanded="${verViejas}"><i aria-hidden="true">›</i><span>${viejas.length} sin hacer ${dias.size === 1 ? deCuando(viejas[0].compromiso) : 'de días anteriores'}</span><small>${verViejas ? 'ocultar' : 'decidir'}</small></button>
       ${verViejas ? `<ul>${viejas.map((t) => `<li>
+            <button type="button" class="caja" data-a="viejaHecha" data-id="${t.id}" aria-label="Completada ${Dia.diaPasado(t.compromiso)}: ${esc(t.titulo)}"></button>
             <div class="vj-t">${camino(t) ? `<small>${esc(camino(t))}</small>` : ''}<span>${SS.quedo(t, hoyISO()) ? SS.punto('uno') : ''}${esc(t.titulo)}</span></div><small class="vj-d">${deCuando(t.compromiso)}</small>
             <div class="vj-acc">
               ${Dia.atajosDia().map(([nombre, iso]) => `<button type="button" data-a="viejaA" data-id="${t.id}" data-v="${iso}">${nombre}</button>`).join('')}
@@ -509,6 +510,7 @@ function render() {
   const cuerpoHoy = `
     ${avanzada && datos.tareas.length ? franjaDias(dia) : ''}
     ${esHoy ? SS.pregunta(SS.quedaron(l.viejas, dia), { esc }) : ''}
+    ${esHoy && conectadoAhora && sinPermiso() ? '<div class="av-falta" role="status"><span>Los avisos dejaron de funcionar: falta el permiso de notificaciones en este celular.</span><button type="button" data-a="permitirAvisos">Permitir avisos</button></div>' : ''}
     ${bloqueViejas(l)}
     ${diario.length ? `<ul class="lista pasadas diario">${diario.map((x) => (x.avance ? filaAvance(x) : fila(x.t, x.hecha ? x : false))).join('')}</ul>` : ''}
     ${atrasadas.length ? `<ul class="lista atrasadas">${atrasadas.map((t) => fila(t, false)).join('')}</ul>` : ''}
@@ -546,7 +548,7 @@ function render() {
     ${cuerpo}
     ${enBandeja ? cuerpoBandeja : enRutinas ? rutinas.html() : enListas ? '<div class="ls-cel"><div id="hueco-listas"></div></div>' : cuerpoHoy}
     ${enHoy && !avanzada ? '<button type="button" class="fila-avisos" data-a="listas">☑ Listas</button>' : ''}
-    ${!enHoy ? '' : `<button type="button" class="fila-avisos ${avisos.activo ? 'on' : ''}" data-a="avisos">🔔 ${esc(V.resumen(avisos))}</button>
+    ${!enHoy ? '' : `<button type="button" class="fila-avisos ${avisos.activo ? 'on' : ''}" data-a="avisos">🔔 ${sinPermiso() ? 'Avisos: falta el permiso' : esc(V.resumen(avisos))}</button>
     <button type="button" class="fila-avisos" data-a="tema">${temaActual()[1]} Modo ${temaActual()[2].toLowerCase()}</button>`}
     <p class="version" data-a="diagnostico">v${__VERSION__}</p>
     ${barra}
@@ -627,9 +629,33 @@ function tiempoBarra() {
 // ---------- Avisos antes de lo que tiene horario ----------
 let avisos = { ...V.POR_DEFECTO, ...leerLocal('hoy-avisos', {}) };
 const puedeAvisar = () => 'Notification' in window && Notification.permission === 'granted';
+const sinPermiso = () => avisos.activo && !puedeAvisar(); // prendidos, pero el celular no deja mostrarlos
+const bloqueados = () => !('Notification' in window) || Notification.permission === 'denied'; // ya no se puede pedir desde la app
+const COMO_PERMITIR = 'Mantené apretado el ícono de HOY, entrá en la información de la app, después en Notificaciones, y activalas. Fijate que también estén activadas las de Chrome. Después volvé a esta pantalla.';
+async function permitirAvisos() {
+  if (!bloqueados()) await Notification.requestPermission();
+  if (!puedeAvisar()) { render(); return abrirAvisos(); } // ahí explica cómo activarlos
+  await anotarAvisos();
+  render();
+  document.getElementById('hoja-avisos')?._refrescar();
+  avisoMovil(servidorAvisa ? 'Listo: los avisos vuelven a llegar' : 'Permiso dado', () => {}, 'OK');
+}
+// Al volver a la app puede que el permiso se haya dado o quitado en los ajustes del celular.
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || !avisos.activo) return;
+  if (puedeAvisar() && !servidorAvisa && sync.conectado() && !MODO_PRUEBA) await anotarAvisos();
+  render();
+  document.getElementById('hoja-avisos')?._refrescar();
+});
+async function probarAviso() {
+  if (sinPermiso()) return permitirAvisos();
+  try { await notificar('Aviso de prueba', 'Así te va a avisar HOY.', 'prueba'); } catch (e) {
+    avisoMovil(puedeAvisar() ? `El celular no lo mostró. Cerrá la app, abrila y probá de nuevo. (${e.message})` : 'Falta el permiso de notificaciones', () => {}, 'OK');
+  }
+}
 async function notificar(titulo, cuerpo, tag) {
   const op = { body: cuerpo, tag, icon: './icon.svg', vibrate: [200, 100, 200], data: { url: './movil.html' } };
-  const reg = await navigator.serviceWorker?.getRegistration();
+  const reg = (await navigator.serviceWorker?.getRegistration()) && (await navigator.serviceWorker.ready); // recién instalada, espera a que esté lista
   if (reg) await reg.showNotification(titulo, op);
   else new Notification(titulo, op);
 }
@@ -687,20 +713,22 @@ function abrirAvisos() {
   document.body.appendChild(el);
   const guardar = (cambios) => { avisos = { ...avisos, ...cambios }; localStorage.setItem('hoy-avisos', JSON.stringify(avisos)); render(); return anotarAvisos().then(() => { revisarHorarios(); if (el.isConnected) dibujar(); }); };
   const dibujar = () => {
-    const bloqueado = 'Notification' in window && Notification.permission === 'denied';
     el.innerHTML = `<div class="hoja" role="dialog" aria-label="Avisos">
       <p class="hoja-titulo">🔔 Avisos antes de empezar</p>
       <label class="av-fila"><span>Avisarme en este celular</span><input type="checkbox" name="activo" ${avisos.activo ? 'checked' : ''} /></label>
       ${V.TIPOS.map(([t, txt]) => `<label class="av-fila ${avisos.activo ? '' : 'apagada'}"><span>${txt}</span><select name="${t}" ${avisos.activo ? '' : 'disabled'}>${V.ANTELACIONES.map(([m, x]) => `<option value="${m}" ${avisos[t] === m ? 'selected' : ''}>${x}</option>`).join('')}</select></label>`).join('')}
-      ${bloqueado ? '<p class="hoja-ayuda av-mal">Las notificaciones de esta app están bloqueadas en el teléfono. Permitilas en los ajustes de la app y volvé a activar esto.</p>' : ''}
-      <p class="hoja-ayuda">${!avisos.activo ? 'Llegan aunque la app esté cerrada.' : servidorAvisa ? 'Listo: van a llegar aunque la app esté cerrada.' : errorServidor ? `Por ahora llegan solo con la app abierta. ${esc(errorServidor)}.` : 'Anotando este celular…'}</p>
-      <div class="hoja-pie">${avisos.activo ? '<button type="button" data-probar>Probar</button>' : ''}<button type="button" class="primario" data-cerrar>Listo</button></div>
+      ${sinPermiso() || (!avisos.activo && 'Notification' in window && bloqueados()) ? `<p class="hoja-ayuda av-mal"><b>Falta el permiso de notificaciones en este celular${sinPermiso() ? ', así que los avisos no llegan' : ''}.</b>${bloqueados() ? ` ${COMO_PERMITIR}` : ''}</p>` : ''}
+      ${sinPermiso() && !bloqueados() ? '<button type="button" class="primario av-permitir" data-permitir>Permitir avisos</button>' : ''}
+      <p class="hoja-ayuda" ${sinPermiso() ? 'hidden' : ''}>${!avisos.activo ? 'Llegan aunque la app esté cerrada.' : servidorAvisa ? 'Listo: van a llegar aunque la app esté cerrada.' : errorServidor ? `Por ahora llegan solo con la app abierta. ${esc(errorServidor)}.` : 'Anotando este celular…'}</p>
+      <div class="hoja-pie">${avisos.activo && !(sinPermiso() && bloqueados()) ? '<button type="button" data-probar>Probar</button>' : ''}<button type="button" class="primario" data-cerrar>Listo</button></div>
     </div>`;
   };
+  el._refrescar = dibujar;
   dibujar();
   el.addEventListener('click', (e) => {
     if (e.target === el || e.target.closest('[data-cerrar]')) return el.remove();
-    if (e.target.closest('[data-probar]')) notificar('Aviso de prueba', 'Así te va a avisar HOY.', 'prueba').catch(() => avisoMovil('No se pudo mostrar el aviso', () => {}, 'OK'));
+    if (e.target.closest('[data-probar]')) probarAviso();
+    if (e.target.closest('[data-permitir]')) permitirAvisos();
   });
   el.addEventListener('change', async (e) => {
     const c = e.target;
@@ -1632,6 +1660,13 @@ const acciones = {
     avisoMovil(`Salteada ${Dia.enFrase(dia)}: ${r.titulo}`, () => { poner(previo); guardarYSubir(); });
   },
   viejaEliminar: ({ id }) => eliminarMovil(id),
+  // Se hizo ese día y no se marcó: queda como hecha en su día, no hoy.
+  viejaHecha: ({ id }) => {
+    const t = tarea(id);
+    if (!t) return;
+    if (timer?.tareaId === id) detenerTimer();
+    aplicarSiosi({ cambios: [{ id, estado: 'completada', completada: Dia.cuandoEra(t) }], texto: `Completada ${Dia.diaPasado(t.compromiso)}: ${t.titulo}` });
+  },
   tema: () => abrirTema(),
   viejasTodas: ({ v }) => moverViejas(listas().viejas.map((t) => t.id), v ? hoyISO() : null),
   verImagenes: ({ id }) => abrirVisor(id),
@@ -1715,6 +1750,7 @@ const acciones = {
   },
   fichaAvance: ({ id }) => abrirFicha(id),
   avisos: () => abrirAvisos(),
+  permitirAvisos: () => permitirAvisos(),
   barraPlay: ({ id }) => (timer ? pausarTimer() : tocarPlay(id)),
   barraHecha: ({ id }) => {
     const titulo = tarea(id)?.titulo;

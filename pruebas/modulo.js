@@ -13,14 +13,14 @@ const T = (n) => (lista(n)?.items || []).map((i) => i.txt).join();
   for (const x of ['Leche', 'Pan', 'Yerba', 'leche']) { await c.keyboard.type(x); await c.keyboard.press('Enter'); }
   await S(700);
   ver('agrega sin duplicar y sin perder el foco', await c.$$eval('.ls-item', (e) => e.map((x) => x.querySelector('span').textContent).join()) === 'Leche,Pan,Yerba' && await c.evaluate(() => document.activeElement.closest('.ls-agregar') !== null));
-  await c.click('.ls [data-ls="desmarcar"]'); await S(400);
-  ver('desmarcar todo', await c.locator('.ls-item.falta').count() === 0 && await c.locator('.ls-item').count() === 3);
+  await c.click('.ls [data-ls="tildarTodo"]'); await S(400);
+  ver('tildar todo', await c.locator('.ls-item.falta').count() === 0 && await c.locator('.ls-item').count() === 3);
   // dos toques muy seguidos no se pisan
   await c.evaluate(() => { const q = document.querySelectorAll('.ls-item button.ls-txt'); q[0].click(); q[2].click(); }); await S(600);
   ver('dos toques seguidos', await c.locator('.ls-item.falta').count() === 2);
   await c.click('.ls [data-ls="nueva"]'); await c.keyboard.type('Valija'); await c.keyboard.press('Enter'); await S(500);
   await c.evaluate(() => { const d = new DataTransfer(); d.setData('text/plain', '- Documentos\nCargador\n• Remeras'); document.querySelector('.ls-agregar input').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }); await S(500);
-  await c.click('.ls [data-ls="desmarcar"]'); await S(400);
+  await c.click('.ls [data-ls="tildarTodo"]'); await S(400);
   const asa = c.locator('.ls-asa'); const x = await asa.nth(2).boundingBox(), y = await asa.nth(0).boundingBox();
   await c.mouse.move(x.x + 9, x.y + 15); await c.mouse.down(); for (let i = 1; i <= 10; i++) { await c.mouse.move(x.x + 9, x.y + 15 + (y.y - x.y - 8) * i / 10); await S(20); } await S(200); await c.mouse.up(); await S(500); await sube();
   ver('ordenar arrastrando', T('Valija') === 'Remeras,Documentos,Cargador', T('Valija')); ver('nube: falta', F('Súper') === 'Leche,Yerba', F('Súper'));

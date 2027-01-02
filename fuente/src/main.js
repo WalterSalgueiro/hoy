@@ -3612,6 +3612,7 @@ function bloqueAtrasadas(idx) {
       </button>
       ${state.verAtrasadas ? `
         <ul class="atr-lista">${lista.map((t) => `<li class="atr-fila">
+            <button type="button" class="caja" data-a="atrasadaHecha" data-id="${t.id}" title="Completada ${Dia.diaPasado(t.compromiso)}" aria-label="Completada ${Dia.diaPasado(t.compromiso)}: ${esc(t.titulo)}"></button>
             <span class="atr-texto">${camino(t) ? `<span class="ref-camino">${camino(t)} ›</span>` : ''}<span>${SS.quedo(t, L.hoyISO()) ? SS.punto('uno') : ''}${esc(t.titulo)}</span></span>
             <span class="atr-cuando">${deCuando(t.compromiso)}</span>
             <span class="atr-acciones">
@@ -4293,7 +4294,9 @@ const acciones = {
   cancelarEdicion: () => { state.editando = false; render(); },
 
   descartarBandeja: async ({ id }) => { await db.descartarTarea(id); render(); },
-  toggle: async ({ id }) => {
+  // Desde "Sin hacer": se hizo ese día y no se marcó. Queda como hecha en su día, no hoy.
+  atrasadaHecha: ({ id }) => { const t = porId(id); return t && acciones.toggle({ id, cuando: Dia.cuandoEra(t), texto: `Completada ${Dia.diaPasado(t.compromiso)}: ${t.titulo}` }); },
+  toggle: async ({ id, cuando, texto: dice = 'Completada' }) => {
     if (id?.startsWith('r:')) { const [, rid, dia] = id.split(':'); return acciones.tildarRutina({ id: rid, dia }); }
     const t = porId(id);
     if (!t) return;
@@ -4303,14 +4306,14 @@ const acciones = {
     const eraElPaso = !reabrir && (!!t.compromiso || enFocoDe(t)?.paso?.id === id);
     const esperaban = reabrir ? [] : Dep.esperanA(id, datos.tareas);
     if (reabrir) await db.reactivarTarea(id);
-    else await db.completarTarea(id);
+    else await db.completarTarea(id, cuando);
     if (!reabrir && t.origen && porId(t.origen)) await db.guardarTarea(t.origen, { ultimoUso: Date.now() });
     // Las posibles que quedaron sin usar dejan de tener sentido cuando se termina lo que las contiene.
     const sinUsar = reabrir ? [] : L.descendientes(t, L.indexar(datos.tareas)).filter((d) => d.estado === 'posible');
     if (sinUsar.length) await db.descartarVarias(sinUsar.map((d) => d.id));
     await render();
     if (!reabrir) detectarFrecuente(t);
-    const texto = reabrir ? 'Marcada como pendiente' : sinUsar.length ? `Completada · se descartaron ${sinUsar.length} posible${sinUsar.length === 1 ? '' : 's'} sin usar` : 'Completada';
+    const texto = reabrir ? 'Marcada como pendiente' : sinUsar.length ? `${dice} · se descartaron ${sinUsar.length} posible${sinUsar.length === 1 ? '' : 's'} sin usar` : dice;
     const ya = esperaban.map((x) => porId(x.id)).filter((x) => x?.estado === 'activa' && !Dep.espera(x, porId).length);
     if (ya.length) {
       const sinDia = ya.find((x) => !x.compromiso);

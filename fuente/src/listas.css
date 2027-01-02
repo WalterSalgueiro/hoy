@@ -19,14 +19,26 @@
 .ls form { display: flex; gap: 8px; }
 .ls form input, .ls-titulo { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--borde); border-radius: 9px; background: var(--fondo); color: var(--texto); font: inherit; font-size: 0.9rem; }
 .ls-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.ls-item { display: flex; align-items: center; gap: 4px; min-height: 34px; border-radius: 8px; background: var(--panel); }
+.ls-item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 34px; border-radius: 8px; background: var(--panel); }
 .ls-item:hover { background: color-mix(in srgb, var(--suave) 12%, var(--panel)); }
-.ls-item.falta { background: color-mix(in srgb, var(--falta, #d99a2b) 16%, var(--panel)); }
 .ls .ls-txt { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 10px; padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--suave); font: inherit; font-size: 0.9rem; text-align: left; }
 .ls .ls-txt span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.ls .falta .ls-txt { color: var(--texto); font-weight: 600; }
+.ls .falta .ls-txt { color: var(--texto); }
+.ls-caja { flex: none; display: grid; place-items: center; width: 20px; height: 20px; box-sizing: border-box; border: 1.5px solid var(--suave); border-radius: 6px; font-style: normal; font-size: 0.75rem; line-height: 1; color: #fff; }
+.ls-item.ok .ls-caja { background: var(--verde); border-color: var(--verde); }
+.ls-item.off .ls-txt { opacity: 0.5; padding-left: 40px; }
+.ls-off { flex: none; font-size: 0.72rem; }
+.ls-item.ls-tit { margin-top: 8px; border-bottom: 1px solid var(--borde); border-radius: 0; }
+.ls .ls-tit .ls-txt { color: var(--texto); font-size: 0.82rem; font-weight: 700; }
+.ls .ls-mas3 { flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--suave); font-size: 1.1rem; line-height: 1; }
+.ls .ls-mas3:hover, .ls .ls-mas3[aria-expanded='true'] { color: var(--texto); background: color-mix(in srgb, var(--suave) 18%, transparent); }
+.ls-menu { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 10px 8px; }
+.ls .ls-menu button { padding: 5px 12px; border: 1px solid var(--borde); border-radius: 8px; background: transparent; color: inherit; font-size: 0.82rem; }
+.ls .ls-menu .peligro { color: var(--alerta); }
+.ls form .ls-btit { flex: none; white-space: nowrap; border-style: dashed; color: var(--suave); }
+.ls form .ls-btit.on { border-style: solid; border-color: var(--acento); background: var(--acento-claro); color: var(--texto); }
+.le-tit { margin: 8px 0 2px; font-size: 0.78rem; font-weight: 700; color: var(--suave); }
 .ls input.ls-txt { color: var(--texto); border: 1px solid var(--borde); background: var(--fondo); }
-.ls-pf { flex: none; padding: 1px 9px; border: 1px solid color-mix(in srgb, var(--falta, #d99a2b) 55%, transparent); border-radius: 999px; font-style: normal; font-size: 0.72rem; font-weight: 600; color: var(--falta, #d99a2b); }
 .ls .ls-x { flex: none; width: 30px; height: 30px; padding: 0; border: 0; background: transparent; color: var(--suave); font-size: 1.15rem; line-height: 1; }
 .ls-asa { flex: none; display: grid; place-items: center; width: 26px; align-self: stretch; color: var(--suave); font-size: 0.85rem; letter-spacing: -0.45em; text-indent: -0.45em; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .ls-hueco { opacity: 0.35; }
@@ -65,6 +77,13 @@
 .ls-cel .ls-item { min-height: 48px; }
 .ls-cel .ls .ls-txt { font-size: 1rem; min-height: 44px; }
 .ls-cel .ls .ls-x { width: 44px; height: 44px; font-size: 1.4rem; }
+.ls-cel .ls-caja { width: 26px; height: 26px; }
+.ls-cel .ls-item.off .ls-txt { padding-left: 46px; }
+.ls-cel .ls .ls-tit .ls-txt { font-size: 0.92rem; }
+.ls-cel .ls .ls-mas3 { width: 42px; height: 44px; font-size: 1.3rem; }
+.ls-cel .ls .ls-menu button { min-height: 42px; padding: 0 14px; font-size: 0.88rem; }
+.ls-cel .ls form button { padding: 0 12px; }
+.ls-cel .le-tit { font-size: 0.88rem; }
 .ls-cel .ls-asa { width: 40px; font-size: 1rem; }
 .ls-cel .le .le-item { min-height: 42px; gap: 12px; font-size: 1rem; }
 .ls-cel .le-item i { width: 26px; height: 26px; }

@@ -266,8 +266,8 @@ export async function guardarTarea(id, cambios) {
   return db.tareas.update(id, { ...conLugar(await db.tareas.get(id), cambios), actualizada: Date.now() });
 }
 
-export function completarTarea(id) {
-  return guardarTarea(id, { estado: 'completada', completada: Date.now() });
+export function completarTarea(id, cuando = Date.now()) {
+  return guardarTarea(id, { estado: 'completada', completada: cuando });
 }
 
 export const descartarTarea = (id) => descartarVarias([id]);

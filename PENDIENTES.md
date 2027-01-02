@@ -3,7 +3,7 @@
 Cambios acordados con Walter que todavía no están en la app. Se incorporan solo cuando dice "Ejecutar lista".
 Esta es la lista vigente desde el 29/12/2026. Reemplaza a "Futuras actualizaciones" del documento "Visión de la app de tareas", que queda como historial.
 
-- [ ] **Listas (Súper, Farmacia…): casilla con ✓, editar y desactivar ítems, y títulos separadores (celular y compu).**
+- [x] **Listas (Súper, Farmacia…): casilla con ✓, editar y desactivar ítems, y títulos separadores (celular y compu).** Publicada el 1/1/2027, versión 2027_01_01_21_19.
   - **✓ significa "ya está",** igual que dentro de una tarea. Cada ítem lleva una casilla a la izquierda: vacía es que falta; con ✓ y el nombre más suave, que ya está. Se quita la etiqueta "falta".
   - **Lo cargado se conserva:** lo que hoy dice "falta" queda con la casilla vacía, y el resto, con ✓. Lo que se agrega entra con la casilla vacía.
   - "Desmarcar todo" pasa a ser "Tildar todo", y se suma "Destildar todo" para empezar de nuevo.
@@ -11,7 +11,7 @@ Esta es la lista vigente desde el 29/12/2026. Reemplaza a "Futuras actualizacion
   - **Desactivado:** queda en su lugar, atenuado y sin casilla. No se cuenta como que falta, "Tildar todo" y "Destildar todo" no lo tocan, y no aparece en las tareas que usan la lista. Se reactiva desde el ⋯ o al volver a agregarlo por el nombre.
   - **Títulos separadores:** botón "＋ Título" al lado de "Agregar" (por ejemplo, "Lácteos"). Se renombran, se arrastran y se borran como los ítems; al borrar uno, sus ítems quedan. No se cuentan. Dentro de una tarea se ven solo si tienen algo debajo.
 
-- [ ] **"Sin hacer": completar una tarea que se hizo y no se marcó (las dos vistas del celular y compu).**
+- [x] **"Sin hacer": completar una tarea que se hizo y no se marcó (las dos vistas del celular y compu).** Publicada el 1/1/2027, versión 2027_01_01_21_19.
   - Casilla a la izquierda de cada tarea de "Sin hacer". Al tocarla, queda completada y sale de la lista.
   - **Cuenta como hecha el día en que estaba planificada, no hoy.** No suma en "Hecho hoy" y aparece en su fecha al ver todo lo completado en la compu.
   - **Hora:** si tenía horario, queda con esa hora; si no, al final de ese día.
@@ -19,7 +19,7 @@ Esta es la lista vigente desde el 29/12/2026. Reemplaza a "Futuras actualizacion
   - Si era "Sí o sí hoy", también desaparece la pregunta "¿Hoy también es sí o sí?".
   - Si en realidad se hizo hoy, sigue como ahora: se pasa a hoy y se tilda en la lista del día.
 
-- [ ] **Avisos del celular: detectar que falta el permiso y decirlo (las dos vistas).**
+- [x] **Avisos del celular: detectar que falta el permiso y decirlo (las dos vistas).** Publicada el 1/1/2027, versión 2027_01_01_21_19.
   - **Corrige un error:** si el celular pierde el permiso de notificaciones, o se instala la app en otro, "Avisarme en este celular" sigue prendido aunque los avisos no lleguen, y "Probar" solo dice "No se pudo mostrar el aviso".
   - **Al abrir la app** se revisa el permiso. Si los avisos están prendidos y falta, aparece en Hoy que dejaron de funcionar, con el botón "Permitir avisos".
   - **En el cuadro de Avisos:** dice que falta el permiso y muestra el mismo botón. Si Android ya no deja pedirlo, explica cómo activarlo: información de la app, Notificaciones, y también las de Chrome.

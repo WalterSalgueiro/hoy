@@ -1,7 +1,8 @@
 // Módulo Listas (Súper, Farmacia, Valija…), compartido por la compu y el celular.
 //
 // Una lista es un registro de "tareas" con estado 'lista', así se sincroniza, se deshace y va a la Papelera como el resto:
-//   { titulo, items: [{ id, txt, falta, faltaA }] }. "falta" es lo que hay que conseguir; "faltaA", cuándo se marcó.
+//   { titulo, items: [{ id, txt, falta, faltaA, off, tit }] }. "falta" es lo que hay que conseguir (casilla vacía); sin "falta", ya está (✓).
+//   "faltaA": cuándo se marcó. "off": desactivado, no cuenta ni entra en las tareas. "tit": título separador de lo que sigue.
 // Una tarea o rutina no copia la lista: queda conectada a ella con "listas":
 //   [{ id, modo: 'falta' | 'todo', ok: [{ id, txt, era }], dia }]. "ok" es lo tildado en esa tarea ("era": estaba en falta).
 //   En las rutinas, "dia" es el día de los tildes: al día siguiente arrancan de nuevo.
@@ -19,29 +20,34 @@ const renglones = (txt) => txt.split('\n').map((x) => x.replace(/^\s*(?:[-•*]|
 // ---------- Listas ----------
 export const esLista = (t) => t?.estado === 'lista';
 export const todas = (tareas) => tareas.filter(esLista).sort((a, b) => (a.creada || 0) - (b.creada || 0));
-export const faltan = (l) => (l.items || []).filter((i) => i.falta).length;
+export const cuenta = (i) => !i.off && !i.tit;
+export const faltan = (l) => (l.items || []).filter((i) => i.falta && cuenta(i)).length;
 export const nueva = (titulo) => { const ahora = Date.now(); return { id: nuevoId(), titulo: titulo.trim(), estado: 'lista', padreId: null, items: [], notas: '', creada: ahora, actualizada: ahora, completada: null }; };
 
 const conItems = (l, items) => [{ id: l.id, items }];
-const marcar = (i, falta) => (falta ? { ...i, falta: true, faltaA: Date.now() } : { id: i.id, txt: i.txt });
+const marcar = ({ falta: _, faltaA: __, ...i }, falta) => (falta ? { ...i, falta: true, faltaA: Date.now() } : i);
 export const tocarFalta = (l, iid) => conItems(l, l.items.map((i) => (i.id === iid ? marcar(i, !i.falta) : i)));
-export const desmarcarTodo = (l) => conItems(l, l.items.map((i) => (i.falta ? marcar(i, false) : i)));
+export const marcarTodo = (l, falta) => conItems(l, l.items.map((i) => (cuenta(i) && !!i.falta !== falta ? marcar(i, falta) : i)));
+const activar = ({ off: _, ...i }) => i;
+export const alternar = (l, iid) => conItems(l, l.items.map((i) => (i.id !== iid ? i : i.off ? activar(i) : { ...i, off: true })));
+export const agregarTitulo = (l, txt) => conItems(l, [...(l.items || []), { id: nuevoId(), txt: txt.trim(), tit: true }]);
 export const quitarItem = (l, iid) => conItems(l, l.items.filter((i) => i.id !== iid));
 export const renombrarItem = (l, iid, txt) => conItems(l, l.items.map((i) => (i.id === iid ? { ...i, txt } : i)));
 export const ordenar = (l, ids) => { const por = new Map(l.items.map((i) => [i.id, i])); const van = ids.map((x) => por.get(x)).filter(Boolean); return conItems(l, [...van, ...l.items.filter((i) => !ids.includes(i.id))]); };
-// Lo que se agrega entra marcado como "falta". Si ya estaba, no se duplica: se marca.
+// Lo que se agrega entra como que falta. Si ya estaba, no se duplica: se marca (y se reactiva).
 export function agregar(l, textos) {
   let items = [...(l.items || [])];
   for (const txt of textos.map((x) => x.trim()).filter(Boolean)) {
-    const ya = items.find((i) => normal(i.txt) === normal(txt));
-    items = ya ? items.map((i) => (i === ya && !i.falta ? marcar(i, true) : i)) : [...items, marcar({ id: nuevoId(), txt }, true)];
+    const ya = items.find((i) => !i.tit && normal(i.txt) === normal(txt));
+    items = ya ? items.map((i) => (i === ya && (!i.falta || i.off) ? marcar(activar(i), true) : i)) : [...items, marcar({ id: nuevoId(), txt }, true)];
   }
   return conItems(l, items);
 }
 
 // ---------- Listas dentro de una tarea o rutina ----------
 const okDe = (t, c, hoy) => (t.estado === 'rutina' && c.dia !== hoy ? [] : c.ok || []);
-// Lo que muestra la tarea: [{ id, nombre, modo, viva, items: [{ id, txt, ok }] }].
+// Lo que muestra la tarea: [{ id, nombre, modo, viva, items: [{ id, txt, ok, sec }] }]. "sec": el título bajo el que está.
+// Los títulos sin nada debajo y lo desactivado no aparecen.
 export function grupos(t, tareas, hoy) {
   return (t.listas || []).map((c) => {
     const l = tareas.find((x) => x.id === c.id);
@@ -49,14 +55,16 @@ export function grupos(t, tareas, hoy) {
     const ok = okDe(t, c, hoy);
     const cerrada = t.estado === 'completada'; // ya terminada: lo tildado queda fijo y no entra lo que se marcó después
     const items = [];
+    let sec = '', n = 0;
     for (const i of viva ? l.items || [] : []) {
+      if (i.tit) { sec = i.txt; n++; continue; }
       const tildado = ok.some((x) => x.id === i.id) && (cerrada || !i.falta); // volver a marcarlo como "falta" lo destilda
       const entra = c.modo === 'todo' ? !cerrada || (i.faltaA || 0) <= t.completada : i.falta && (!cerrada || (i.faltaA || 0) <= t.completada);
-      if (tildado || entra) items.push({ id: i.id, txt: i.txt, ok: tildado });
+      if (i.off ? cerrada && tildado : tildado || entra) items.push({ id: i.id, txt: i.txt, ok: tildado, sec, n });
     }
     // Lo tildado que después se borró de la lista queda como registro.
-    for (const x of ok) if (!viva || !(l.items || []).some((i) => i.id === x.id)) items.push({ id: x.id, txt: x.txt, ok: true, borrado: true });
-    return { id: c.id, nombre: l?.titulo || 'Lista eliminada', modo: c.modo, viva, items: [...items.filter((i) => !i.ok), ...items.filter((i) => i.ok)] };
+    for (const x of ok) if (!viva || !(l.items || []).some((i) => i.id === x.id)) items.push({ id: x.id, txt: x.txt, ok: true, borrado: true, sec: '', n: 0 });
+    return { id: c.id, nombre: l?.titulo || 'Lista eliminada', modo: c.modo, viva, items: items.sort((a, b) => a.n - b.n || a.ok - b.ok) };
   }).filter((g) => g.viva || g.items.length);
 }
 export function avance(t, tareas, hoy) {
@@ -116,18 +124,27 @@ export function crearSeccion(api) {
     <form class="ls-nueva" hidden><input maxlength="60" placeholder="Nombre de la lista (Súper, Valija…)" aria-label="Nombre de la lista nueva" autocomplete="off" enterkeyhint="done" /><button type="submit">Crear</button></form>
     <div class="ls-cab"></div>
     <ul class="ls-items"></ul>
-    <form class="ls-agregar"><input placeholder="Agregar algo que no está…" aria-label="Agregar a la lista" autocomplete="off" enterkeyhint="next" /><button type="submit">Agregar</button></form>`;
+    <form class="ls-agregar"><input placeholder="Agregar un ítem…" aria-label="Agregar a la lista" autocomplete="off" enterkeyhint="next" /><button type="submit">Agregar</button><button type="button" class="ls-btit" data-ls="titulo" aria-pressed="false" title="Título para separar los ítems">＋ Título</button></form>`;
   const $ = (s) => el.querySelector(s);
   const chips = $('.ls-chips'), cab = $('.ls-cab'), ul = $('.ls-items'), fNueva = $('.ls-nueva'), fAgregar = $('.ls-agregar');
-  let ver = null, editando = false, creando = false, arrastrando = false, firma = '';
+  let ver = null, menu = null, nombrando = null, comoTitulo = false, editando = false, creando = false, arrastrando = false, firma = '';
   try { ver = localStorage.getItem('listaVista'); } catch { /* sin almacenamiento */ }
   const lista = () => { const ls = todas(api.tareas()); return ls.find((l) => l.id === ver) || ls[0] || null; };
-  const elegir = (id) => { ver = id; editando = false; try { localStorage.setItem('listaVista', id); } catch { /* sin almacenamiento */ } };
+  const elegir = (id) => { ver = id; editando = false; menu = nombrando = null; ponerTitulo(false); try { localStorage.setItem('listaVista', id); } catch { /* sin almacenamiento */ } };
+
+  // "＋ Título": lo próximo que se escribe es un título, no un ítem.
+  function ponerTitulo(si) {
+    comoTitulo = si;
+    const c = fAgregar.querySelector('input'), b = fAgregar.querySelector('.ls-btit');
+    c.placeholder = si ? 'Nombre del título (Lácteos…)' : 'Agregar un ítem…';
+    b.classList.toggle('on', si);
+    b.setAttribute('aria-pressed', si);
+  }
 
   function pintar() {
     if (arrastrando) return;
     const ls = todas(api.tareas()), l = lista();
-    const f = JSON.stringify([ls.map((x) => [x.id, x.titulo, x.items]), l?.id, editando, creando]);
+    const f = JSON.stringify([ls.map((x) => [x.id, x.titulo, x.items]), l?.id, editando, creando, menu, nombrando]);
     if (f === firma) return;
     firma = f;
     const foco = tomarFoco();
@@ -136,20 +153,26 @@ export function crearSeccion(api) {
     fNueva.hidden = !creando;
     fAgregar.hidden = !l;
     if (!l) {
-      cab.innerHTML = `<p class="ls-nota">Armá tus listas una sola vez y marcá lo que falta. Después las agregás a la tarea o rutina que quieras desde su ficha.</p>
+      cab.innerHTML = `<p class="ls-nota">Armá tus listas una sola vez y tildá lo que ya está. Después las agregás a la tarea o rutina que quieras desde su ficha.</p>
         <div class="ls-chips">${['Súper', 'Verdulería', 'Farmacia', 'Valija'].map((x) => `<button type="button" class="ls-chip" data-ls="sugerida" data-t="${x}">＋ ${x}</button>`).join('')}</div>`;
       ul.innerHTML = '';
       return;
     }
-    const n = faltan(l), total = l.items.length;
+    const n = faltan(l), total = l.items.filter(cuenta).length;
     cab.innerHTML = editando
       ? `<input class="ls-titulo" value="${esc(l.titulo)}" maxlength="60" aria-label="Nombre de la lista" /><div class="ls-acc"><button type="button" class="peligro" data-ls="borrar">Borrar lista</button><button type="button" class="primario" data-ls="editar">Listo</button></div>`
-      : `<p class="ls-nota">${!total ? 'Todavía está vacía: agregá lo que suele llevar.' : `${n ? `${n === 1 ? 'Falta' : 'Faltan'} ${n} de ${total}` : 'No falta nada'}. Tocá un ítem para marcarlo o desmarcarlo.`}</p>
-        <div class="ls-acc">${n ? '<button type="button" data-ls="desmarcar">Desmarcar todo</button>' : ''}<button type="button" data-ls="editar">Editar</button></div>`;
+      : `<p class="ls-nota">${!l.items.length ? 'Todavía está vacía: agregá lo que suele llevar.' : `${n ? `${n === 1 ? 'Falta' : 'Faltan'} ${n} de ${total}` : 'No falta nada'}. Tocá un ítem para tildarlo cuando ya está.`}</p>
+        <div class="ls-acc">${n ? '<button type="button" data-ls="tildarTodo">Tildar todo</button>' : ''}${n < total ? '<button type="button" data-ls="destildarTodo">Destildar todo</button>' : ''}<button type="button" data-ls="editar">Editar</button></div>`;
     const asa = '<span class="ls-asa" title="Arrastrar para ordenar (Alt+↑↓)" aria-hidden="true">⋮⋮</span>';
+    const clase = (i) => `ls-item ${i.tit ? 'ls-tit' : i.off ? 'off' : i.falta ? 'falta' : 'ok'}`;
+    const acciones = (i) => (menu !== i.id ? '' : `<div class="ls-menu" role="group" aria-label="Opciones de ${esc(i.txt)}"><button type="button" data-ls="nombrar">Cambiar nombre</button>${i.tit ? '' : `<button type="button" data-ls="alternar">${i.off ? 'Activar' : 'Desactivar'}</button>`}<button type="button" class="peligro" data-ls="quitar">Borrar</button></div>`);
+    const mas = (i) => `<button type="button" class="ls-mas3" data-ls="menu" aria-expanded="${menu === i.id}" aria-label="Opciones de ${esc(i.txt)}" title="Cambiar nombre${i.tit ? '' : i.off ? ', activar' : ', desactivar'} o borrar">⋯</button>`;
+    const cuerpo = (i) => (nombrando === i.id ? `<input class="ls-txt" value="${esc(i.txt)}" aria-label="Nombre" enterkeyhint="done" />`
+      : i.tit || i.off ? `<div class="ls-txt"><span>${esc(i.txt)}</span>${i.off ? '<small class="ls-off">desactivado</small>' : ''}</div>`
+      : `<button type="button" class="ls-txt" data-ls="falta" role="checkbox" aria-checked="${!i.falta}"><i class="ls-caja" aria-hidden="true">${i.falta ? '' : '✓'}</i><span>${esc(i.txt)}</span></button>`);
     ul.innerHTML = l.items.map((i) => (editando
-      ? `<li class="ls-item" data-id="${i.id}"><input class="ls-txt" value="${esc(i.txt)}" aria-label="Ítem" /><button type="button" class="ls-x" data-ls="quitar" aria-label="Borrar ${esc(i.txt)}" title="Borrar">×</button>${asa}</li>`
-      : `<li class="ls-item ${i.falta ? 'falta' : ''}" data-id="${i.id}"><button type="button" class="ls-txt" data-ls="falta" aria-pressed="${!!i.falta}"><span>${esc(i.txt)}</span>${i.falta ? '<i class="ls-pf">falta</i>' : ''}</button>${asa}</li>`)).join('');
+      ? `<li class="${clase(i)}" data-id="${i.id}"><input class="ls-txt" value="${esc(i.txt)}" aria-label="Ítem" /><button type="button" class="ls-x" data-ls="quitar" aria-label="Borrar ${esc(i.txt)}" title="Borrar">×</button>${asa}</li>`
+      : `<li class="${clase(i)}" data-id="${i.id}">${cuerpo(i)}${mas(i)}${asa}${acciones(i)}</li>`)).join('');
     ponerFoco(foco);
   }
 
@@ -194,12 +217,18 @@ export function crearSeccion(api) {
     e.stopPropagation();
     const iid = b.closest('.ls-item')?.dataset.id;
     const que = b.dataset.ls;
+    if (que !== 'menu') menu = null;
     if (que === 'ver') { elegir(b.dataset.id); pintar(); }
     else if (que === 'nueva') { creando = !creando; pintar(); if (creando) fNueva.querySelector('input').focus(); }
     else if (que === 'sugerida') crear(b.dataset.t);
-    else if (que === 'editar') { editando = !editando; pintar(); }
+    else if (que === 'editar') { editando = !editando; nombrando = null; pintar(); }
+    else if (que === 'menu') { menu = menu === iid ? null : iid; nombrando = null; pintar(); }
+    else if (que === 'nombrar') { nombrando = iid; pintar(); const c = ul.querySelector('input.ls-txt'); c?.focus(); c?.select(); }
+    else if (que === 'alternar') { const i = lista()?.items.find((x) => x.id === iid); cambiar((l) => alternar(l, iid), { que: `${i?.off ? 'activar' : 'desactivar'} "${i?.txt}"`, aviso: `${i?.off ? 'Activado' : 'Desactivado'}: ${i?.txt}` }); }
+    else if (que === 'titulo') { const c = fAgregar.querySelector('input'); if (c.value.trim()) { const v = c.value.trim(); c.value = ''; cambiar((l) => agregarTitulo(l, v), { que: `agregar el título "${v}"` }); } else ponerTitulo(!comoTitulo); c.focus(); }
     else if (que === 'falta') cambiar((l) => tocarFalta(l, iid), { que: 'marcar en la lista' });
-    else if (que === 'desmarcar') cambiar(desmarcarTodo, { que: 'desmarcar toda la lista', aviso: 'Lista desmarcada' });
+    else if (que === 'tildarTodo') cambiar((l) => marcarTodo(l, false), { que: 'tildar toda la lista', aviso: 'Lista tildada' });
+    else if (que === 'destildarTodo') cambiar((l) => marcarTodo(l, true), { que: 'destildar toda la lista', aviso: 'Lista destildada' });
     else if (que === 'quitar') { const txt = lista()?.items.find((i) => i.id === iid)?.txt; cambiar((l) => quitarItem(l, iid), { que: `borrar "${txt}"`, aviso: `Borrado: ${txt}` }); }
     else if (que === 'borrar') { const l = lista(); editando = false; enFila(() => api.borrar(l)).then(pintar); }
   });
@@ -209,7 +238,7 @@ export function crearSeccion(api) {
     const c = e.target.querySelector('input'), v = c.value;
     c.value = '';
     if (e.target === fNueva) return crear(v);
-    if (v.trim()) cambiar((l) => agregar(l, [v]), { que: `agregar "${v.trim()}"` });
+    if (comoTitulo) { if (v.trim()) { ponerTitulo(false); cambiar((l) => agregarTitulo(l, v), { que: `agregar el título "${v.trim()}"` }); } } else if (v.trim()) cambiar((l) => agregar(l, [v]), { que: `agregar "${v.trim()}"` });
     c.focus();
   });
   // Varias líneas pegadas entran como varios ítems.
@@ -230,11 +259,20 @@ export function crearSeccion(api) {
       else c.value = lista()?.items.find((i) => i.id === id)?.txt || '';
     }
   });
+  // Al salir del campo del nombre se cierra; si solo fue un redibujo, el foco ya volvió a él.
+  el.addEventListener('focusout', () => {
+    if (nombrando) setTimeout(() => { if (nombrando && !ul.contains(document.activeElement)) { nombrando = null; enFila(() => {}).then(pintar); } });
+  });
+  // Tocar el ⋯ u otra opción no le saca el foco al campo de agregar.
+  fAgregar.addEventListener('pointerdown', (e) => { if (e.target.closest('.ls-btit')) e.preventDefault(); });
+  fAgregar.addEventListener('mousedown', (e) => { if (e.target.closest('.ls-btit')) e.preventDefault(); });
   el.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
     const li = e.target.closest('.ls-item');
     if (li && e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); e.stopPropagation(); mover(li, e.key === 'ArrowDown' ? 1 : -1); }
     else if (e.key === 'Enter' && e.target.matches('.ls-titulo, input.ls-txt')) { e.preventDefault(); e.stopPropagation(); e.target.blur(); }
+    else if (e.key === 'Escape' && nombrando && e.target.matches('input.ls-txt')) { e.preventDefault(); e.stopPropagation(); e.target.value = lista()?.items.find((i) => i.id === nombrando)?.txt || ''; e.target.blur(); }
+    else if (e.key === 'Escape' && menu) { e.stopPropagation(); menu = null; pintar(); }
     else if (e.key === 'Escape' && e.target.closest('.ls-nueva')) { e.stopPropagation(); creando = false; pintar(); }
   });
   Sortable.create(ul, {
@@ -267,7 +305,7 @@ export function montarEnTarea(caja, id, api, { soloTildar = false, puedeCompleta
     const html = `${gs.map((g) => `<section class="le-lista" data-lista="${g.id}">
         <div class="le-cab"><b>${esc(g.nombre)}</b><small>${!g.viva ? 'lista borrada' : g.modo === 'todo' ? 'lista completa' : 'lo que falta'}</small>
           ${g.items.some((i) => i.ok) && x.estado !== 'completada' ? '<button type="button" data-le="destildar">Destildar todo</button>' : ''}${soloTildar ? '' : '<button type="button" data-le="quitar" title="La lista no se borra: solo deja de estar en esta tarea">Quitar</button>'}</div>
-        ${g.items.map((i) => `<button type="button" class="le-item ${i.ok ? 'ok' : ''}" role="checkbox" aria-checked="${i.ok}" data-le="tildar" data-id="${i.id}"><i aria-hidden="true">${i.ok ? '✓' : ''}</i><span>${esc(i.txt)}</span></button>`).join('')
+        ${g.items.map((i, k) => `${i.sec && i.n !== g.items[k - 1]?.n ? `<p class="le-tit">${esc(i.sec)}</p>` : ''}<button type="button" class="le-item ${i.ok ? 'ok' : ''}" role="checkbox" aria-checked="${i.ok}" data-le="tildar" data-id="${i.id}"><i aria-hidden="true">${i.ok ? '✓' : ''}</i><span>${esc(i.txt)}</span></button>`).join('')
         || `<p class="ls-nota">${g.modo === 'todo' ? 'La lista está vacía.' : 'No falta nada de esta lista.'}</p>`}
         ${g.viva && x.estado !== 'completada' ? `<div class="le-nuevo"><input placeholder="＋ Agregar a ${esc(g.nombre)}…" aria-label="Agregar a ${esc(g.nombre)}" autocomplete="off" enterkeyhint="next" data-le="nuevo" /><button type="button" data-le="sumar">Agregar</button></div><div class="le-sug"></div>` : ''}
       </section>`).join('')}
@@ -294,7 +332,7 @@ export function montarEnTarea(caja, id, api, { soloTildar = false, puedeCompleta
     const sec = campo.closest('.le-lista'), q = sinTildes(campo.value);
     const l = api.tareas().find((x) => x.id === sec.dataset.lista);
     const g = grupos(t(), api.tareas(), api.hoy()).find((x) => x.id === l?.id);
-    const hay = q && g ? l.items.filter((i) => sinTildes(i.txt).includes(q) && !g.items.some((y) => y.id === i.id && !y.ok)) : [];
+    const hay = q && g ? l.items.filter((i) => !i.tit && sinTildes(i.txt).includes(q) && !g.items.some((y) => y.id === i.id && !y.ok)) : [];
     hay.sort((a, b) => sinTildes(b.txt).startsWith(q) - sinTildes(a.txt).startsWith(q));
     sec.querySelector('.le-sug').innerHTML = hay.slice(0, 4).map((i) => `<button type="button" class="ls-chip" data-le="sugerido">${esc(i.txt)}</button>`).join('');
   }

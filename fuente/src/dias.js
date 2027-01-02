@@ -39,5 +39,8 @@ export function marcarDia(el, iso) {
   otro.classList.toggle('on', !atajo);
   otro.querySelector('span').textContent = atajo ? 'Otro día…' : fechaDia(iso);
 }
+// Una tarea de un día anterior que se hizo y no se marcó: cuenta en su día, con la hora en que terminaba o al final del día.
+export const cuandoEra = (t) => new Date(`${t.compromiso}T${t.horaFin > t.hora ? t.horaFin : t.hora || '23:59'}:00`).getTime();
+export const diaPasado = (iso) => (iso === isoMas(deHoy(), -1) ? 'ayer' : `el ${fechaDia(iso)}`);
 // Al planificar no se eligen días que ya pasaron. "actual" es el que ya tenía, que se puede conservar.
 export const yaPaso = (iso, actual = null) => !!iso && iso < deHoy() && iso !== actual;
