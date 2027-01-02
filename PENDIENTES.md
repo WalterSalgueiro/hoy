@@ -19,6 +19,13 @@ Esta es la lista vigente desde el 29/12/2026. Reemplaza a "Futuras actualizacion
   - Si era "Sí o sí hoy", también desaparece la pregunta "¿Hoy también es sí o sí?".
   - Si en realidad se hizo hoy, sigue como ahora: se pasa a hoy y se tilda en la lista del día.
 
+- [ ] **Avisos del celular: detectar que falta el permiso y decirlo (las dos vistas).**
+  - **Corrige un error:** si el celular pierde el permiso de notificaciones, o se instala la app en otro, "Avisarme en este celular" sigue prendido aunque los avisos no lleguen, y "Probar" solo dice "No se pudo mostrar el aviso".
+  - **Al abrir la app** se revisa el permiso. Si los avisos están prendidos y falta, aparece en Hoy que dejaron de funcionar, con el botón "Permitir avisos".
+  - **En el cuadro de Avisos:** dice que falta el permiso y muestra el mismo botón. Si Android ya no deja pedirlo, explica cómo activarlo: información de la app, Notificaciones, y también las de Chrome.
+  - Al dar el permiso, el celular queda anotado para recibirlos con la app cerrada, sin apagar y prender el interruptor.
+  - **"Probar"** dice el motivo real y qué hacer. Si la app todavía se está preparando, espera en lugar de fallar.
+
 - [x] **Celular: deslizar una tarea a la derecha la pasa a mañana (en las dos vistas).** Publicada el 30/12/2026, versión 2026_12_30_19_28.
   - **Gesto:** en la lista de Hoy, al deslizar a la derecha aparece detrás "Mañana". Si se pasa un tercio del ancho y se suelta, la tarea se va a mañana, sin otro paso. Si se suelta antes, vuelve a su lugar. Deslizar a la izquierda sigue mostrando "Eliminar".
   - **Hora:** conserva el inicio y el fin. Sin hora, pasa sin hora.
